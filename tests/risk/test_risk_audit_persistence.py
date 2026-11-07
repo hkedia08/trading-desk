@@ -316,9 +316,12 @@ def test_durable_paths_satisfied(tmp_path):
 def test_kill_switch_file_deleted_at_runtime_fails_closed(tmp_path):
     env = Env(_paths(tmp_path))
     assert env.check().approved
+    stale = (tmp_path / "ks.json").read_text()
     (tmp_path / "ks.json").unlink()
     d = env.check()
     assert not d.approved and "disappeared" in reasons_text(d)
+    (tmp_path / "ks.json").write_text(stale)                     # restoring an old inactive file
+    assert not env.check().approved and env.engine.kill_switch.status().source == "missing_state"
     env.engine.reset_kill_switch("verified, recreating kill switch file", "harsh")
     assert env.check().approved
     env.engine.close()

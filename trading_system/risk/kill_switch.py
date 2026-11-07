@@ -56,24 +56,35 @@ class KillSwitch:
         self._lock = threading.RLock()
         self._memory: dict[str, Any] = {"active": False}
         self._seen_file = False
+        self._missing_since: str | None = None
 
     def _read(self) -> dict[str, Any]:
         if self.state_path is None:
             return dict(self._memory)
         if not self.state_path.exists():
             if self._seen_file:
-                return {"active": True, "reason": f"kill switch state file {self.state_path} disappeared; "
-                        "failing closed", "source": "missing_state", "_corrupt": True}
+                self._missing_since = self._missing_since or self._clock().isoformat()
+                return self._missing_status()
             return {"active": False}
         self._seen_file = True
         try:
             data = json.loads(self.state_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or not isinstance(data.get("active"), bool):
                 raise ValueError("missing boolean 'active'")
-            return data
         except (OSError, ValueError) as exc:
             return {"active": True, "reason": f"kill switch state unreadable ({exc}); failing closed",
                     "source": "corrupt_state", "_corrupt": True}
+        if self._missing_since and not data["active"]:
+            # A reappearing inactive file only counts if it records a reset after the disappearance.
+            if str(data.get("last_reset_at") or "") >= self._missing_since:
+                self._missing_since = None
+            else:
+                return self._missing_status()
+        return data
+
+    def _missing_status(self) -> dict[str, Any]:
+        return {"active": True, "reason": f"kill switch state file {self.state_path} disappeared; failing closed",
+                "source": "missing_state", "_corrupt": True}
 
     def _write(self, data: dict[str, Any]) -> None:
         if self.state_path is None:
@@ -94,6 +105,12 @@ class KillSwitch:
     def status(self) -> KillSwitchStatus:
         with self._lock:
             data = self._read()
+            if data.get("_corrupt") and data.get("source") == "missing_state":
+                try:  # persist the latch so a reappearing stale file cannot silently re-enable trading
+                    self.activate(str(data["reason"]), actor="risk_engine", source="missing_state")
+                    data = self._read()
+                except Exception:  # noqa: BLE001 - the synthetic status is already active
+                    pass
             flag = self._flag_reason()
             if flag is not None and not data.get("active"):
                 self.activate(flag, actor="flag_file", source="flag_file")
@@ -167,6 +184,7 @@ class KillSwitch:
                 if self._audit is not None:
                     self._audit.append("kill_switch_reset_failed", {"reason": str(exc), "actor": actor})
                 raise KillSwitchError(f"reset not applied, kill switch remains active: {exc}") from exc
+            self._missing_since = None
             return self._status_from(data)
 
     def initialize(self, prior_run: bool) -> None:
