@@ -45,6 +45,12 @@ class MissingComponentError(PipelineError):
     status = FAILED
 
 
+class LockLostError(PipelineError):
+    """This run no longer owns its lock (taken over as stale); it must stop immediately."""
+
+    status = FAILED
+
+
 @dataclass
 class RunContext:
     run_id: str
@@ -70,7 +76,8 @@ class RunContext:
         return value
 
     def check_kill_switch(self) -> bool:
-        """True if trading must not proceed (file switch or risk engine switch)."""
+        """True if trading must not proceed (file switch or risk engine switch). Reflects the current state."""
+        self.trading_halted, self.halt_reason = False, None
         st = self.kill_switch.state()
         if st.active:
             self.trading_halted, self.halt_reason = True, st.reason or "kill switch file active"
@@ -123,15 +130,23 @@ class Pipeline:
 
     def run(self, ctx: RunContext) -> PipelineResult:
         results: list[StepResult] = []
-        status, failed_step, error = SUCCEEDED, None, None
+        status, failed_step = SUCCEEDED, None
+        error: BaseException | None = None
         for seq, step in enumerate(self.steps):
+            if isinstance(error, LockLostError):
+                break
             if failed_step is not None and not step.always_run:
                 results.append(StepResult(step.name, "not_run", {}))
                 ctx.store.record_step(ctx.run_id, seq, step.name, "not_run", ctx.clock(), None)
                 continue
             started = ctx.clock()
             with log_context(step=step.name):
-                ctx.store.heartbeat(ctx.run_id)
+                if not ctx.store.heartbeat(ctx.run_id):
+                    failed_step, error, status = step.name, LockLostError("run lock lost (taken over)"), FAILED
+                    log.error("run lock lost before step; aborting without further side effects")
+                    ctx.alerts.failure(market=ctx.market.value, run_id=ctx.run_id, step=step.name, error=error,
+                                       session_date=ctx.session_date)
+                    break
                 if ctx.heartbeat is not None:
                     ctx.heartbeat.beat("running", run_id=ctx.run_id, market=ctx.market.value, step=step.name)
                 log.info("step started")
@@ -272,12 +287,17 @@ def step_execute(ctx: RunContext) -> dict[str, Any]:
         return {"skipped": "no approved orders"}
     if ctx.check_kill_switch():  # just-in-time re-check
         ctx.alerts.kill_switch_blocked(market=ctx.market.value, run_id=ctx.run_id, reason=ctx.halt_reason)
-        ctx.summary.update(orders_sent=0, trading_halted=True)
+        ctx.artifacts["withheld_orders"] = len(approved)
+        ctx.summary.update(orders_sent=0, orders_withheld=len(approved))
         return {"skipped": f"kill switch: {ctx.halt_reason}", "blocked_orders": len(approved)}
     if ctx.dry_run or ctx.mode is TradingMode.BACKTEST:
         ctx.summary["orders_sent"] = 0
         return {"skipped": "dry run" if ctx.dry_run else "backtest mode", "would_send": len(approved)}
     executor = ctx.require("executor", ctx.components.resolved_executor())
+    # Durable marker *before* sending: any later failure must not lead to an automatic resend.
+    if not ctx.store.mark_orders_submitted(ctx.run_id):
+        raise LockLostError("run lock lost before order submission; nothing sent")
+    ctx.summary["orders_submitted"] = True
     reports = executor.execute(approved)
     failed = [r for r in reports if not r.accepted]
     if failed:

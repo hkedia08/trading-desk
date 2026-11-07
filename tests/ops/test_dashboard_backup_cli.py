@@ -307,7 +307,8 @@ def test_cli_configured_factory_and_live_guard(tmp_path: Path) -> None:
     assert code == 0 and json.loads(out)["summary"]["dry_run"] is True
     code, out = run_cli(env, "--env", "sandbox", "run-daily", "--market", "IN", clock=clock)
     assert code == 1 and "paper or backtest" in json.loads(out)["reason"]
-    assert run_cli(env, "--env", "live", "status")[0] == 3
+    assert run_cli(env, "--env", "live", "status")[0] == 0  # read-only commands work without live auth
+    assert run_cli(env, "--env", "live", "run-daily", "--market", "IN")[0] == 3
 
 
 def test_cli_scheduler_once(tmp_path: Path) -> None:
@@ -326,3 +327,20 @@ def test_python_dash_m_entrypoint(tmp_path: Path) -> None:
                           text=True, env=env, cwd=Path(__file__).resolve().parents[2], timeout=60, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "configuration OK (paper)" in proc.stdout
+
+
+def test_cli_kill_switch_works_without_unrelated_secrets(tmp_path: Path) -> None:
+    env = base_env(tmp_path, TS__NOTIFICATIONS__CHANNELS="file,webhook")
+    code, out = run_cli(env, "kill-switch", "on", "--reason", "emergency")
+    assert code == 0 and "ENGAGED" in out
+    assert "Kill switch ENGAGED" in (tmp_path / "var/paper/logs/alerts.jsonl").read_text(encoding="utf-8")
+    assert run_cli(env, "status")[0] == 0
+    assert run_cli(env, "run-daily", "--market", "IN", "--demo")[0] == 3  # trading still needs secrets
+    cfg = tmp_path / "live.toml"
+    cfg.write_text("[trading]\nallow_live = true\n", encoding="utf-8")
+    live = base_env(tmp_path)
+    code, out = run_cli(live, "--env", "live", "--config", str(cfg), "kill-switch", "on", "--reason", "stop")
+    assert code == 0
+    assert FileKillSwitch(tmp_path / "var/live/state/KILL_SWITCH.json").is_active()
+    assert run_cli(live, "--env", "live", "kill-switch", "on", "--reason", "no allow_live needed")[0] == 0
+    assert run_cli(live, "--env", "live", "--config", str(cfg), "run-daily", "--market", "IN", "--demo")[0] == 3

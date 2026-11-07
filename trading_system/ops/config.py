@@ -544,10 +544,12 @@ def validate(settings: Settings, environ: Mapping[str, str] | None) -> None:
     for m, sched in settings.schedules.items():
         if sched.holidays_file is not None and not sched.holidays_file.exists():
             problems.append(f"schedule.{m.value}.holidays_file not found: {sched.holidays_file}")
-    if settings.mode is TradingMode.LIVE and not settings.allow_live:
-        problems.append("environment 'live' requires trading.allow_live = true in a user config file")
 
+    # Secret presence and live-trading authorisation are only checked for commands that trade/alert
+    # (environ given); read-only/emergency commands such as `kill-switch on` must always work.
     if environ is not None:
+        if settings.mode is TradingMode.LIVE and not settings.allow_live:
+            problems.append("environment 'live' requires trading.allow_live = true in a user config file")
         secrets = settings.secret_provider(environ)
         if "email" in n.channels and not secrets.get(n.email.password_secret):
             problems.append(f"email channel enabled but secret {n.email.password_secret} is not set")

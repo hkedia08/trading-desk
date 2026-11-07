@@ -403,4 +403,110 @@ def test_scheduler_stop_interrupts_sleep_and_live_guard(make_orchestrator: Any, 
     with pytest.raises(ConfigError, match="allow_live"):
         Orchestrator(
             replace(settings, mode=TradingMode.LIVE), store=None, alerts=None,  # type: ignore[arg-type]
-            kill_switch=None, components_factory=lambda s, m: Components())  # type: ignore[arg-type]
+            kill_switch=None, components_factory=lambda s, m: Components()).run_daily(  # type: ignore[arg-type]
+            Market.IN, session_date=SESSION)
+
+
+# --------------------------------------------------------------------------- review regressions
+
+
+def test_failed_after_submission_is_never_auto_retried(make_orchestrator: Any, clock: Clock,
+                                                        notifier: MemoryNotifier, store: StateStore) -> None:
+    executor = RecordingExecutor()
+
+    def factory(s: Settings, m: Market) -> Components:
+        c = make_components(m, executor=executor)
+        c.reconciler = BrokerReconciler(c.broker, breaks=["MOO orders still open"])  # type: ignore[arg-type]
+        return c
+
+    orch = make_orchestrator(factory)
+    clock.now = datetime(2026, 11, 6, 11, 0, tzinfo=UTC)  # 16:30 IST
+    sched = Scheduler(orch, poll_seconds=300, sleep=lambda s: None)
+    first = next(o for o in sched.tick() if o.market == "IN")
+    assert first.status == FAILED and first.summary["orders_submitted"] is True
+    for _ in range(3):
+        again = next(o for o in sched.tick() if o.market == "IN")
+        assert again.status == SKIPPED and "orders already submitted" in again.reason
+    assert len([o for o in executor.orders if o.instrument.market is Market.IN]) == 3
+    manual = orch.run_daily(Market.IN)
+    assert manual.status == BLOCKED and manual.exit_code == 2 and "orders_already_submitted" in manual.reason
+    assert any("(retry refused)" in t for t in titles(notifier))
+    assert any("after order submission" in t for t in titles(notifier))
+    assert store.session_settled("daily", "IN", SESSION, "PAPER") == "orders_submitted"
+    assert orch.run_daily(Market.IN, force=True).run_id is not None  # explicit operator override
+
+
+def test_kill_switch_flag_reflects_current_state(make_orchestrator: Any) -> None:
+    executor = RecordingExecutor()
+
+    class Flicker(FakeRiskEngine):
+        calls = 0
+
+        def kill_switch_active(self) -> bool:
+            Flicker.calls += 1
+            return Flicker.calls == 1  # on at risk step, released before execute
+
+    orch = make_orchestrator(lambda s, m: make_components(m, risk_engine=Flicker(), executor=executor))
+    out = orch.run_daily(Market.IN)
+    assert out.status == SUCCEEDED and out.summary["orders_sent"] == 3
+    assert "trading_halted" not in out.summary
+    assert orch.run_daily(Market.IN).status == SKIPPED and len(executor.orders) == 3
+
+
+def test_lost_lock_stops_before_sending(settings: Settings, store: StateStore, alerts: Any, kill_switch: Any,
+                                        clock: Clock, notifier: MemoryNotifier) -> None:
+    executor = RecordingExecutor()
+
+    def slow_step(ctx: RunContext) -> dict[str, Any]:
+        clock.advance(hours=3)  # step outlives the stale threshold; another process takes over
+        res = store.acquire_run(run_id="intruder", kind="daily", market="IN", session_date=SESSION,
+                                mode="PAPER", stale_after=settings.lock_stale_after)
+        assert res.acquired and res.takeover_of == ctx.run_id
+        return {}
+
+    from trading_system.ops.pipeline import default_steps
+    steps = default_steps()
+    steps.insert(4, Step("slow", slow_step))  # before risk/execute
+    orch = Orchestrator(settings, store=store, alerts=alerts, kill_switch=kill_switch, clock=clock,
+                        components_factory=lambda s, m: make_components(m, executor=executor),
+                        steps_factory=lambda: steps)
+    out = orch.run_daily(Market.IN, session_date=SESSION)
+    assert executor.orders == []
+    assert store.get_run(out.run_id).status == "abandoned"  # type: ignore[arg-type,union-attr]
+    assert any("lock lost" in b for _, _, b in notifier.messages)
+
+
+def test_mark_orders_submitted_requires_ownership(store: StateStore, settings: Settings, clock: Clock) -> None:
+    store.acquire_run(run_id="a", kind="daily", market="IN", session_date=SESSION, mode="PAPER",
+                      stale_after=settings.lock_stale_after)
+    clock.advance(hours=3)
+    store.acquire_run(run_id="b", kind="daily", market="IN", session_date=SESSION, mode="PAPER",
+                      stale_after=settings.lock_stale_after)
+    assert not store.mark_orders_submitted("a") and not store.heartbeat("a")
+    assert not store.finish_run("a", SUCCEEDED)
+    assert store.get_run("a").status == "abandoned"  # type: ignore[union-attr]
+    assert store.mark_orders_submitted("b")
+    clock.advance(hours=3)
+    res = store.acquire_run(run_id="c", kind="daily", market="IN", session_date=SESSION, mode="PAPER",
+                            stale_after=settings.lock_stale_after)
+    assert not res.acquired and res.reason == "orders_already_submitted" and res.takeover_of == "b"
+
+
+def test_hard_killed_run_after_submission_is_reaped_and_alerted(make_orchestrator: Any, store: StateStore,
+                                                                 settings: Settings, clock: Clock,
+                                                                 notifier: MemoryNotifier) -> None:
+    clock.now = datetime(2026, 11, 6, 11, 0, tzinfo=UTC)
+    store.acquire_run(run_id="killed", kind="daily", market="IN", session_date=SESSION, mode="PAPER",
+                      stale_after=settings.lock_stale_after)
+    assert store.mark_orders_submitted("killed")
+    clock.advance(hours=5)
+    orch = make_orchestrator()
+    out = orch.run_daily(Market.IN, if_due=True)
+    assert out.status == SKIPPED and "orders already submitted" in out.reason
+    assert store.get_run("killed").status == "abandoned"  # type: ignore[union-attr]
+    alerts = [b for _, t, b in notifier.messages if "(abandoned)" in t]
+    assert len(alerts) == 1 and "AFTER submitting orders" in alerts[0]
+    orch.run_daily(Market.IN, if_due=True)
+    assert len([t for _, t, _ in notifier.messages if "(abandoned)" in t]) == 1  # alerted once
+    assert store.reap_stale(kind="daily", market="IN", session_date=SESSION, mode="PAPER",
+                            stale_after=settings.lock_stale_after) == []
