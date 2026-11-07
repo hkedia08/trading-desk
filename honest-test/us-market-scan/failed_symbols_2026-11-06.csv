@@ -1,0 +1,6 @@
+symbol,name,exchange,error
+CDT,CDT Equity Inc. - Common Stock,Nasdaq,No completed session bars after close-time filtering.
+LEDR,Leader's Advantage Acquisition Corp. - Class A Ordinary Shares,Nasdaq,No completed session bars after close-time filtering.
+NEXR,Nexera Technologies Ltd - Ordinary Shares,Nasdaq,No completed session bars after close-time filtering.
+SVA,"Sinovac Biotech, Ltd. - Ordinary Shares (Antigua/Barbudo)",Nasdaq,ValueError: Yahoo Finance returned no valid OHLCV bars.
+OPAY,"OPay Limited American Depositary Shares, each representing ten Ordinary Shares",NYSE,ValueError: Yahoo Finance returned no valid OHLCV bars.

@@ -1,0 +1,52 @@
+{
+  "breadth": {
+    "above_200_day_sma_count": 1531,
+    "above_200_day_sma_percent": 50.73,
+    "buy_count": 1531,
+    "cash_count": 1487,
+    "eligible_stocks": 3018,
+    "sector_breakdown": null,
+    "sector_breakdown_note": "Not provided: the official symbol-directory files contain no sector field, and no separate freely available sector mapping is used."
+  },
+  "cache_hits": 0,
+  "data_source": "Nasdaq Trader symbol directory; Yahoo Finance daily chart data.",
+  "failed_symbols_file": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\us-market-scan\\failed_symbols_2026-11-06.csv",
+  "filter_thresholds": {
+    "dollar_volume_formula": "mean(close * reported daily volume over latest 20 completed sessions)",
+    "minimum_20_session_average_dollar_volume_usd": 1000000.0,
+    "minimum_close_usd": 5.0
+  },
+  "generated_at_utc": "2026-11-06T19:03:17.510691+00:00",
+  "latest_completed_session_dates": [
+    "2026-11-05"
+  ],
+  "listing_filter_counts": {
+    "common_stock_candidates": 5469,
+    "duplicate_symbols_excluded": 0,
+    "etfs_and_nextshares_excluded": 1364,
+    "exchange_listed_rows": 8818,
+    "nasdaq_listed_rows": 5610,
+    "non_common_security_names_excluded": 1585,
+    "non_common_symbol_formats_excluded": 375,
+    "nyse_american_listed_rows": 314,
+    "nyse_listed_rows": 2894,
+    "test_issues_excluded": 25
+  },
+  "network_requests": 5469,
+  "ranked_stocks_file": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\us-market-scan\\ranked_stocks_2026-11-06.csv",
+  "ranking_note": "Sorted by distance from SMA200 descending; not a buy recommendation.",
+  "runtime_seconds": 710.94,
+  "scan_date_new_york": "2026-11-06",
+  "strategy_note": "Close-based fixed 200-session SMA regime; hypothetical next-open fills; 0.05% fee per side. No reliable edge over buy-and-hold has been established. No per-stock positions or ledger are maintained.",
+  "universe_counts": {
+    "common_stock_candidates": 5469,
+    "eligible_for_breadth_with_200_day_sma": 3018,
+    "history_failures": 5,
+    "history_scanned": 5464,
+    "insufficient_200_session_history": 365,
+    "price_at_least_5_dollars": 3746,
+    "twenty_day_average_dollar_volume_at_least_1m": 3151,
+    "with_at_least_20_sessions_for_liquidity": 5443
+  },
+  "workers": 4
+}

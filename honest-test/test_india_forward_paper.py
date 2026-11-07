@@ -1,0 +1,193 @@
+import copy
+import json
+from datetime import date, datetime
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import india_forward_paper as forward
+
+
+HOLIDAYS = {date(2026, 11, 10): "Diwali", date(2026, 11, 24): "Gurpurb",
+            date(2026, 12, 25): "Christmas"}
+
+
+def timestamp(text):
+    return datetime.fromisoformat(text + "+05:30")
+
+
+def setup_state():
+    accounts = forward.new_accounts()
+    weights = {"stock_momentum": {"STOCK": 1.}, "etf_dual_momentum": {"LIQUIDBEES": 1.},
+               "NIFTYBEES_buy_hold": {"NIFTYBEES": 1.}}
+    state = {"freeze_date": "2026-11-07", "accounts": accounts, "last_date": None, "start_date": None,
+             "pending": {"fill_date": "2026-11-08", "signal_date": "2026-11-06",
+                         "created_at_ist": "2026-11-07T17:00:00+05:30", "weights": weights,
+                         "anchors": {symbol: 100. for symbol in ("STOCK", "LIQUIDBEES", "NIFTYBEES")},
+                         "adv20": {symbol: 1e9 for symbol in ("STOCK", "LIQUIDBEES", "NIFTYBEES")},
+                         "initial": True}}
+    frames = {symbol: pd.DataFrame({"Close": [100., 110.], "Open": [100., 105.],
+                                   "AdjustedClose": [50., 55.], "AdjustedOpen": [50., 52.5],
+                                   "Volume": [1e6, 1e6]},
+                                  index=pd.to_datetime(["2026-11-06", "2026-11-08"]))
+              for symbol in ("STOCK", "LIQUIDBEES", "NIFTYBEES")}
+    return state, {"date": "2026-11-08", "histories": frames, "sources": {}, "scan": {}, "official": {}}
+
+
+def test_special_session_and_holiday_skip():
+    assert forward.session_hours(date(2026, 11, 7), HOLIDAYS) is None
+    assert forward.session_hours(date(2026, 11, 10), HOLIDAYS) is None
+    assert forward.session_hours(date(2026, 11, 8), HOLIDAYS)[0].isoformat() == "14:20:00"
+    assert forward.next_session(date(2026, 11, 7), HOLIDAYS) == date(2026, 11, 8)
+    assert forward.next_session(date(2026, 11, 9), HOLIDAYS) == date(2026, 11, 11)
+
+
+def test_calendar_year_not_guessed():
+    with pytest.raises(ValueError, match="Unknown official"):
+        forward.session_hours(date(2027, 1, 4), HOLIDAYS)
+
+
+def test_rebalance_last_session_not_last_calendar_day():
+    assert forward.month_end(date(2026, 11, 30), HOLIDAYS)
+    assert not forward.month_end(date(2026, 11, 27), HOLIDAYS)
+    assert forward.month_end(date(2026, 12, 31), {**HOLIDAYS, date(2027, 1, 26): "Republic Day"})
+
+
+def test_next_open_fill_and_adjustment_chain():
+    state, bundle = setup_state()
+    original = copy.deepcopy(state)
+    result, record = forward.advance(state, bundle, timestamp("2026-11-08T19:00:00"), HOLIDAYS)
+    assert state == original
+    assert result["start_date"] == "2026-11-08"
+    assert result["pending"] is None
+    assert len(record["trades"]) == 3
+    assert all(row["fill_price"] == 105. for row in record["trades"])
+    assert all(row["date"] > row["signal_date"] for row in record["trades"])
+    assert all(row["holdings_count"] == 1 for row in record["daily"])
+    assert all(account["marks"][next(iter(account["marks"]))] == 110. for account in result["accounts"].values())
+    with pytest.raises(ValueError, match="Duplicate"):
+        forward.advance(result, bundle, timestamp("2026-11-08T19:00:00"), HOLIDAYS)
+
+
+@pytest.mark.parametrize("now", ["2026-11-06T19:00:00", "2026-11-08T15:00:00", "2026-11-10T19:00:00"])
+def test_no_backdating_or_unfinished_sessions(now):
+    state, bundle = setup_state()
+    bundle["date"] = now[:10]
+    with pytest.raises(ValueError):
+        forward.advance(state, bundle, timestamp(now), HOLIDAYS)
+
+
+def test_orders_must_exist_before_open():
+    state, bundle = setup_state()
+    state["pending"]["created_at_ist"] = "2026-11-08T14:21:00+05:30"
+    with pytest.raises(ValueError, match="before the session open"):
+        forward.advance(state, bundle, timestamp("2026-11-08T19:00:00"), HOLIDAYS)
+
+
+def test_missing_open_rolls_back_all_accounts():
+    state, bundle = setup_state()
+    original = copy.deepcopy(state)
+    bundle["histories"]["NIFTYBEES"].loc["2026-11-08", "AdjustedOpen"] = np.nan
+    with pytest.raises(ValueError, match="opening price"):
+        forward.advance(state, bundle, timestamp("2026-11-08T19:00:00"), HOLIDAYS)
+    assert state == original
+
+
+def test_adjusted_history_rebase_does_not_rewrite_saved_units():
+    state, bundle = setup_state()
+    first, _ = forward.advance(state, bundle, timestamp("2026-11-08T19:00:00"), HOLIDAYS)
+    bundle["date"] = "2026-11-09"
+    for frame in bundle["histories"].values():
+        frame.loc[pd.Timestamp("2026-11-09")] = [121., 115., 60.5, 57.5, 1e6]
+        frame[["AdjustedClose", "AdjustedOpen"]] *= .5
+    result, _ = forward.advance(first, bundle, timestamp("2026-11-09T19:00:00"), HOLIDAYS)
+    for name, account in result["accounts"].items():
+        assert account["units"] == first["accounts"][name]["units"]
+        assert list(account["marks"].values()) == pytest.approx([121.])
+
+
+def test_missed_open_expires_without_backfilled_trades(monkeypatch):
+    state, bundle = setup_state()
+    bundle["date"] = "2026-11-09"
+    for frame in bundle["histories"].values():
+        frame.loc[pd.Timestamp("2026-11-09")] = frame.iloc[-1]
+    monkeypatch.setattr(forward, "make_pending", lambda *args, **kwargs: ({"fill_date": "2026-11-11"}, []))
+    result, record = forward.advance(state, bundle, timestamp("2026-11-09T19:00:00"), HOLIDAYS)
+    assert record["trades"] == []
+    assert result["start_date"] is None
+    assert "Expired" in record["issues"][0]
+    assert all(row["equity_inr"] == 1e6 for row in record["daily"])
+
+
+def test_fingerprint_detects_config_and_dependency_changes():
+    sources = forward.code_sources()
+    assert "india_momentum.py" in sources and "india_market_scan.py" in sources
+    assert "audit_momentum_data.py" in sources
+    digest, _ = forward.fingerprint(forward.DESIGNS, sources)
+    changed = copy.deepcopy(forward.DESIGNS)
+    changed["stocks"]["holdings"] = 31
+    assert forward.fingerprint(changed, sources)[0] != digest
+    sources["india_momentum.py"] += b"\n"
+    assert forward.fingerprint(forward.DESIGNS, sources)[0] != digest
+
+
+def test_pending_selection_excludes_etfs_and_uses_signal_close(monkeypatch):
+    state, _ = setup_state()
+    stocks = [f"S{i}" for i in range(35)]
+    symbols = stocks + forward.model.ETFS
+    index = pd.to_datetime(["2026-11-30", "2026-12-01"])
+    def frame(value):
+        return pd.DataFrame(value, index=index, columns=symbols)
+    features = {
+        "price": frame(100.), "adv63": frame(1e9), "adv20": frame(1e9),
+        "vol63": frame(.2), "complete": frame(True), "jump": frame(False),
+        "median20": frame(1e8), "momentum": frame(.1),
+    }
+    features["momentum"].loc["2026-11-30", stocks] = np.arange(35) / 100
+    features["momentum"].loc["2026-12-01", stocks] = np.arange(35)[::-1] * 100
+    features["momentum"].loc["2026-11-30", "LIQUIDBEES"] = .01
+    histories = {symbol: pd.DataFrame({"Close": [100., 900.]}, index=index) for symbol in symbols}
+    bundle = {"date": "2026-11-30", "features": features, "stock_symbols": stocks, "histories": histories}
+    state["accounts"]["stock_momentum"]["units"] = {"S0": 10.}
+    pending, issues = forward.make_pending(state, bundle, timestamp("2026-11-30T19:00:00"), HOLIDAYS)
+    stock_weights = pending["weights"]["stock_momentum"]
+    assert len(stock_weights) == 30 and "S0" in stock_weights
+    assert set(stock_weights) <= set(stocks)
+    assert "S34" in stock_weights
+    assert all(value == 100. for value in pending["anchors"].values())
+    assert pending["fill_date"] == "2026-12-01" and issues == []
+    features["momentum"].loc["2026-11-30", "LIQUIDBEES"] = np.nan
+    skipped, issues = forward.make_pending(state, bundle, timestamp("2026-11-30T19:00:00"), HOLIDAYS)
+    assert "etf_dual_momentum" not in skipped["weights"] and issues
+    with pytest.raises(ValueError, match="common initial"):
+        forward.make_pending(state, bundle, timestamp("2026-11-30T19:00:00"), HOLIDAYS, initial=True)
+
+
+def test_run_idempotency_and_atomic_exports(tmp_path, monkeypatch):
+    monkeypatch.setattr(forward, "OUTPUT", tmp_path)
+    sources = forward.code_sources()
+    config = {"freeze_date": "2026-11-07"}
+    digest, hashes = forward.fingerprint(config, sources)
+    manifest = {"version": "test", "config": config, "sha256_config_and_code": digest, "code_sha256": hashes}
+    directory = tmp_path / "versions" / "test"
+    directory.mkdir(parents=True)
+    (tmp_path / "active.json").write_text(json.dumps({"version": "test"}))
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+    state, bundle = setup_state()
+    with forward.connect(directory) as db:
+        db.execute("INSERT INTO state VALUES(1,?)", (json.dumps(state),))
+    monkeypatch.setattr(forward, "official_calendar", lambda now: (HOLIDAYS, {}))
+    monkeypatch.setattr(forward, "data_bundle", lambda *args: bundle)
+    assert forward.run(timestamp("2026-11-07T19:00:00"))["status"] == "skip"
+    assert forward.run(timestamp("2026-11-08T19:00:00"))["status"] == "updated"
+    before = (directory / "state.json").read_bytes()
+    assert forward.run(timestamp("2026-11-08T20:00:00"))["status"] == "already_recorded"
+    assert (directory / "state.json").read_bytes() == before
+    assert len(pd.read_csv(directory / "daily.csv")) == 3
+    assert len(pd.read_csv(directory / "trades.csv")) == 3
+    assert (tmp_path / "reports" / "2026-11-08.md").exists()
+    manifest["config"]["freeze_date"] = "2026-11-06"
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="Frozen code/config changed"):
+        forward.run(timestamp("2026-11-09T19:00:00"))

@@ -1,0 +1,28 @@
+Index,Allocation,Method,Entry_signal_date,Entry_date,Entry_price,Quantity,Entry_fee,Exit_date,Exit_price,Exit_reason,Exit_signal_date,Exit_fee,Net_PnL
+NIFTY 50,fractional,algo,2026-10-19,2026-10-21,23016.0,4.3426323,49.97501249,2026-11-05,24536.6,"Window-end close valuation, not a signal exit",,53.27671583,6500.15494512
+NIFTY Next 50,fractional,algo,2026-11-03,2026-11-04,69546.1,1.43717656,49.97501249,2026-11-05,71768.65,"Window-end close valuation, not a signal exit",,51.57211088,3092.64964734
+NIFTY 100,fractional,algo,2026-10-21,2026-10-22,23628.3,4.23009802,49.97501249,2026-10-27,23603.9,Downward crossover,2026-10-26,49.9234053,-203.11280942
+NIFTY 100,fractional,algo,2026-10-30,2026-11-02,24132.15,4.13336622,49.87350684,2026-11-05,25495.0,"Window-end close valuation, not a signal exit",,52.69008592,5530.59456343
+NIFTY 200,fractional,algo,2026-11-02,2026-11-03,13477.2,7.41623074,49.97501249,2026-11-05,14007.4,"Window-end close valuation, not a signal exit",,51.94105526,3830.16947289
+NIFTY Midcap 150,fractional,algo,2026-11-04,2026-11-05,22198.75,4.5025069,49.97501249,2026-11-05,22290.4,"Window-end close valuation, not a signal exit",,50.18133987,312.49840478
+NIFTY 500,fractional,algo,2026-11-03,2026-11-04,22476.25,4.4469173,49.97501249,2026-11-05,23224.7,"Window-end close valuation, not a signal exit",,51.63916012,3226.68108135
+NIFTY Total Market,fractional,algo,2026-11-03,2026-11-04,12683.3,7.88044318,49.97501249,2026-11-05,13105.5,"Window-end close valuation, not a signal exit",,51.63857405,3225.50952414
+SENSEX,fractional,algo,2026-10-16,2026-10-19,74849.3,1.33535016,49.97501249,2026-11-05,79310.01,"Window-end close valuation, not a signal exit",,52.95331741,5853.68149761
+NIFTY Bank,fractional,algo,2026-10-15,2026-10-16,55927.15,1.78714676,49.97501249,2026-10-27,54420.7,Downward crossover,2026-10-26,48.62888887,-2790.85113983
+NIFTY Bank,fractional,algo,2026-11-04,2026-11-05,57102.8,1.7015027,48.58028429,2026-11-05,57773.65,"Window-end close valuation, not a signal exit",,49.15101083,1043.7217935
+NIFTY PSU Bank,fractional,algo,2026-10-19,2026-10-21,8327.75,12.00204437,49.97501249,2026-11-05,8561.85,"Window-end close valuation, not a signal exit",,51.37985179,2708.32372232
+NIFTY Private Bank,fractional,algo,2026-10-12,2026-10-13,27096.55,3.68866239,49.97501249,2026-10-27,26865.35,Downward crossover,2026-10-26,49.54860312,-952.34236107
+NIFTY Private Bank,fractional,algo,2026-11-04,2026-11-05,28300.3,3.49813106,49.49907928,2026-11-05,28582.8,"Window-end close valuation, not a signal exit",,49.99319029,888.7297561
+NIFTY Financial Services,fractional,algo,2026-10-15,2026-10-16,25409.6,3.93355366,49.97501249,2026-10-26,24374.15,Downward crossover,2026-10-23,47.93851343,-4170.91165943
+NIFTY Financial Services,fractional,algo,2026-11-04,2026-11-05,26166.35,3.66047224,47.89059887,2026-11-05,26600.45,"Window-end close valuation, not a signal exit",,48.68510437,1492.43529522
+NIFTY IT,fractional,algo,2026-10-14,2026-10-15,30544.9,3.27223284,49.97501249,2026-11-05,32837.85,"Window-end close valuation, not a signal exit",,53.72654564,7399.36474082
+NIFTY Auto,fractional,algo,2026-10-30,2026-11-02,25618.1,3.90153934,49.97501249,2026-11-05,27601.75,"Window-end close valuation, not a signal exit",,53.84465675,7635.46884421
+NIFTY Pharma,fractional,algo,2026-10-29,2026-10-30,26745.3,3.73710615,49.97501249,2026-11-05,27607.6,"Window-end close valuation, not a signal exit",,51.58626581,3120.94535078
+NIFTY Healthcare,fractional,algo,2026-10-29,2026-10-30,16209.4,6.16617672,49.97501249,2026-11-05,16818.25,"Window-end close valuation, not a signal exit",,51.85215084,3652.44953498
+NIFTY FMCG,fractional,algo,2026-11-04,2026-11-05,46859.3,2.13298161,49.97501249,2026-11-05,46472.15,"Window-end close valuation, not a signal exit",,49.56212058,-925.32096198
+NIFTY Metal,fractional,algo,2026-11-04,2026-11-05,12643.9,7.90499964,49.97501249,2026-11-05,12595.1,"Window-end close valuation, not a signal exit",,49.7821305,-485.52112558
+NIFTY Realty,fractional,algo,2026-11-03,2026-11-04,838.7,119.17255871,49.97501249,2026-11-05,895.9,"Window-end close valuation, not a signal exit",,53.38334767,6713.31199787
+NIFTY Energy,fractional,algo,2026-11-04,2026-11-05,37412.65,2.67155695,49.97501249,2026-11-05,36884.45,"Window-end close valuation, not a signal exit",,49.2694543,-1510.36084584
+NIFTY Oil and Gas,fractional,algo,2026-11-02,2026-11-03,10921.3,9.15184319,49.97501249,2026-11-05,11216.65,"Window-end close valuation, not a signal exit",,51.32651094,2601.69536156
+NIFTY Media,fractional,algo,2026-10-29,2026-10-30,1656.15,60.35082872,49.97501249,2026-11-05,1696.2,"Window-end close valuation, not a signal exit",,51.18353784,2315.89213997
+NIFTY Consumer Durables,fractional,algo,2026-11-04,2026-11-05,37078.8,2.6956111,49.97501249,2026-11-05,37369.55,"Window-end close valuation, not a signal exit",,50.36688696,683.40702891

@@ -1,0 +1,258 @@
+{
+  "scope": "25 previously explored Indian indexes; not all exchange indexes.",
+  "source": "Existing checksum-verified NSE and BSE official daily OHLC cache.",
+  "available_data_cutoff": "2026-11-05",
+  "data_start_by_index": {
+    "NIFTY 50": "2019-01-01",
+    "NIFTY Next 50": "2019-01-01",
+    "NIFTY 100": "2019-01-01",
+    "NIFTY 200": "2019-01-01",
+    "NIFTY Midcap 150": "2019-01-14",
+    "NIFTY Smallcap 250": "2019-01-14",
+    "NIFTY 500": "2019-01-01",
+    "NIFTY Microcap 250": "2022-01-10",
+    "NIFTY Total Market": "2022-01-10",
+    "SENSEX": "2019-01-01",
+    "NIFTY Bank": "2019-01-01",
+    "NIFTY PSU Bank": "2019-01-01",
+    "NIFTY Private Bank": "2019-01-01",
+    "NIFTY Financial Services": "2019-01-01",
+    "NIFTY IT": "2019-01-01",
+    "NIFTY Auto": "2019-01-01",
+    "NIFTY Pharma": "2019-01-01",
+    "NIFTY Healthcare": "2021-08-09",
+    "NIFTY FMCG": "2019-01-01",
+    "NIFTY Metal": "2019-01-01",
+    "NIFTY Realty": "2019-01-01",
+    "NIFTY Energy": "2019-01-01",
+    "NIFTY Oil and Gas": "2021-08-09",
+    "NIFTY Media": "2019-01-01",
+    "NIFTY Consumer Durables": "2021-08-09"
+  },
+  "method": "Each index has an independent 100,000-unit cash account. All targets are calculated at close and filled at the following open. Positions are cash-funded fractional units, long-only, and liquidated at each period's final open.",
+  "fee": "0.05% of notional per buy or sell; cash earns no interest.",
+  "common_warmup": "First 252 closes per index are reserved for indicator warmup; the first scored open is the next common session. All six strategies use the same start date per period.",
+  "periods": {
+    "full": "First common post-warmup open through 2026-11-05 open.",
+    "early": "First common post-warmup open through the last session before 2023-01-01; only indexes with adequate pre-2023 history are included.",
+    "later": "First session on/after 2023-01-01 through 2026-11-05 open; each strategy starts afresh in cash, while indicators use only earlier history for warmup/signals."
+  },
+  "strategies": {
+    "Buy and hold": "Buy at first eligible next open and hold.",
+    "5/20 SMA crossover": "Long after strict 5-day SMA crossover above 20-day SMA; cash after strict downward crossover.",
+    "200-day SMA regime": "Long when close is above 200-session SMA, else cash.",
+    "50-day SMA regime": "Long when close is above 50-session SMA, else cash.",
+    "50/200 SMA crossover": "Long after strict 50-day SMA crossover above 200-day SMA; cash after strict downward crossover.",
+    "252-session momentum regime": "Long when close exceeds its close 252 sessions earlier, else cash."
+  },
+  "comparisons": {
+    "full": {
+      "200-day SMA regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 59.7435532849254,
+        "median_cagr_percent": 8.627229045645525,
+        "median_max_drawdown_percent": -24.5693067142681,
+        "beat_buy_and_hold_count": 2,
+        "median_fees": 3303.195598515688,
+        "median_average_exposure_percent": 72.84533648170012,
+        "median_entries": 22.0
+      },
+      "252-session momentum regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 34.50967390711457,
+        "median_cagr_percent": 4.511656055176072,
+        "median_max_drawdown_percent": -30.859623617096698,
+        "beat_buy_and_hold_count": 1,
+        "median_fees": 2540.9950891448098,
+        "median_average_exposure_percent": 76.85950413223141,
+        "median_entries": 21.0
+      },
+      "5/20 SMA crossover": {
+        "indexes_tested": 25,
+        "median_return_percent": 60.17360337447406,
+        "median_cagr_percent": 7.263754358646457,
+        "median_max_drawdown_percent": -24.681491343241625,
+        "beat_buy_and_hold_count": 2,
+        "median_fees": 7037.237819268313,
+        "median_average_exposure_percent": 59.11016949152542,
+        "median_entries": 50.0
+      },
+      "50-day SMA regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 79.48528898929273,
+        "median_cagr_percent": 10.445704254151522,
+        "median_max_drawdown_percent": -22.25902049095104,
+        "beat_buy_and_hold_count": 7,
+        "median_fees": 8776.13344891852,
+        "median_average_exposure_percent": 62.455726092089726,
+        "median_entries": 50.0
+      },
+      "50/200 SMA crossover": {
+        "indexes_tested": 25,
+        "median_return_percent": 27.98817542387473,
+        "median_cagr_percent": 4.269982869622302,
+        "median_max_drawdown_percent": -36.15150610228769,
+        "beat_buy_and_hold_count": 2,
+        "median_fees": 593.1862764710006,
+        "median_average_exposure_percent": 70.95631641086186,
+        "median_entries": 5.0
+      },
+      "Buy and hold": {
+        "indexes_tested": 25,
+        "median_return_percent": 104.73819480915645,
+        "median_cagr_percent": 12.492021603155923,
+        "median_max_drawdown_percent": -38.08569083877562,
+        "beat_buy_and_hold_count": 0,
+        "median_fees": 152.39532005211052,
+        "median_average_exposure_percent": 99.9409681227863,
+        "median_entries": 1.0
+      }
+    },
+    "early": {
+      "200-day SMA regime": {
+        "indexes_tested": 23,
+        "median_return_percent": 38.611501471064756,
+        "median_cagr_percent": 11.760516281128774,
+        "median_max_drawdown_percent": -18.272180933606876,
+        "beat_buy_and_hold_count": 8,
+        "median_fees": 1163.994445424775,
+        "median_average_exposure_percent": 73.00944669365722,
+        "median_entries": 9.0
+      },
+      "252-session momentum regime": {
+        "indexes_tested": 23,
+        "median_return_percent": 17.239230018175668,
+        "median_cagr_percent": 5.6213733280950695,
+        "median_max_drawdown_percent": -19.451671846000107,
+        "beat_buy_and_hold_count": 2,
+        "median_fees": 791.5045716329885,
+        "median_average_exposure_percent": 72.26775956284153,
+        "median_entries": 8.0
+      },
+      "5/20 SMA crossover": {
+        "indexes_tested": 23,
+        "median_return_percent": 39.38373207712147,
+        "median_cagr_percent": 12.005066079575165,
+        "median_max_drawdown_percent": -17.53405924262117,
+        "beat_buy_and_hold_count": 12,
+        "median_fees": 2638.810984086506,
+        "median_average_exposure_percent": 60.05398110661269,
+        "median_entries": 20.0
+      },
+      "50-day SMA regime": {
+        "indexes_tested": 23,
+        "median_return_percent": 50.90467777727164,
+        "median_cagr_percent": 15.041759359244967,
+        "median_max_drawdown_percent": -18.987891788708268,
+        "beat_buy_and_hold_count": 11,
+        "median_fees": 3220.340550215634,
+        "median_average_exposure_percent": 65.85695006747639,
+        "median_entries": 23.0
+      },
+      "50/200 SMA crossover": {
+        "indexes_tested": 23,
+        "median_return_percent": 6.679067545295392,
+        "median_cagr_percent": 2.517689524054112,
+        "median_max_drawdown_percent": -32.045707313991414,
+        "beat_buy_and_hold_count": 3,
+        "median_fees": 271.29044695139225,
+        "median_average_exposure_percent": 70.44534412955466,
+        "median_entries": 3.0
+      },
+      "Buy and hold": {
+        "indexes_tested": 23,
+        "median_return_percent": 48.755147159688846,
+        "median_cagr_percent": 14.500041988571176,
+        "median_max_drawdown_percent": -38.08569083877562,
+        "beat_buy_and_hold_count": 0,
+        "median_fees": 124.38979346408273,
+        "median_average_exposure_percent": 99.86504723346829,
+        "median_entries": 1.0
+      }
+    },
+    "later": {
+      "200-day SMA regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 20.41092071849995,
+        "median_cagr_percent": 5.03952089980797,
+        "median_max_drawdown_percent": -23.997065701943377,
+        "beat_buy_and_hold_count": 1,
+        "median_fees": 1733.3164671725979,
+        "median_average_exposure_percent": 73.76705141657922,
+        "median_entries": 15.0
+      },
+      "252-session momentum regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 15.526555683842936,
+        "median_cagr_percent": 3.8944259756460875,
+        "median_max_drawdown_percent": -28.91262097016569,
+        "beat_buy_and_hold_count": 3,
+        "median_fees": 1793.7930454895493,
+        "median_average_exposure_percent": 80.37775445960126,
+        "median_entries": 13.0
+      },
+      "5/20 SMA crossover": {
+        "indexes_tested": 25,
+        "median_return_percent": 11.568716149397718,
+        "median_cagr_percent": 2.9401418475931917,
+        "median_max_drawdown_percent": -24.681491343241614,
+        "beat_buy_and_hold_count": 1,
+        "median_fees": 3325.0057511528685,
+        "median_average_exposure_percent": 56.97796432318992,
+        "median_entries": 29.0
+      },
+      "50-day SMA regime": {
+        "indexes_tested": 25,
+        "median_return_percent": 28.38457593206587,
+        "median_cagr_percent": 6.905028086342124,
+        "median_max_drawdown_percent": -19.66911777739534,
+        "beat_buy_and_hold_count": 5,
+        "median_fees": 3935.2784431879477,
+        "median_average_exposure_percent": 62.329485834207766,
+        "median_entries": 30.0
+      },
+      "50/200 SMA crossover": {
+        "indexes_tested": 25,
+        "median_return_percent": 19.901713787828946,
+        "median_cagr_percent": 4.9698763236560195,
+        "median_max_drawdown_percent": -23.605881753103674,
+        "beat_buy_and_hold_count": 2,
+        "median_fees": 377.1335302929876,
+        "median_average_exposure_percent": 71.87827911857293,
+        "median_entries": 3.0
+      },
+      "Buy and hold": {
+        "indexes_tested": 25,
+        "median_return_percent": 46.014126637398014,
+        "median_cagr_percent": 10.539193208191078,
+        "median_max_drawdown_percent": -24.703233228088205,
+        "beat_buy_and_hold_count": 0,
+        "median_fees": 123.01859760500776,
+        "median_average_exposure_percent": 99.89506820566632,
+        "median_entries": 1.0
+      }
+    }
+  },
+  "paper_test_recommendation": {
+    "candidate": "50-day SMA regime",
+    "reason": "In the later comparison its median maximum drawdown was -19.67% versus -24.70% for buy-and-hold, but median return was 28.38% versus 46.01%, and it beat buy-and-hold on only 5/25 indexes.",
+    "scope": "Consider only a prospective paper-only test if drawdown moderation is the goal; the evidence does not establish a return edge."
+  },
+  "indexes_by_period": {
+    "full": 25,
+    "early": 23,
+    "later": 25
+  },
+  "interpretation": [
+    "The 2019\u20132022 period is a development-era comparison, not untouched: prior project experiments examined overlapping historical data.",
+    "The 2023\u20132026 period has also already been inspected for other models, so it is a later chronological comparison, not a pristine holdout.",
+    "The six fixed rules are reported as a set; selecting the best observed result after comparison creates multiple-testing/overfit risk.",
+    "No arbitrary maximum-drawdown threshold is assumed; consider each return/drawdown trade-off rather than calling a candidate safe.",
+    "Index price series are not directly tradable assets. Dividends, taxes, slippage, bid-ask spreads, fund fees, financing, and tracking differences are excluded.",
+    "Indexes overlap; per-index counts and medians are not independent statistical evidence or portfolio returns.",
+    "This is a historical paper simulation only; it has no broker or live-order functionality."
+  ],
+  "requested": 25,
+  "tested": 25,
+  "result_rows": 438
+}

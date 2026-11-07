@@ -1,0 +1,44 @@
+{
+  "target": "Next-session open-to-open direction, predicted using data available at prior close.",
+  "data": "Nifty 50, 2010-01-04 through 2026-11-05",
+  "training_period": "2010-10-19 through 2022-12-28",
+  "training_last_label_date": "2022-12-30",
+  "validation_period": "2018-01-02 through 2022-12-28",
+  "test_period": "2023-01-02 through 2026-11-03",
+  "regularization_selected_on_validation": 100.0,
+  "test": {
+    "sessions": 946,
+    "predicted_sessions": 946,
+    "accuracy_percent": 51.9,
+    "always_up_baseline_percent": 52.64,
+    "prediction_coverage_percent": 100.0,
+    "long_or_cash_return_percent": 22.0,
+    "buy_hold_return_percent": 34.1,
+    "long_or_cash_return_percent_unrounded": 21.952727005453674,
+    "buy_hold_return_percent_unrounded": 34.082573340175635,
+    "confusion": {
+      "true_up": 452,
+      "false_up": 409,
+      "missed_up": 46,
+      "correct_down": 39
+    }
+  },
+  "high_confidence_only_probability_60_40": {
+    "sessions": 946,
+    "predicted_sessions": 12,
+    "accuracy_percent": 58.33,
+    "always_up_baseline_percent": 52.64,
+    "prediction_coverage_percent": 1.27,
+    "long_or_cash_return_percent": -1.6,
+    "buy_hold_return_percent": 34.1,
+    "long_or_cash_return_percent_unrounded": -1.5724645183065489,
+    "buy_hold_return_percent_unrounded": 34.082573340175635,
+    "confusion": {
+      "true_up": 7,
+      "false_up": 4,
+      "missed_up": 1,
+      "correct_down": 0
+    }
+  },
+  "important": "Historical simulation only; Yahoo history has session-calendar discrepancies. The 2023-2026 period has previously been inspected; see the official-data multi-index test."
+}

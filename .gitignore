@@ -1,0 +1,40 @@
+# Local Python environments and generated caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.us-market-scan-cache/
+.india-market-cache/
+.cache/
+*-data-cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local credentials and secret configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+secrets/
+credentials/
+*.pem
+*.key
+*.pfx
+*.p12
+.pypirc
+.netrc
+id_rsa
+id_ed25519
+
+# Transient SQLite journals; preserve the forward ledger database itself
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Independent third-party clone; retain its own Git history
+/backtesting.py/
