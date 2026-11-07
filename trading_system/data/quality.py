@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Any
 
@@ -196,7 +196,8 @@ def check_ohlc(frame: pd.DataFrame, tolerance: float) -> CheckResult:
                            {"dates": _iso(frame.index[bad]), "max_breach": float(breach.max())})
     if minor.any():
         return CheckResult("ohlc_consistency", Severity.WARN,
-                           f"{int(minor.sum())} bar(s) marginally outside high/low", {"dates": _iso(frame.index[minor])})
+                           f"{int(minor.sum())} bar(s) marginally outside high/low",
+                           {"dates": _iso(frame.index[minor])})
     return _ok("ohlc_consistency")
 
 
@@ -279,7 +280,7 @@ def check_flat(frame: pd.DataFrame, policy: QualityPolicy) -> CheckResult:
     if longest >= policy.flat_run_sessions:
         return CheckResult("stale_prices", Severity.WARN,
                            f"{longest} consecutive unchanged zero-volume closes", details)
-    return _ok("stale_prices", **details)
+    return CheckResult("stale_prices", Severity.PASS, "ok", dict(details))
 
 
 def _split_near(actions: Sequence[CorporateAction], stamp: pd.Timestamp, ratio: float) -> CorporateAction | None:
@@ -350,7 +351,8 @@ def check_adjustment(frame: pd.DataFrame, actions: Sequence[CorporateAction] | N
         by_date: dict[pd.Timestamp, list[CorporateAction]] = {}
         for action in actions:
             by_date.setdefault(pd.Timestamp(action.ex_date), []).append(action)
-        unexplained, mismatched = [], []
+        unexplained: list[dict[str, Any]] = []
+        mismatched: list[dict[str, Any]] = []
         for stamp, value in increases.items():
             events = by_date.get(stamp, [])
             implied = 1 - 1 / float(value)  # fraction of prior price removed by the event
@@ -424,7 +426,8 @@ def reconcile_closes(primary: pd.DataFrame, reference: pd.DataFrame, *, toleranc
                "latest_bar_reconciled": not latest_unreconciled}
     if ratio > max_mismatch_ratio:
         return CheckResult("reconciliation", Severity.FAIL,
-                           f"{len(mismatches)}/{len(common)} close(s) differ from {reference_source} by >{tolerance:.2%}",
+                           f"{len(mismatches)}/{len(common)} close(s) differ from {reference_source} "
+                           f"by >{tolerance:.2%}",
                            details)
     if latest_unreconciled and require_latest:
         return CheckResult("reconciliation", Severity.FAIL,
@@ -444,7 +447,7 @@ def check_bars(frame: pd.DataFrame, *, market: Market, symbol: str, calendar: Ex
                source: str | None = None) -> QualityReport:
     """Run every check and return a structured report (never raises for bad data)."""
     policy = policy or QualityPolicy()
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     source = source or str(frame.attrs.get("provenance", {}).get("source", "unknown"))
@@ -452,7 +455,7 @@ def check_bars(frame: pd.DataFrame, *, market: Market, symbol: str, calendar: Ex
 
     def report() -> QualityReport:
         valid = checks[0].severity is not Severity.FAIL and len(frame)
-        return QualityReport(market.value, symbol, source, datetime.now(timezone.utc), now,
+        return QualityReport(market.value, symbol, source, datetime.now(UTC), now,
                              frame.index[0].date() if valid else None, frame.index[-1].date() if valid else None,
                              len(frame), tuple(checks), policy.block_on_warn)
 
@@ -500,7 +503,8 @@ class QualityGatedProvider(CalendarMixin):
         self.reference = reference
         self.policy = policy or QualityPolicy()
         self.calendars = calendars if calendars is not None else provider.calendars
-        self.now_fn = now_fn or getattr(provider, "now_fn", lambda: datetime.now(timezone.utc))
+        provider_now: Callable[[], datetime] = getattr(provider, "now_fn", lambda: datetime.now(UTC))
+        self.now_fn = now_fn or provider_now
         self.reference_window_sessions = reference_window_sessions
         self.on_report = on_report
         self.last_reports: dict[tuple[str, str], QualityReport] = {}

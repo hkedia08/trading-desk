@@ -27,19 +27,30 @@ import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Instrument, Market, Order, OrderStatus, OrderType, Position, Side,
+    AccountSnapshot,
+    Fill,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Position,
+    Side,
     TradingMode,
 )
 
 from .audit import AuditLog
 from .costs import CostModel, cost_model_for
 from .errors import (
-    DuplicateOrderError, LiveTradingNotAuthorizedError, OrderNotCancellableError, OrderRejectedError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderNotCancellableError,
+    OrderRejectedError,
     UnknownOrderError,
 )
 from .idmap import order_fingerprint
@@ -76,7 +87,7 @@ class PaperOrderRecord:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def paper_broker_order_id(client_order_id: str) -> str:
@@ -191,12 +202,14 @@ class PaperBroker:
                         f"Existing paper ledger was created in mode {self._meta('mode')}, "
                         f"not {self.mode.value}")
         stored = self._meta("account_id")
-        assert stored is not None
+        if stored is None:
+            raise RuntimeError("paper ledger metadata is missing account_id")
         return stored
 
     def _cash(self) -> Decimal:
         value = self._meta("cash")
-        assert value is not None
+        if value is None:
+            raise RuntimeError("paper ledger metadata is missing cash")
         return Decimal(value)
 
     def _set_cash(self, conn: sqlite3.Connection, cash: Decimal) -> None:
@@ -357,7 +370,8 @@ class PaperBroker:
             raw = base * (1 + slip) if buy else base * (1 - slip)
             return round_fill_price(raw, order.instrument, order.side)
         limit = order.limit_price
-        assert limit is not None
+        if limit is None:
+            raise RuntimeError(f"{order.order_type} order {order.client_order_id} has no limit price")
         if buy:
             if bar.open <= limit:
                 base = bar.open

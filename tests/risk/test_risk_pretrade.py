@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -18,7 +18,7 @@ from trading_system.core.models import (
     TradingMode,
 )
 
-UTC = timezone.utc
+UTC = UTC
 ITC = Instrument("ITC", Market.IN, "NSE", "INR")
 
 

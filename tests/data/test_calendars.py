@@ -1,13 +1,20 @@
 import json
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
-
 from data_testkit import FIXTURES, FakeResponse, FakeSession, fake_http
+
 from trading_system.core.models import Market
 from trading_system.data.calendars import (
-    ET, IST, NSECalendar, USCalendar, default_calendars, fetch_nse_holiday_master, parse_nse_holiday_master,
-    us_early_closes, us_holidays,
+    ET,
+    IST,
+    NSECalendar,
+    USCalendar,
+    default_calendars,
+    fetch_nse_holiday_master,
+    parse_nse_holiday_master,
+    us_early_closes,
+    us_holidays,
 )
 from trading_system.data.errors import CalendarCoverageError, SchemaError
 
@@ -71,7 +78,7 @@ def test_nse_completion_uses_ist_regardless_of_input_zone():
     assert not NSE.is_session_complete(day, ist(2026, 11, 6, 15, 59))
     assert NSE.is_session_complete(day, ist(2026, 11, 6, 16, 0))
     # 16:00 IST == 10:30 UTC == 05:30 ET
-    assert NSE.is_session_complete(day, datetime(2026, 11, 6, 10, 30, tzinfo=timezone.utc))
+    assert NSE.is_session_complete(day, datetime(2026, 11, 6, 10, 30, tzinfo=UTC))
     assert not NSE.is_session_complete(day, et(2026, 11, 6, 5, 29))
     assert not NSE.is_session_complete(date(2026, 11, 7), ist(2026, 11, 8))  # non-session
 
@@ -151,11 +158,11 @@ def test_us_early_closes():
 
 def test_us_completion_in_eastern_time_across_dst():
     # Winter (EST, UTC-5): 16:15 ET = 21:15 UTC
-    assert not US.is_session_complete(date(2026, 11, 6), datetime(2026, 11, 6, 21, 14, tzinfo=timezone.utc))
-    assert US.is_session_complete(date(2026, 11, 6), datetime(2026, 11, 6, 21, 15, tzinfo=timezone.utc))
+    assert not US.is_session_complete(date(2026, 11, 6), datetime(2026, 11, 6, 21, 14, tzinfo=UTC))
+    assert US.is_session_complete(date(2026, 11, 6), datetime(2026, 11, 6, 21, 15, tzinfo=UTC))
     # Summer (EDT, UTC-4): 16:15 ET = 20:15 UTC
-    assert US.is_session_complete(date(2026, 7, 6), datetime(2026, 7, 6, 20, 15, tzinfo=timezone.utc))
-    assert not US.is_session_complete(date(2026, 7, 6), datetime(2026, 7, 6, 20, 14, tzinfo=timezone.utc))
+    assert US.is_session_complete(date(2026, 7, 6), datetime(2026, 7, 6, 20, 15, tzinfo=UTC))
+    assert not US.is_session_complete(date(2026, 7, 6), datetime(2026, 7, 6, 20, 14, tzinfo=UTC))
     # Early close: 13:15 ET
     assert US.is_session_complete(date(2025, 11, 28), et(2025, 11, 28, 13, 15))
     assert not US.is_session_complete(date(2025, 11, 28), et(2025, 11, 28, 13, 14))

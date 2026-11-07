@@ -138,10 +138,11 @@ def cmd_lrs(args: argparse.Namespace) -> int:
     cfg = _config(args)
     ledger = _ledger(cfg)
     if args.action == "summary":
-        fy = args.fy or financial_year(date.today(), cfg.lrs.fy_start_month)
+        # Operator CLI: default to the local calendar date of the machine running the command.
+        fy = args.fy or financial_year(date.today(), cfg.lrs.fy_start_month)  # noqa: DTZ011
         _print(ledger.summary(fy))
         return 0
-    on = date.fromisoformat(args.date) if args.date else date.today()
+    on = date.fromisoformat(args.date) if args.date else date.today()  # noqa: DTZ011 - operator-local date
     if args.action == "check":
         result = ledger.check(args.inr, args.usd, on, args.purpose)
         _print(result)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -11,7 +11,7 @@ from trading_system.broker.ibkr import LIVE_PORT, PAPER_PORT, IBKRBroker
 from trading_system.core.models import Instrument, Market, Order, OrderType, Side, TradingMode
 
 LIVE_ENV = {"TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK"}
-NOW = datetime(2026, 11, 6, 15, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 6, 15, tzinfo=UTC)
 
 
 def test_default_mode_is_paper() -> None:
@@ -54,7 +54,7 @@ def _order() -> Order:
     lambda b: b.get_fills(NOW),
 ], ids=["get_account", "submit", "cancel", "get_order_status", "get_fills"])
 def test_methods_not_implemented(call: Callable[[IBKRBroker], Any]) -> None:
-    with pytest.raises(NotImplementedError, match="TWS|Client Portal"):
+    with pytest.raises(NotImplementedError, match=r"TWS|Client Portal"):
         call(IBKRBroker(env={}))
 
 

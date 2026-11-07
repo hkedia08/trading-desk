@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -9,25 +9,40 @@ import pytest
 
 from trading_system.broker import credentials
 from trading_system.broker.alpaca import (
-    LIVE_BASE_URL, PAPER_BASE_URL, AlpacaBroker, map_alpaca_status,
+    LIVE_BASE_URL,
+    PAPER_BASE_URL,
+    AlpacaBroker,
+    map_alpaca_status,
 )
 from trading_system.broker.audit import AuditLog
 from trading_system.broker.errors import (
-    BrokerHttpError, CredentialError, DuplicateOrderError, LiveTradingNotAuthorizedError,
-    OrderNotCancellableError, OrderRejectedError, TransientBrokerError, UnknownOrderError,
+    BrokerHttpError,
+    CredentialError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderNotCancellableError,
+    OrderRejectedError,
+    TransientBrokerError,
+    UnknownOrderError,
 )
 from trading_system.broker.http import HttpRequest, HttpResponse
 from trading_system.broker.idmap import OrderIdMap
 from trading_system.broker.ratelimit import RateLimiter
 from trading_system.core.models import (
-    Instrument, Market, Order, OrderStatus, OrderType, Side, TradingMode,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Side,
+    TradingMode,
 )
 
 KEY_ID = "PKTESTKEYID12345"
 SECRET = "super-secret-value-XYZ987"
 ENV = {"ALPACA_API_KEY_ID": KEY_ID, "ALPACA_API_SECRET_KEY": SECRET}
 LIVE_ENV = {**ENV, "TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK"}
-NOW = datetime(2026, 11, 6, 15, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 6, 15, 0, tzinfo=UTC)
 SPY = Instrument("SPY", Market.US, "ARCA", "USD")
 AAPL = Instrument("AAPL", Market.US, "NASDAQ", "USD")
 
@@ -491,7 +506,7 @@ def test_get_fills_since_filter_and_sell_short(broker: AlpacaBroker,
                                                transport: FakeTransport) -> None:
     order = make_order("f-s", side=Side.SELL, quantity=5)
     submit_ok(broker, transport, order, "o-s")
-    since = datetime(2026, 11, 6, 15, 30, tzinfo=timezone.utc)
+    since = datetime(2026, 11, 6, 15, 30, tzinfo=UTC)
     transport.add("GET", "/v2/account/activities/FILL", HttpResponse(200, [
         activity("x1", "o-s", side="sell_short", qty="2", ts="2026-11-06T15:29:59.999Z"),
         activity("x2", "o-s", side="sell_short", qty="3", ts="2026-11-06T15:30:00Z"),

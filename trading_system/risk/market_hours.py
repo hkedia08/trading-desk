@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -87,7 +87,7 @@ class MarketClock:
         if nxt is None:
             return f"market hours: no {self.market.value} trading session within {MAX_CALENDAR_SCAN_DAYS} days"
         # Subtract in UTC: same-zone aware subtraction is wall-clock and is off by an hour across DST.
-        lead = nxt.astimezone(timezone.utc) - now.astimezone(timezone.utc)
+        lead = nxt.astimezone(UTC) - now.astimezone(UTC)
         if lead < timedelta(minutes=self.config.moo_cutoff_minutes):
             return (f"market hours: MOO cutoff passed ({self.config.moo_cutoff_minutes} min before "
                     f"{nxt:%Y-%m-%d %H:%M %Z})")

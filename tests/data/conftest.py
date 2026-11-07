@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 
 import pytest
-
 from data_testkit import FakeSession
 
 NETWORK_ENV = "TRADING_SYSTEM_NETWORK_TESTS"

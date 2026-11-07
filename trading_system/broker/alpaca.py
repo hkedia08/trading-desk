@@ -39,12 +39,20 @@ from __future__ import annotations
 import json
 import urllib.parse
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Instrument, Market, Order, OrderStatus, OrderType, Position, Side,
+    AccountSnapshot,
+    Fill,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Position,
+    Side,
     TradingMode,
 )
 
@@ -52,11 +60,21 @@ from .audit import AuditLog
 from .costs import USCostModel
 from .credentials import get_secret, redact
 from .errors import (
-    BrokerError, DuplicateOrderError, LiveTradingNotAuthorizedError, OrderNotCancellableError,
-    OrderRejectedError, TransientBrokerError, UnknownOrderError,
+    BrokerError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderNotCancellableError,
+    OrderRejectedError,
+    TransientBrokerError,
+    UnknownOrderError,
 )
 from .http import (
-    RETRYABLE_STATUS, HttpRequest, HttpResponse, HttpTransport, UrllibTransport, raise_for_status,
+    RETRYABLE_STATUS,
+    HttpRequest,
+    HttpResponse,
+    HttpTransport,
+    UrllibTransport,
+    raise_for_status,
 )
 from .idmap import OrderIdMap
 from .ratelimit import RateLimiter
@@ -70,9 +88,9 @@ _LIVE_HOST = "api.alpaca.markets"
 _PAPER_HOST = "paper-api.alpaca.markets"
 
 API_KEY_ID_ENV = "ALPACA_API_KEY_ID"
-API_SECRET_KEY_ENV = "ALPACA_API_SECRET_KEY"
+API_SECRET_KEY_ENV = "ALPACA_API_SECRET_KEY"  # noqa: S105 - env var name, not a secret
 KEY_ID_HEADER = "APCA-API-KEY-ID"
-SECRET_KEY_HEADER = "APCA-API-SECRET-KEY"
+SECRET_KEY_HEADER = "APCA-API-SECRET-KEY"  # noqa: S105 - HTTP header name, not a secret
 
 MAX_CLIENT_ORDER_ID_LENGTH = 128
 FILLS_PAGE_SIZE = 100
@@ -104,7 +122,7 @@ def map_alpaca_status(status: str) -> OrderStatus:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _check_base_url(base_url: str, mode: TradingMode) -> None:
@@ -177,12 +195,12 @@ def _parse_timestamp(value: Any) -> datetime:
     except ValueError as exc:
         raise BrokerError(f"Unparseable Alpaca timestamp {value!r}") from exc
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _rfc3339(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 class AlpacaBroker:

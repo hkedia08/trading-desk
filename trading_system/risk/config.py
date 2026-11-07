@@ -13,7 +13,7 @@ import os
 import tomllib
 from datetime import date, time
 from decimal import Decimal
-from enum import Enum
+from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -183,7 +183,7 @@ class StrategyAllocation(_Model):
         return value
 
 
-class DailyLossAction(str, Enum):
+class DailyLossAction(StrEnum):
     BLOCK_BUYS = "block_buys"
     KILL_SWITCH = "kill_switch"
 
@@ -335,11 +335,11 @@ def _resolve_paths(data: dict[str, Any], base: Path) -> dict[str, Any]:
     if isinstance(paths, dict):
         for key, value in list(paths.items()):
             if key.endswith("_path") and isinstance(value, str) and value:
-                expanded = Path(os.path.expandvars(os.path.expanduser(value)))
+                expanded = Path(os.path.expandvars(Path(value).expanduser()))
                 paths[key] = str(expanded if expanded.is_absolute() else (base / expanded).resolve())
     lrs = data.get("lrs")
     if isinstance(lrs, dict) and isinstance(lrs.get("ledger_path"), str) and lrs["ledger_path"]:
-        expanded = Path(os.path.expandvars(os.path.expanduser(lrs["ledger_path"])))
+        expanded = Path(os.path.expandvars(Path(lrs["ledger_path"]).expanduser()))
         lrs["ledger_path"] = str(expanded if expanded.is_absolute() else (base / expanded).resolve())
     return data
 

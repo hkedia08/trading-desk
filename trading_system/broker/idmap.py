@@ -10,7 +10,7 @@ import hashlib
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from trading_system.core.models import Order
@@ -83,9 +83,10 @@ class OrderIdMap:
             self._conn.execute(
                 "INSERT OR IGNORE INTO order_ids VALUES (?,?,?,?,?,?)",
                 (order.client_order_id, fingerprint, None, canonical_json(order_to_dict(order)),
-                 datetime.now(timezone.utc).isoformat(), int(dry_run)))
+                 datetime.now(UTC).isoformat(), int(dry_run)))
         record = self.get(order.client_order_id)
-        assert record is not None
+        if record is None:
+            raise RuntimeError(f"order id mapping for {order.client_order_id} was not persisted")
         return record
 
     def bind(self, client_order_id: str, broker_order_id: str) -> None:

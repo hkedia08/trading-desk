@@ -21,7 +21,7 @@ import zlib
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -138,7 +138,7 @@ def _iso(d: date | pd.Timestamp) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _value(x: Any) -> float | None:
@@ -228,12 +228,12 @@ class BarStore:
                     conn.execute("INSERT INTO bars VALUES (?,?,?,?,?,?,?,?,?,?,?)", (*key, iso, *values, fetch_id))
                     inserted += 1
                     continue
-                diffs = [column for column, value in zip(BAR_COLUMNS, values)
+                diffs = [column for column, value in zip(BAR_COLUMNS, values, strict=True)
                          if not _same(old[column], value, self.rel_tol)]
                 if not diffs:
                     unchanged += 1
                     continue
-                for column, value in zip(BAR_COLUMNS, values):
+                for column, value in zip(BAR_COLUMNS, values, strict=True):
                     if column not in diffs:
                         continue
                     before = old[column]
@@ -257,7 +257,8 @@ class BarStore:
 
     def read_bars(self, market: Market, symbol: str, source: str,
                   start: date | None = None, end: date | None = None) -> pd.DataFrame:
-        query = "SELECT date, open, high, low, close, adj_close, volume FROM bars WHERE market=? AND symbol=? AND source=?"
+        query = ("SELECT date, open, high, low, close, adj_close, volume FROM bars"
+                 " WHERE market=? AND symbol=? AND source=?")
         params: list[Any] = [market.value, symbol, source]
         if start is not None:
             query += " AND date >= ?"

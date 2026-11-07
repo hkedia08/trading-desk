@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import pandas as pd
@@ -21,6 +21,19 @@ from .base import BaseProvider, utc_now
 FALLBACK_ERRORS = (DataUnavailableError, TransientSourceError, AccessDeniedError, SchemaError)
 
 
+class BarSource(Protocol):
+    """Structural interface ``FallbackProvider`` needs (``BaseProvider``, ``StoreBackedProvider``, ...)."""
+
+    @property
+    def name(self) -> str: ...
+
+    def supports(self, market: Any) -> bool: ...
+
+    def get_daily_bars(self, instrument: Instrument, start: date, end: date) -> pd.DataFrame: ...
+
+    def get_corporate_actions(self, instrument: Instrument, start: date, end: date) -> list[CorporateAction]: ...
+
+
 class FallbackProvider(CalendarMixin):
     """Try providers in order; the first that serves the market and succeeds wins.
 
@@ -30,7 +43,7 @@ class FallbackProvider(CalendarMixin):
 
     name = "fallback"
 
-    def __init__(self, providers: Sequence[BaseProvider], *, calendars: CalendarRegistry | None = None,
+    def __init__(self, providers: Sequence[BarSource], *, calendars: CalendarRegistry | None = None,
                  now_fn: Callable[[], datetime] = utc_now) -> None:
         if not providers:
             raise ValueError("FallbackProvider needs at least one provider.")

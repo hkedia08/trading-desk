@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,18 +14,35 @@ import pytest
 from trading_system.broker.audit import AuditLog
 from trading_system.broker.costs import IndiaCostModel
 from trading_system.broker.errors import (
-    BrokerHttpError, CredentialError, DuplicateOrderError, LiveTradingNotAuthorizedError,
-    OrderNotCancellableError, OrderRejectedError, TransientBrokerError, UnknownOrderError,
+    BrokerHttpError,
+    CredentialError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderNotCancellableError,
+    OrderRejectedError,
+    TransientBrokerError,
+    UnknownOrderError,
 )
 from trading_system.broker.http import HttpRequest, HttpResponse
 from trading_system.broker.idmap import OrderIdMap
 from trading_system.broker.kite import (
-    KiteBroker, exchange_request_token, kite_tag, login_url, map_kite_status, parse_kite_timestamp,
+    KiteBroker,
+    exchange_request_token,
+    kite_tag,
+    login_url,
+    map_kite_status,
+    parse_kite_timestamp,
     synthetic_order_id,
 )
 from trading_system.broker.ratelimit import RateLimiter
 from trading_system.core.models import (
-    Instrument, Market, Order, OrderStatus, OrderType, Side, TradingMode,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Side,
+    TradingMode,
 )
 
 API_KEY = "apikeyZZ9xq"
@@ -34,7 +51,7 @@ API_SECRET = "apisecretVERYsecret555"
 CREDS = {"KITE_API_KEY": API_KEY, "KITE_ACCESS_TOKEN": ACCESS_TOKEN}
 LIVE_ENV = {**CREDS, "TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK", "KITE_USER_ID": "AB1234"}
 BASE = "https://api.kite.trade"
-NOW = datetime(2026, 11, 6, 3, 40, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 6, 3, 40, tzinfo=UTC)
 IST = timezone(timedelta(hours=5, minutes=30))
 
 RELIANCE = Instrument("RELIANCE", Market.IN, "NSE", "INR", isin="INE002A01018",
@@ -406,7 +423,7 @@ def test_live_status_uses_last_history_entry_and_warns_on_unknown(tmp_path: Path
     history = [{"status": "PUT ORDER REQ RECEIVED", "filled_quantity": 0},
                {"status": "OPEN", "filled_quantity": 4}]
     transport = (FakeTransport().add("POST", "/orders/regular", ok({"order_id": "11"}))
-                 .add("GET", "/orders/11", ok(history), ok(history + [{"status": "MYSTERY"}])))
+                 .add("GET", "/orders/11", ok(history), ok([*history, {"status": "MYSTERY"}])))
     broker = live_broker(transport, audit=audit)
     broker.submit(live_order())
     assert broker.get_order_status("c-1") is OrderStatus.PARTIALLY_FILLED
@@ -498,7 +515,7 @@ def test_get_fills_parses_ist_estimates_fees_filters_and_skips_foreign(tmp_path:
 
     assert [(f.client_order_id, f.quantity) for f in fills] == [("b1", 6), ("b1", 4), ("s1", 3), ("s1", 2)]
     first = fills[0]
-    assert first.filled_at == datetime(2026, 11, 6, 3, 45, 3, tzinfo=timezone.utc)
+    assert first.filled_at == datetime(2026, 11, 6, 3, 45, 3, tzinfo=UTC)
     assert first.filled_at.utcoffset() is not None
     assert first.price == Decimal("2500.5")
     assert first.instrument == RELIANCE
@@ -519,7 +536,7 @@ def test_get_fills_parses_ist_estimates_fees_filters_and_skips_foreign(tmp_path:
 def test_parse_kite_timestamp_is_fixed_ist_offset() -> None:
     parsed = parse_kite_timestamp("2026-11-06 15:29:59")
     assert parsed.utcoffset() == timedelta(hours=5, minutes=30)
-    assert parsed == datetime(2026, 11, 6, 9, 59, 59, tzinfo=timezone.utc)
+    assert parsed == datetime(2026, 11, 6, 9, 59, 59, tzinfo=UTC)
 
 
 def test_get_fills_dry_run_is_empty_without_network() -> None:

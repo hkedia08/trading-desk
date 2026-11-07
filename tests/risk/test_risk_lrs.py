@@ -639,7 +639,7 @@ def test_two_instances_share_limit_on_record(tmp_path: Path) -> None:
     first.record(rem("a", date(2026, 5, 1), "21165000", "249000"))
     assert second.remittances() == ()
 
-    with pytest.raises(LRSLimitError, match="used 249000.00"):
+    with pytest.raises(LRSLimitError, match=r"used 249000\.00"):
         second.record(rem("b", date(2026, 6, 1), "170000", "2000"))
     assert [r.remittance_id for r in second.remittances()] == ["a"]
 

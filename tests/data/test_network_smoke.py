@@ -3,13 +3,17 @@
 They make a handful of polite requests to public, credential-free endpoints.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from trading_system.core.models import Instrument, Market
 from trading_system.data import (
-    NasdaqProvider, NseBhavcopyProvider, YahooProvider, build_market_data, default_calendars,
+    NasdaqProvider,
+    NseBhavcopyProvider,
+    YahooProvider,
+    build_market_data,
+    default_calendars,
 )
 
 pytestmark = pytest.mark.network
@@ -19,7 +23,7 @@ SPY = Instrument("SPY", Market.US, "NYSE Arca", "USD")
 
 
 def _window(days: int = 45) -> tuple[date, date]:
-    end = datetime.now(timezone.utc).date()
+    end = datetime.now(UTC).date()
     return end - timedelta(days=days), end
 
 
@@ -35,7 +39,7 @@ def test_live_yahoo_both_markets():
 def test_live_nse_bhavcopy_latest_session():
     provider = NseBhavcopyProvider()
     calendar = default_calendars()[Market.IN]
-    day = calendar.last_completed_session(datetime.now(timezone.utc))
+    day = calendar.last_completed_session(datetime.now(UTC))
     try:
         snapshot = provider.market_snapshot(day)
     except Exception:  # archive may publish late in the evening; try the previous session

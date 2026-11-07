@@ -9,16 +9,25 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Instrument, Order, OrderStatus, Position, Side,
+    AccountSnapshot,
+    Fill,
+    Instrument,
+    Order,
+    OrderStatus,
+    Position,
+    Side,
 )
 
 from ..broker.serialization import (
-    canonical_json, instrument_from_dict, order_from_dict, order_to_dict,
+    canonical_json,
+    instrument_from_dict,
+    order_from_dict,
+    order_to_dict,
 )
 from .state import OPEN, check_transition
 
@@ -26,7 +35,7 @@ ZERO = Decimal("0")
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -182,11 +191,12 @@ class OmsStore:
             last_error=None if err is None else str(err), reasons=tuple(json.loads(str(reasons))),
             created_at=datetime.fromisoformat(str(created)), updated_at=datetime.fromisoformat(str(updated)))
 
+    # Constant column list; interpolating it into SQL is safe (all values are bound parameters).
     _COLS = ("order_json, status, broker_order_id, filled_qty, avg_fill_price, attempts, last_error, "
              "reasons_json, created_at, updated_at")
 
     def get(self, client_order_id: str) -> OmsOrder | None:
-        row = self._conn.execute(f"SELECT {self._COLS} FROM orders WHERE client_order_id=?",
+        row = self._conn.execute(f"SELECT {self._COLS} FROM orders WHERE client_order_id=?",  # noqa: S608 - constant column list
                                  (client_order_id,)).fetchone()
         return None if row is None else self._row_to_order(row)
 
@@ -198,7 +208,7 @@ class OmsStore:
 
     def orders(self, statuses: frozenset[OrderStatus] | None = None,
                strategy_id: str | None = None) -> list[OmsOrder]:
-        rows = self._conn.execute(f"SELECT {self._COLS}, strategy_id FROM orders ORDER BY seq").fetchall()
+        rows = self._conn.execute(f"SELECT {self._COLS}, strategy_id FROM orders ORDER BY seq").fetchall()  # noqa: S608
         result = []
         for row in rows:
             record = self._row_to_order(row[:-1])

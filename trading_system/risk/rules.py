@@ -75,11 +75,13 @@ class CheckContext:
         return self.order.side is Side.BUY
 
     def notional(self, qty: int) -> Decimal:
-        assert self.unit_price is not None
+        if self.unit_price is None:
+            raise RuntimeError("notional requested before the unit price was resolved")
         return self.unit_price * qty
 
     def fees(self, qty: int) -> Decimal:
-        assert self.market is not None and self.unit_price_local is not None and self.fx is not None
+        if self.market is None or self.unit_price_local is None or self.fx is None:
+            raise RuntimeError("fees requested before market, local price and FX were resolved")
         return estimate_fees(self.market.fees, self.is_buy, self.unit_price_local * qty) * self.fx
 
 

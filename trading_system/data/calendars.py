@@ -17,7 +17,7 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from importlib import resources
 from typing import Any
@@ -109,7 +109,7 @@ class ExchangeCalendar(ABC):
 
 def _aware(now: datetime | None) -> datetime:
     if now is None:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Calendar 'now' must be timezone-aware.")
     return now
@@ -221,7 +221,8 @@ def parse_nse_holiday_master(payload: Mapping[str, Any], *, segment: str = "CM")
     """Parse ``/api/holiday-master?type=trading`` (``{"CM": [{"tradingDate": "26-Jan-2026", ...}]}``)."""
     try:
         rows = payload[segment]
-        return {datetime.strptime(row["tradingDate"], "%d-%b-%Y").date(): str(row.get("description", "")).strip()
+        return {datetime.strptime(row["tradingDate"], "%d-%b-%Y").replace(tzinfo=UTC).date():
+                str(row.get("description", "")).strip()
                 for row in rows}
     except (KeyError, TypeError, ValueError) as exc:
         raise SchemaError(f"Invalid NSE holiday-master payload: {exc}") from exc

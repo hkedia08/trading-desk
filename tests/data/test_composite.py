@@ -6,19 +6,29 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
-
 from data_testkit import make_bars, utc
+
 from trading_system.core.models import Instrument, Market
 from trading_system.data.calendars import NSECalendar, USCalendar
 from trading_system.data.corporate_actions import DIVIDEND, SPLIT, CorporateAction
 from trading_system.data.errors import (
-    AccessDeniedError, DataQualityError, DataUnavailableError, SchemaError, TransientSourceError,
+    AccessDeniedError,
+    DataQualityError,
+    DataUnavailableError,
+    SchemaError,
+    TransientSourceError,
 )
 from trading_system.data.factory import build_market_data
 from trading_system.data.frames import BASIS_TOTAL_RETURN, frame_sha256
 from trading_system.data.providers import (
-    BaseProvider, FallbackProvider, FetchResult, MarketRouter, NasdaqProvider, NseBhavcopyProvider,
-    StoreBackedProvider, YahooProvider,
+    BaseProvider,
+    FallbackProvider,
+    FetchResult,
+    MarketRouter,
+    NasdaqProvider,
+    NseBhavcopyProvider,
+    StoreBackedProvider,
+    YahooProvider,
 )
 from trading_system.data.quality import QualityGatedProvider, QualityPolicy, Severity, check_bars
 from trading_system.data.store import BarStore, Coverage
@@ -332,7 +342,7 @@ def test_prelisting_backfill_extends_coverage(clock, store):
 
 
 def test_initial_fetch_unavailable_raises_and_leaves_no_coverage(clock, store):
-    upstream, cached = make_cached(clock, store, error=DataUnavailableError("delisted"))
+    _upstream, cached = make_cached(clock, store, error=DataUnavailableError("delisted"))
     with pytest.raises(DataUnavailableError):
         cached.get_daily_bars(RELIANCE, date(2026, 6, 1), LAST)
     assert store.coverage(Market.IN, "RELIANCE", "yahoo") is None
@@ -368,7 +378,7 @@ def test_lagging_source_keeps_coverage_at_last_received_date(clock, store):
 def test_corporate_actions_persisted_and_attached(clock, store):
     actions = [CorporateAction("RELIANCE", date(2026, 8, 13), DIVIDEND, 0.0001, "yahoo"),
                CorporateAction("RELIANCE", date(2026, 2, 10), SPLIT, 2.0, "yahoo")]  # outside requested window
-    upstream, cached = make_cached(clock, store, actions=actions)
+    _upstream, cached = make_cached(clock, store, actions=actions)
     frame = cached.get_daily_bars(RELIANCE, date(2026, 6, 1), LAST)
     assert store.read_corporate_actions(Market.IN, "RELIANCE") == [actions[0]]
     assert frame.attrs["corporate_actions"] == [actions[0]]
@@ -377,7 +387,7 @@ def test_corporate_actions_persisted_and_attached(clock, store):
 
 
 def test_store_backed_us_market(clock, store):
-    upstream, cached = make_cached(clock, store, truth=truth_frame(US), name="nasdaq")
+    _upstream, cached = make_cached(clock, store, truth=truth_frame(US), name="nasdaq")
     frame = cached.get_daily_bars(SPY, date(2026, 9, 1), date(2026, 12, 31))
     assert frame.index[-1] == pd.Timestamp(LAST)
     clock.now = utc(2026, 11, 27, 18, 15)  # Black Friday early close (13:00 ET) + 15 min

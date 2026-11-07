@@ -13,7 +13,7 @@ import csv
 import io
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -57,11 +57,11 @@ def parse_bhavcopy(text: str, expected: date) -> pd.DataFrame:
         raise SchemaError(f"NSE served HTML instead of the {expected} bhavcopy.")
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
     rows = [{(k or "").strip(): (v or "").strip() for k, v in row.items()} for row in reader]
-    if not rows or not REQUIRED_COLUMNS <= rows[0].keys():
+    if not rows or not rows[0].keys() >= REQUIRED_COLUMNS:
         raise SchemaError(f"Invalid bhavcopy schema for {expected}.")
     embedded = {row["DATE1"] for row in rows}
     try:
-        dates = {datetime.strptime(value, "%d-%b-%Y").date() for value in embedded}
+        dates = {datetime.strptime(value, "%d-%b-%Y").replace(tzinfo=UTC).date() for value in embedded}
     except ValueError as exc:
         raise SchemaError(f"Unparseable DATE1 in bhavcopy for {expected}: {sorted(embedded)[:3]}") from exc
     if dates != {expected}:

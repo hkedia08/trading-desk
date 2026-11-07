@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -25,7 +25,7 @@ DEFAULT_USER_AGENT = "paper-trading-system/0.1 (+personal research; paper only)"
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class _ResponseLike(Protocol):
@@ -130,7 +130,8 @@ class HttpClient:
         merged = {"User-Agent": self.user_agent, **dict(self.default_headers), **dict(headers or {})}
         host = urlsplit(url).netloc
         last_error: str = ""
-        assert self.session is not None
+        if self.session is None:
+            raise RuntimeError(f"{self.name}: HTTP session is not initialised")
         for attempt in range(self.retry.max_attempts):
             self._limiter.wait(host)
             delay = self.retry.backoff(attempt)
@@ -145,7 +146,8 @@ class HttpClient:
                 if status in self.retry.deny_statuses:
                     self._block_reason = f"HTTP {status} from {host}"
                     self._blocked.set()
-                    raise AccessDeniedError(f"{self.name}: HTTP {status} for {url}; requests stopped, no bypass attempted.")
+                    raise AccessDeniedError(
+                        f"{self.name}: HTTP {status} for {url}; requests stopped, no bypass attempted.")
                 if status == 404:
                     raise DataUnavailableError(f"{self.name}: HTTP 404 for {url}")
                 if status not in self.retry.retry_statuses:
@@ -159,4 +161,5 @@ class HttpClient:
                         pass
             if attempt + 1 < self.retry.max_attempts:
                 self.sleep(delay)
-        raise TransientSourceError(f"{self.name}: {url} failed after {self.retry.max_attempts} attempts ({last_error}).")
+        raise TransientSourceError(
+            f"{self.name}: {url} failed after {self.retry.max_attempts} attempts ({last_error}).")

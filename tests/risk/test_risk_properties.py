@@ -39,7 +39,7 @@ def scenarios(draw):
 
 
 def build(scenario, downsize=False):
-    instrument, price, held, other, cash, limits, fees, side, qty = scenario
+    instrument, price, held, other, cash, limits, fees, _side, _qty = scenario
     env = Env({"limits": {**limits, "allow_downsize": downsize}, "markets": {"IN": {"fees": fees}}})
     env.prices.update({"PROP": price, "TCS": D(100)})
     positions = tuple(p for p in (position(instrument, held, price), position(TCS, other)) if p.quantity)
@@ -57,8 +57,8 @@ def decide(scenario, qty, downsize=False):
 @SETTINGS
 @given(scenarios())
 def test_approved_orders_respect_hard_limits(scenario):
-    instrument, price, held, other, cash, limits, fees, side, qty = scenario
-    env, account, decision = decide(scenario, qty)
+    _instrument, price, held, other, cash, limits, fees, side, qty = scenario
+    _env, account, decision = decide(scenario, qty)
     if not decision.approved:
         return
     equity = account.equity
