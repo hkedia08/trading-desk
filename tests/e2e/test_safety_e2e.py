@@ -131,16 +131,30 @@ def test_crash_after_broker_accept_recovers_without_duplicates(tmp_path: Path) -
     assert nxt.summary["settled_fills"] == len(final) and nxt.summary["reconcile"] == "ok"
 
 
-def test_missed_session_orders_expire_never_backdated(tmp_path: Path) -> None:
+def test_session_missed_while_asleep_is_replayed_at_its_own_open(tmp_path: Path) -> None:
     h = Harness(tmp_path, Market.IN)
     d1 = mid_month_session(Market.IN)
     d2, d3 = h.sessions_after(d1, 2)
     assert h.run(d1).status == "succeeded"
     sent = _open_ids(h)
-    # machine off on d2: no run. On d3 the d1 orders (meant for d2's open) must not fill at d3's open.
+    # Machine off on d2: no run. The orders were already "at the broker", so they fill at d2's open
+    # (exactly as a real broker would), replayed on the d3 run with d2's real bars.
     out = h.run(d3)
-    assert out.summary["settled_cancelled"] == len(sent) and out.summary["settled_fills"] == 0
     assert out.status == "succeeded"
-    # the account is still empty, so the initial build is planned again for the next open
-    assert out.summary["orders_sent"] > 0
-    del d2
+    assert out.summary["settled_fills"] == len(sent) and out.summary["settled_cancelled"] == 0
+    store = h.oms_store()
+    fills = store.fills()
+    store.close()
+    assert {f.fill.filled_at.astimezone(sf.IST).date() for f in fills} == {d2}
+    assert out.summary.get("orders_sent", 0) == 0  # holdings exist: no re-build
+
+
+def test_orders_beyond_the_catch_up_horizon_are_cancelled_never_filled_late(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    later = h.sessions_after(d1, 8)
+    assert h.run(d1).status == "succeeded"
+    sent = _open_ids(h)
+    out = h.run(later[-1])  # off for 7 sessions
+    assert out.summary["settled_cancelled"] == len(sent) and out.summary["settled_fills"] == 0
+    assert out.status == "succeeded" and out.summary["orders_sent"] > 0  # still empty: rebuild planned
