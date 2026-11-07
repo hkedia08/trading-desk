@@ -1,19 +1,194 @@
-# Trading system ownership
+# Trading system architecture
 
-`trading_system/core` owns the shared immutable models and structural protocols.
-Models use only the standard library; market-data frames have a date index and
-`open`, `high`, `low`, `close`, `adj_close`, `volume` columns. Order creation
-timestamps are timezone-aware. These contracts do not authorize live trading.
+A paper-first, production-grade personal trading system for Indian (NSE) and U.S. equities/ETFs.
+It runs the frozen research strategies as **separate paper accounts** (the research forward ledgers
+in `honest-test/` are never touched), with real free market data, a risk engine, an order management
+system, a local paper broker, scheduling, alerting and dashboards.
 
-| Package or folder | Owner | Responsibility |
+> **Paper only.** LIVE trading is not wired in this build: no packaged configuration or factory path
+> creates a live broker, risk configs exclude the `LIVE` mode, and every live path needs explicit,
+> multi-step user action (see [Going live](#going-live-not-wired)). Nothing here is investment advice;
+> the strategies are research ports with **no proven edge**.
+
+## Package ownership
+
+`trading_system/core` owns the shared immutable models and structural protocols (standard library
+only; market-data frames have a date index and `open, high, low, close, adj_close, volume`; order
+timestamps are timezone-aware). These contracts do not authorize live trading. Keep frozen research
+ledger contents and strategy versions in `honest-test/` unchanged.
+
+| Package | Responsibility | Docs |
 |---|---|---|
-| `trading_system/data` | Data session | Market data and exchange calendars |
-| `trading_system/broker` | Broker session | Broker protocol implementations |
-| `trading_system/oms` | Broker session | Order lifecycle and reconciliation |
-| `trading_system/risk` | Risk session | Risk decisions and kill switch |
-| `trading_system/ops` and `deploy/` | Ops session | Scheduling, notifications and deployment |
-| `honest-test` | Research | Scans, backtests and frozen forward paper experiments |
+| `trading_system/core` | Frozen contracts: `Instrument`, `Order`, `Fill`, `AccountSnapshot`, `TargetWeight`, `RiskDecision`; protocols `MarketDataProvider`, `Broker`, `RiskEngine`, `Strategy` | — |
+| `trading_system/data` | Free data providers (Yahoo, NSE bhavcopy, Nasdaq), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine, universes | [data.md](data.md) |
+| `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners | [strategies.md](strategies.md) |
+| `trading_system/oms` | Planner (targets → orders), order state machine, idempotency, risk forwarding, ledger, reconciliation, EOD statements | [broker.md](broker.md) |
+| `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), `KiteBroker` (dry-run), `AlpacaBroker` (paper), IBKR stub, audit log, rate limiter | [broker.md](broker.md) |
+| `trading_system/risk` | `DefaultRiskEngine` (pre-trade + portfolio controls, latching kill switch, hash-chained audit), LRS tracker | [risk.md](risk.md) |
+| `trading_system/ops`, `deploy/` | Config, orchestrator, scheduler, maintenance jobs, alerts, dashboard, backup, CLI, OS packaging | [ops.md](ops.md) |
+| `trading_system/app` | **Integration**: `components_factory` wiring everything per market; packaged app/risk configs; maintenance jobs | this file |
+| `trading_system/live_guard.py` | The single LIVE confirmation secret (`TS_LIVE_CONFIRM`) | — |
+| `honest-test/` | Research, backtests and the **frozen** forward paper ledgers (read-only for the system) | `honest-test/README.md` |
 
-Parallel implementations integrate against `trading_system/core/interfaces.py`
-and `trading_system/core/models.py`. Keep frozen research ledger contents and
-strategy versions unchanged; broker connectivity is separate from paper research.
+## System diagram
+
+```mermaid
+flowchart TB
+  subgraph Sched["Scheduling (ops)"]
+    T["OS timer / Task Scheduler tick<br/>every 15 min: scheduler --once"] --> O[Orchestrator<br/>run locks, catch-up, idempotency]
+    O --> J[Maintenance jobs<br/>calendar sync, universe, rate staleness,<br/>missed runs, backup, disk, heartbeat]
+  end
+  subgraph Pipe["Daily pipeline per market (IN 19:00 IST, US 09:00 IST)"]
+    D[data_refresh<br/>Yahoo + NSE bhavcopy / Nasdaq<br/>SQLite cache + provenance] --> Q[quality_gate<br/>required ETFs, benchmark, holdings]
+    Q --> S[settle<br/>SOD equity pin; paper: simulate the open<br/>for earlier MOO orders; OMS sync -> risk]
+    S --> ST[strategy_targets<br/>SleeveAllocator: research ports<br/>month-end / initial build]
+    ST --> P[order_planning<br/>OMS planner: whole shares, cash buffer,<br/>deterministic client_order_ids]
+    P --> R[risk<br/>DefaultRiskEngine: limits, drawdown,<br/>daily loss, kill switch]
+    R --> X[execute<br/>OMS: rate limit, audit, idempotent submit]
+    X --> B[(Broker<br/>paper SQLite / Kite dry-run / Alpaca paper)]
+    X --> RC[reconcile<br/>broker vs OMS ledger + EOD statement]
+    RC --> K[enforce_kill_switch<br/>cancel open orders while halted]
+    K --> RP[report<br/>equity, benchmark, positions -> dashboard]
+  end
+  O --> D
+  KS[(Single kill switch<br/>var/env/state/KILL_SWITCH.json<br/>+ KILL flag file)] -.checked.-> R
+  KS -.checked.-> X
+  KS -.read by.-> S
+  R -. drawdown / reconciliation latch .-> KS
+  RP --> H[var/env/reports/dashboard.html<br/>statements/M/*.json, *.md]
+  O --> A[AlertManager<br/>console / file / email / webhook]
+```
+
+## Daily flow and timing
+
+| Market | Run (IST) | Why |
+|---|---|---|
+| IN (NSE) | 19:00 on each NSE session day | NSE closes 15:30 (Muhurat by 16:15); bhavcopy published; next open 09:15 |
+| US (NYSE/Nasdaq) | 09:00 the morning after each U.S. session | U.S. close is 01:30 IST (EDT) / 02:30 IST (EST); next open 19:00 / 20:00 IST |
+
+Run times are computed from `Asia/Kolkata` and `America/New_York` session times with `zoneinfo`
+(`tzdata` is a dependency on Windows), so U.S. daylight saving needs no change. Signals use the
+session's close; orders are market-on-open (MOO) for the **next** session. The paper broker fills them
+at that session's real open (plus slippage and statutory costs) when the next run settles. Missed
+sessions are never backdated: an order that missed its intended open is cancelled and the strategy
+re-plans. Rebalances happen at the last session of each month (and an initial build when an account
+holds nothing); other days only settle, mark and report.
+
+Accounts (packaged `trading_system/app/config/paper.toml`; override with `pipeline.app_config`):
+
+| Market | Paper capital | Sleeves (allocation) |
+|---|---|---|
+| IN | ₹10,00,000 | buffered top-30 stock momentum (50%), ETF dual momentum with LIQUIDBEES hurdle (50%) |
+| US | USD 100,000 | 80% SPY / 20% top-50 stock momentum core-satellite (50%), ETF dual momentum with BIL hurdle (50%) |
+
+The benchmarks (NIFTYBEES, SPY buy-and-hold) are recorded daily and shown on the dashboard; the
+`in_buy_hold`/`us_buy_hold` strategies can also be configured as sleeves.
+
+Per environment, state lives under `var/<env>/state/`:
+
+| Path | Content |
+|---|---|
+| `ops.sqlite` | run locks/history, steps, alerts, equity and positions for the dashboard |
+| `KILL_SWITCH.json`, `KILL`, `kill_switch_audit.jsonl` | the single system kill switch (+ operator flag file, audit) |
+| `market_data.sqlite` | cached bars, fetch provenance, revisions, source documents |
+| `markets/<M>/paper_broker.sqlite` | paper account (cash, positions, orders, fills, marks) |
+| `markets/<M>/oms.sqlite`, `oms_audit.jsonl` | OMS orders/events/ledger, hash-chained audit |
+| `markets/<M>/risk/state.json`, `audit.jsonl` | risk engine state and hash-chained decision audit |
+| `../reports/statements/<M>/` | end-of-day statements (JSON + Markdown) |
+
+## Safety model
+
+* **Paper first, LIVE impossible by default.** Brokers by environment: `paper`/`backtest` →
+  `PaperBroker` (no network writes); `sandbox` → Zerodha Kite **dry-run** (payloads audited, never
+  sent; Zerodha has no official sandbox) and Alpaca **paper** endpoint (only when paper credentials
+  exist, otherwise the run is *skipped* with a clear message); `live` → the factory refuses.
+* **One LIVE confirmation mechanism** (`trading_system/live_guard.py`): `TS_LIVE_CONFIRM` must equal
+  `I_UNDERSTAND_LIVE_RISK` in addition to `allow_live` in every layer (ops config, broker adapters).
+* **One kill switch.** The risk engine's latching kill-switch file *is* the ops kill switch. It is set
+  by `python -m trading_system kill-switch on`, by creating the `KILL` flag file, by risk portfolio
+  controls (25% drawdown) or by fill-reconciliation failures. While active, planned orders are
+  withheld (runs end `blocked` and stay retryable), the OMS cancels every open order (settle and the
+  always-run `enforce_kill_switch` step), and the risk engine rejects everything. A corrupt or
+  vanished state file counts as active; resetting needs a reason.
+* **Risk limits (packaged, per market):** long-only, no leverage (gross ≤ 100%), ≤ 10% per stock,
+  ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; SPY as the 80/20 core ≤ 60%), daily loss
+  3% → no new buys that day, drawdown de-risking (10% → gross 70%, 15% → 40%, 25% → kill switch),
+  orders/day, turnover, MOO timing windows, max positions, stale-order and stale-snapshot checks,
+  durable audited state. Files: `trading_system/app/config/risk_in.toml`, `risk_us.toml`.
+* **Data quality fails closed.** Required instruments (benchmark, all sleeve ETFs, every holding) must
+  pass the quality engine and be current; otherwise the run is `blocked` and no orders are planned.
+  Candidate stocks failing quality are excluded and reported, never replaced by guesses.
+* **Idempotency and crash safety.** Deterministic `client_order_id`s; the OMS never resends known
+  orders; a session with submitted orders is never auto-retried; a crash after the broker accepted an
+  order is recovered without duplicates (tested). The scheduler never auto-retries order submission;
+  data fetches are retried with backoff.
+* **Rate limit** below SEBI's 10 orders/second threshold (8/s sliding window) on every submit/cancel.
+* **Audit:** OMS, risk and kill-switch logs are SHA-256 hash chains (`verify()` detects edits).
+
+## How to run daily
+
+```powershell
+python -m pip install -e ".[dev]"                     # or the one-command installer (README)
+python -m trading_system config validate
+python -m trading_system run-daily --market IN        # latest completed NSE session
+python -m trading_system run-daily --market US        # latest completed U.S. session
+python -m trading_system status                       # kill switch, last runs, next runs, jobs
+python -m trading_system report                       # var\paper\reports\dashboard.html
+python -m trading_system kill-switch on --reason "..."   # halt; `off --reason "..."` to resume
+```
+
+In normal operation the scheduler tick (`scheduler --once`, registered by the installer) decides what
+is due; manual commands are only for inspection or recovery. Runbook: [ops.md](ops.md).
+
+## Going to sandbox
+
+1. `TS_ENV=sandbox` (or `--env sandbox`). State goes to `var/sandbox/`.
+2. India: Kite Connect app credentials. Set `KITE_API_KEY` and the daily `KITE_ACCESS_TOKEN`
+   (see the login flow in [broker.md](broker.md)) in the environment or OS keyring. Dry-run reads your
+   real account (holdings/margins) and audits every order payload as `kite_dry_run_submit`; **no
+   write is sent**.
+3. U.S.: create an Alpaca **paper** account; set `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` (paper
+   keys). Orders go to `https://paper-api.alpaca.markets` only (the live host is refused).
+4. Without credentials the sandbox run for that market is recorded as `skipped` with the reason.
+
+## Going live (not wired)
+
+Deliberately absent. Enabling it requires code changes (a live broker path in
+`trading_system/app/factory.py`, a risk config that allows `LIVE`), plus `trading.allow_live = true`
+in a user config, `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`, broker approval and everything in the
+checklist below.
+
+## Production-readiness checklist (what remains)
+
+| Item | Status |
+|---|---|
+| 6–12 months of paper evaluation of each sleeve vs. its benchmark (no parameter tuning; compare with the frozen research forward ledgers) | **Not started** — first paper fills at the next sessions (IN 2026-11-08 Muhurat, US 2026-11-09) |
+| Static public IP for order APIs (SEBI retail-algo framework; broker IP whitelisting) | Not done |
+| Zerodha Kite Connect paid plan (API + market data); replace free Yahoo data for execution-critical prices | Not done |
+| Broker live approval: self-developed algos below 10 orders/sec need no exchange registration, but the broker tags them as algo orders; confirm with Zerodha | Not done |
+| 2FA/TOTP login and **daily logout**/token expiry handling (Kite tokens expire ~06:00 IST) | Manual login flow only |
+| U.S. live broker (Alpaca live or IBKR — IBKR adapter is a stub) under LRS rules | Not done |
+| Fractional shares (U.S.): whole-share sizing skips 0.2% satellite names priced above ~USD 196 on a USD 100k account (reported as `targets_skipped`) | Known limitation |
+| Chartered accountant review: tax treatment, Schedule FA, Form 67, TCS on LRS remittances | Not done |
+| Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
+| Off-machine backups (OneDrive/NAS) of `var/backups` | Local rotation only |
+| Corporate actions beyond splits/bonuses/cash dividends (rights, spin-offs, mergers) | Known limitation |
+| Survivorship bias in universes (current listings only) | Known limitation |
+
+## Compliance and tax notes (informational — verify with your broker and a CA)
+
+* **SEBI retail algorithmic trading framework** — SEBI circular of **4 February 2025**, effective
+  **1 August 2025**. Retail investors may use APIs through their broker; self-developed algorithms
+  below **10 orders per second** do not need exchange registration, but the broker tags the orders as
+  algo orders; API access requires a **static IP** and **2FA**, and sessions are logged out daily.
+  This system rate-limits to 8 orders/second and tags Kite orders.
+* **Zerodha has no official sandbox**; the Kite adapter's non-live mode is a local dry-run.
+* **RBI Liberalised Remittance Scheme**: up to **USD 250,000 per financial year** per resident
+  individual across all purposes; **no margin/leverage overseas** — the U.S. book is cash-only
+  (enforced by the risk config). TCS applies to remittances above the threshold (tracked by
+  `trading_system/risk/lrs.py`; rates flagged unverified).
+* **Indian equity taxes** (listed shares/equity ETFs, from 23 July 2024): STCG **20%**; LTCG **12.5%**
+  above an annual exemption of **₹1.25 lakh**. **U.S. shares** held by an Indian resident become
+  long-term after **24 months** (LTCG 12.5%; short-term at slab rates). Report foreign assets in
+  **Schedule FA** and claim foreign tax credit (e.g. U.S. dividend withholding) with **Form 67**.
+* Taxes are not modelled in the paper accounts (costs are statutory trading charges only).
