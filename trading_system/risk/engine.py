@@ -320,6 +320,29 @@ class DefaultRiskEngine:
             found[1].open = False
             self._commit("order_closed", {"client_order_id": client_order_id, "status": status.value})
 
+    def withdraw_approval(self, client_order_id: str, reason: str) -> bool:
+        """Forget an approval whose order was provably never sent to a broker.
+
+        The caller guarantees the order never left the process (e.g. withheld by the kill switch,
+        a dry run, or a lost run lock before submission). Its reservation, daily counters and
+        duplicate fingerprint are released so a later run may submit the same deterministic
+        ``client_order_id``. Approvals with fills, or already closed, are never withdrawn.
+        Returns True if a record was removed (audited as ``approval_withdrawn``).
+        """
+        if not reason.strip():
+            raise ValueError("withdraw_approval requires a reason")
+        with self._lock:
+            self._require_healthy()
+            found = self._find_record(client_order_id)
+            if found is None:
+                return False
+            acct, record = found
+            if record.filled_quantity or record.fill_keys or not record.open:
+                return False
+            del acct.orders[client_order_id]
+            self._commit("approval_withdrawn", {"client_order_id": client_order_id, "reason": reason.strip()})
+            return True
+
     # ------------------------------------------------------------ internals
 
     def _save(self) -> None:

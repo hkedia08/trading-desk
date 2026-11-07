@@ -158,3 +158,85 @@ def test_orders_beyond_the_catch_up_horizon_are_cancelled_never_filled_late(tmp_
     out = h.run(later[-1])  # off for 7 sessions
     assert out.summary["settled_cancelled"] == len(sent) and out.summary["settled_fills"] == 0
     assert out.status == "succeeded" and out.summary["orders_sent"] > 0  # still empty: rebuild planned
+
+
+def test_dry_run_then_real_run_sends_the_orders(tmp_path: Path) -> None:
+    """Review finding: a dry run must not leave risk approvals that block the real run."""
+    h = Harness(tmp_path, Market.US)
+    d1 = mid_month_session(Market.US)
+    h.at_run_time(d1)
+    dry = h.orchestrator().run_daily(Market.US, session_date=d1, dry_run=True)
+    assert dry.status == "succeeded" and dry.summary["orders_sent"] == 0
+    assert dry.summary["orders_approved"] > 0
+    real = h.run(d1, force=True, minutes_late=10)
+    assert real.status == "succeeded", real
+    assert real.summary["orders_rejected"] == 0
+    assert real.summary["orders_sent"] == dry.summary["orders_approved"]
+    assert len(_open_ids(h)) == real.summary["orders_sent"]
+
+
+def test_kill_switch_between_risk_and_execute_releases_approvals_for_the_retry(tmp_path: Path) -> None:
+    """Review finding: orders withheld at the just-in-time check are re-approvable after release."""
+    from trading_system.ops import pipeline as pl
+
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    original = pl.step_risk
+
+    def risk_then_halt(ctx):  # type: ignore[no-untyped-def]
+        out = original(ctx)
+        h.kill_switch.engage("operator halt between risk and execute", actor="tester")
+        return out
+
+    pl.step_risk = risk_then_halt
+    try:
+        h.at_run_time(d1)
+        first = h.orchestrator()
+        first.steps_factory = pl.default_steps
+        blocked = first.run_daily(Market.IN, session_date=d1)
+    finally:
+        pl.step_risk = original
+    assert blocked.status == "blocked" and blocked.summary["orders_withheld"] > 0
+    assert _open_ids(h) == set()
+    h.kill_switch.release("halt over, all clear", actor="tester")
+    retry = h.run(d1, minutes_late=30)
+    assert retry.status == "succeeded", retry
+    assert retry.summary["orders_rejected"] == 0 and retry.summary["orders_sent"] == blocked.summary["orders_withheld"]
+
+
+def test_dry_run_broker_orders_close_after_their_open_so_later_plans_work(tmp_path: Path) -> None:
+    """Review finding: Kite-style dry-run orders (never filled) must not stay open forever."""
+    h = Harness(tmp_path, Market.IN)
+    original = h.factory
+
+    def dry_factory(settings, market, session_date=None):  # type: ignore[no-untyped-def]
+        components = original(settings, market, session_date)
+        components.broker.dry_run = True  # behave like KiteBroker(SANDBOX): settle must not simulate fills
+        return components
+
+    h.factory = dry_factory  # type: ignore[method-assign]
+    import trading_system.app.execution as ex
+
+    real_paper = ex.PaperBroker
+
+    class _NeverPaper:  # isinstance(broker, PaperBroker) is False -> non-paper settle path
+        pass
+
+    ex.PaperBroker = _NeverPaper  # type: ignore[assignment,misc]
+    try:
+        d1 = mid_month_session(Market.IN)
+        d2 = h.sessions_after(d1)[0]
+        assert h.run(d1).status == "succeeded"
+        store = h.oms_store()
+        sent = [o for o in store.orders() if o.status is OrderStatus.SUBMITTED]
+        store.close()
+        assert sent
+        out = h.run(d2)
+    finally:
+        ex.PaperBroker = real_paper  # type: ignore[misc]
+    assert out.status == "succeeded", out
+    assert out.summary["settled_cancelled"] == len(sent)
+    store = h.oms_store()
+    assert all(o.status is OrderStatus.CANCELLED for o in store.orders() if o.client_order_id in
+               {s.client_order_id for s in sent})
+    store.close()
