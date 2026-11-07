@@ -1,0 +1,162 @@
+"""Operator CLI: ``python -m trading_system.risk <command>``.
+
+Commands: validate-config, schema, kill-switch {status,activate,reset}, audit verify,
+lrs {summary,check,record}. Exit code 0 = ok, 1 = check failed / refused, 2 = usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import sys
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from ._io import to_jsonable
+from .audit import RiskAuditLog, verify_audit_log
+from .config import ConfigError, RiskConfig, config_json_schema, load_config
+from .kill_switch import KillSwitch, KillSwitchError
+from .lrs import LRSLedger, LRSLedgerError, Remittance, financial_year
+
+
+def _print(payload: object) -> None:
+    print(json.dumps(to_jsonable(payload), indent=2, sort_keys=True, ensure_ascii=False))
+
+
+def _decimal(text: str) -> Decimal:
+    try:
+        return Decimal(text)
+    except InvalidOperation as exc:
+        raise argparse.ArgumentTypeError(f"not a decimal: {text!r}") from exc
+
+
+def _config(args: argparse.Namespace) -> RiskConfig:
+    return load_config(args.config) if args.config else RiskConfig()
+
+
+def _kill_switch(cfg: RiskConfig) -> KillSwitch:
+    paths = cfg.paths
+    if not paths.kill_switch_state_path:
+        raise ConfigError("paths.kill_switch_state_path must be set to manage the kill switch from the CLI")
+    return KillSwitch(paths.kill_switch_state_path, paths.kill_switch_flag_path,
+                      audit=RiskAuditLog(paths.audit_log_path) if paths.audit_log_path else None)
+
+
+def _ledger(cfg: RiskConfig) -> LRSLedger:
+    if not cfg.lrs.ledger_path:
+        raise ConfigError("lrs.ledger_path must be set to use the LRS ledger from the CLI")
+    return LRSLedger(cfg.lrs)
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    cfg = load_config(args.path)
+    _print({"ok": True, "fingerprint": cfg.fingerprint(),
+            "allowed_modes": [m.value for m in cfg.allowed_modes],
+            "markets": sorted(m.value for m in cfg.markets), "limits": cfg.limits.model_dump(mode="json")})
+    return 0
+
+
+def cmd_schema(args: argparse.Namespace) -> int:
+    _print(config_json_schema())
+    return 0
+
+
+def cmd_kill_switch(args: argparse.Namespace) -> int:
+    switch = _kill_switch(_config(args))
+    if args.action == "status":
+        status = switch.status()
+        _print(status)
+        return 1 if status.active else 0
+    actor = args.actor or getpass.getuser()
+    if args.action == "activate":
+        _print(switch.activate(args.reason, actor=actor, source="cli"))
+        return 0
+    _print(switch.reset(args.reason, actor))
+    return 0
+
+
+def cmd_audit_verify(args: argparse.Namespace) -> int:
+    path = args.path or _config(args).paths.audit_log_path
+    if not path:
+        raise ConfigError("give --path or a config with paths.audit_log_path")
+    result = verify_audit_log(path)
+    _print(result)
+    return 0 if result.ok else 1
+
+
+def cmd_lrs(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    ledger = _ledger(cfg)
+    if args.action == "summary":
+        fy = args.fy or financial_year(date.today(), cfg.lrs.fy_start_month)
+        _print(ledger.summary(fy))
+        return 0
+    on = date.fromisoformat(args.date) if args.date else date.today()
+    if args.action == "check":
+        result = ledger.check(args.inr, args.usd, on, args.purpose)
+        _print(result)
+        return 0 if result.allowed else 1
+    result = ledger.record(Remittance(args.id, on, args.inr, args.usd, args.purpose, args.note or ""))
+    _print(result)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m trading_system.risk", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("validate-config", help="validate a YAML/TOML/JSON risk config")
+    p.add_argument("path")
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("schema", help="print the risk config JSON schema")
+    p.set_defaults(func=cmd_schema)
+
+    p = sub.add_parser("kill-switch", help="inspect, activate or reset the kill switch")
+    p.add_argument("action", choices=["status", "activate", "reset"])
+    p.add_argument("--config", required=True)
+    p.add_argument("--reason", default="")
+    p.add_argument("--actor", default=None)
+    p.set_defaults(func=cmd_kill_switch)
+
+    p = sub.add_parser("audit", help="verify the audit log hash chain")
+    p.add_argument("action", choices=["verify"])
+    p.add_argument("--config")
+    p.add_argument("--path")
+    p.set_defaults(func=cmd_audit_verify)
+
+    p = sub.add_parser("lrs", help="LRS remittance ledger")
+    p.add_argument("action", choices=["summary", "check", "record"])
+    p.add_argument("--config", required=True)
+    p.add_argument("--fy", help="e.g. FY2026-27 (summary)")
+    p.add_argument("--inr", type=_decimal)
+    p.add_argument("--usd", type=_decimal)
+    p.add_argument("--date", help="YYYY-MM-DD, default today")
+    p.add_argument("--purpose", default="investment")
+    p.add_argument("--id", help="bank reference (record)")
+    p.add_argument("--note", default="")
+    p.set_defaults(func=cmd_lrs)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "kill-switch" and args.action in ("activate", "reset") and not args.reason:
+        parser.error("--reason is required to activate or reset the kill switch")
+    if args.command == "lrs" and args.action in ("check", "record") and (args.inr is None or args.usd is None):
+        parser.error("--inr and --usd are required")
+    if args.command == "lrs" and args.action == "record" and not args.id:
+        parser.error("--id is required to record a remittance")
+    try:
+        return int(args.func(args))
+    except (ConfigError, KillSwitchError, LRSLedgerError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
+
