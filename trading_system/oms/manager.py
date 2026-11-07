@@ -14,7 +14,7 @@ from trading_system.core.models import (
 )
 
 from ..broker.audit import AuditLog
-from ..broker.errors import BrokerError, TransientBrokerError
+from ..broker.errors import BrokerError, OrderRejectedError, TransientBrokerError, UnknownOrderError
 from ..broker.ratelimit import RateLimiter
 from ..broker.rounding import floor_to_lot
 from ..broker.serialization import order_to_dict
@@ -22,7 +22,7 @@ from .planner import PlannerConfig, RebalancePlan, make_client_order_id, plan_re
 from .reconcile import ReconciliationReport, reconcile
 from .state import InvalidTransitionError, is_terminal
 from .statement import EodStatement, build_statement
-from .store import OmsOrder, OmsStore
+from .store import OmsOrder, OmsStore, fill_key
 
 
 class KillSwitchActiveError(Exception):
@@ -110,18 +110,55 @@ class OrderManager:
             self._log("order_status", cid, from_status=before.value, to_status=status.value, detail=detail)
         return changed
 
-    def _refuse_kill_switch(self, cid: str, detail: str) -> OmsOrder:
+    def _probe_broker(self, cid: str) -> OrderStatus | None:
+        """Broker-side status; NEW means the broker confirms it has no such order; None = unknown."""
+        try:
+            return self.broker.get_order_status(cid)
+        except UnknownOrderError:
+            return OrderStatus.NEW
+        except BrokerError as exc:
+            self._log("status_probe_error", cid, error=str(exc))
+            return None
+
+    def _adopt_broker_status(self, cid: str, status: OrderStatus, detail: str) -> None:
+        """Move a NEW order to what the broker reports, via SUBMITTED when it is (or was) working."""
+        if status in (OrderStatus.CANCELLED, OrderStatus.REJECTED):
+            self._transition(cid, status, detail)
+            return
+        self._transition(cid, OrderStatus.SUBMITTED, f"{detail}: order found at broker")
+        if status is not OrderStatus.SUBMITTED:
+            self._transition(cid, status, detail)
+
+    def _withdraw(self, cid: str, absent_status: OrderStatus, detail: str,
+                  reasons: tuple[str, ...] | None = None) -> OmsOrder:
+        """Finalise a NEW order. If an earlier send may have reached the broker, cancel it there
+        and only go terminal once the broker confirms the order is gone; otherwise keep tracking."""
         record = self.store.require(cid)
-        if record.attempts > 0:
-            # An earlier attempt may have reached the broker; withdraw it best-effort.
-            try:
-                self.broker.cancel(cid)
-                self._log("kill_switch_broker_cancel", cid)
-            except BrokerError as exc:
-                self._log("kill_switch_broker_cancel_failed", cid, error=str(exc))
-        self._transition(cid, OrderStatus.REJECTED, detail, reasons=("kill switch active",))
-        self._log("order_refused_kill_switch", cid, detail=detail)
+        if record.attempts == 0:
+            self._transition(cid, absent_status, detail, reasons=reasons)
+            return self.store.require(cid)
+        try:
+            self.broker.cancel(cid)
+            self._log("broker_cancel_ok", cid, detail=detail)
+        except UnknownOrderError:
+            self._transition(cid, absent_status, f"{detail}; broker has no such order", reasons=reasons)
+            return self.store.require(cid)
+        except BrokerError as exc:
+            self._log("broker_cancel_failed", cid, detail=detail, error=str(exc))
+        status = self._probe_broker(cid)
+        if status is None:
+            self.store.set_error(cid, f"{detail}: broker state unknown; order may be live")
+            self._log("order_state_unresolved", cid, detail=detail)
+        elif status is OrderStatus.NEW:
+            self._transition(cid, absent_status, f"{detail}; broker has no such order", reasons=reasons)
+        else:
+            self._adopt_broker_status(cid, status, detail)
         return self.store.require(cid)
+
+    def _refuse_kill_switch(self, cid: str, detail: str) -> OmsOrder:
+        record = self._withdraw(cid, OrderStatus.REJECTED, detail, reasons=("kill switch active",))
+        self._log("order_refused_kill_switch", cid, detail=detail, status=record.status.value)
+        return record
 
     def initialize_ledger(self, *, force: bool = False) -> bool:
         """Seed the internal ledger from the broker once (or re-baseline with ``force``)."""
@@ -199,6 +236,16 @@ class OrderManager:
                 continue
             except BrokerError as exc:
                 self.store.record_attempt(cid, str(exc))
+                sent_before = attempt > 1 or (existing is not None and existing.attempts > 0)
+                if sent_before and not isinstance(exc, OrderRejectedError):
+                    # An earlier attempt may have placed the order; never assume it is absent.
+                    status = self._probe_broker(cid)
+                    if status is None:
+                        self._log("submit_ambiguous", cid, attempt=attempt, error=str(exc))
+                        return self.store.require(cid)
+                    if status is not OrderStatus.NEW:
+                        self._adopt_broker_status(cid, status, f"broker error after earlier attempt: {exc}")
+                        return self.store.require(cid)
                 self._transition(cid, OrderStatus.REJECTED, f"broker rejected: {exc}",
                                  reasons=(f"broker: {exc}",))
                 return self.store.require(cid)
@@ -255,13 +302,19 @@ class OrderManager:
         errors: list[str] = []
         transitions: list[tuple[str, OrderStatus, OrderStatus]] = []
         latest = since
+        seen: dict[str, int] = {}
         for fill in sorted(self.broker.get_fills(since), key=lambda f: (f.filled_at, f.client_order_id)):
             latest = max(latest, fill.filled_at)
             if self.store.get(fill.client_order_id) is None:
                 unknown.append(fill)
                 self._log("unknown_fill", fill.client_order_id, fill=fill)
                 continue
-            booked = self.store.apply_fill(fill)
+            # Identical fills always arrive in the same batch (same filled_at >= cursor), so the
+            # per-batch occurrence index is stable across repeated syncs.
+            base = fill_key(fill)
+            occurrence = seen.get(base, 0)
+            seen[base] = occurrence + 1
+            booked = self.store.apply_fill(fill, occurrence)
             if booked is not None:
                 new_fills.append(fill)
                 self._log("fill", fill.client_order_id, fill=fill, realized_pnl=booked.realized_pnl,
@@ -295,8 +348,7 @@ class OrderManager:
         if is_terminal(record.status):
             return record
         if record.status is OrderStatus.NEW:
-            self._transition(client_order_id, OrderStatus.CANCELLED, reason)
-            return self.store.require(client_order_id)
+            return self._withdraw(client_order_id, OrderStatus.CANCELLED, reason)
         self.rate_limiter.acquire()
         self._log("cancel_requested", client_order_id, reason=reason)
         self.broker.cancel(client_order_id)

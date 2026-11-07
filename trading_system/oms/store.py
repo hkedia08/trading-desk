@@ -67,10 +67,13 @@ class OrderEvent:
     detail: str | None
 
 
-def fill_key(fill: Fill) -> str:
+def fill_key(fill: Fill, occurrence: int = 0) -> str:
+    """Identity of a broker fill. ``occurrence`` distinguishes genuinely identical trades (same
+    order, timestamp, side, qty and price - common in an auction) returned in one batch."""
     raw = (f"{fill.client_order_id}|{fill.broker_order_id}|{fill.filled_at.isoformat()}|"
            f"{fill.side.value}|{fill.quantity}|{fill.price}")
-    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+    base = hashlib.sha256(raw.encode()).hexdigest()[:32]
+    return base if occurrence == 0 else f"{base}#{occurrence}"
 
 
 _SCHEMA = """
@@ -314,9 +317,9 @@ class OmsStore:
     def has_fill(self, key: str) -> bool:
         return self._conn.execute("SELECT 1 FROM fills WHERE fill_key=?", (key,)).fetchone() is not None
 
-    def apply_fill(self, fill: Fill) -> LedgerFill | None:
+    def apply_fill(self, fill: Fill, occurrence: int = 0) -> LedgerFill | None:
         """Book a broker fill into the ledger and its order; idempotent on the fill key."""
-        key = fill_key(fill)
+        key = fill_key(fill, occurrence)
         with self.transaction() as conn:
             if self.has_fill(key):
                 return None

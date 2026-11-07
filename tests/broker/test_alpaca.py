@@ -134,7 +134,10 @@ def test_live_without_env_confirmation_refused(transport: FakeTransport) -> None
 
 
 def test_live_with_both_opt_ins_uses_live_url(transport: FakeTransport) -> None:
-    b = AlpacaBroker(mode=TradingMode.LIVE, allow_live=True, env=LIVE_ENV, transport=transport)
+    with pytest.raises(ValueError, match="OrderIdMap"):
+        AlpacaBroker(mode=TradingMode.LIVE, allow_live=True, env=LIVE_ENV, transport=transport)
+    b = AlpacaBroker(mode=TradingMode.LIVE, allow_live=True, env=LIVE_ENV, transport=transport,
+                     id_map=OrderIdMap())
     assert b.mode is TradingMode.LIVE
     assert b.base_url == LIVE_BASE_URL
 

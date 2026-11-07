@@ -276,6 +276,9 @@ class KiteBroker:
         self._access_token = get_secret(ENV_ACCESS_TOKEN, env=self._env, use_keyring=use_keyring,
                                         required=not self.dry_run)
         self.transport: HttpTransport = transport if transport is not None else UrllibTransport()
+        if id_map is None and not self.dry_run:
+            raise ValueError("LIVE KiteBroker requires a file-backed OrderIdMap (id_map=...) so "
+                             "client_order_id idempotency survives restarts")
         self.id_map = id_map if id_map is not None else OrderIdMap()
         self.audit = audit
         self.rate_limiter = rate_limiter if rate_limiter is not None else RateLimiter()
@@ -415,7 +418,6 @@ class KiteBroker:
             self._audit("kite_validation_error", order.client_order_id, reason=str(exc))
             raise
         request = self.build_order_request(order)
-        previously_reserved = self.id_map.get(order.client_order_id) is not None
         record = self.id_map.reserve(order, dry_run=self.dry_run)
         if record.broker_order_id is not None:
             self._audit("kite_submit_idempotent", order.client_order_id,
@@ -429,10 +431,11 @@ class KiteBroker:
             self.id_map.bind(order.client_order_id, broker_id)
             return broker_id
 
-        if previously_reserved:
-            recovered = self._recover_unbound(record)
-            if recovered is not None:
-                return recovered
+        # Kite has no server-side client id: always check today's order book for this order's tag
+        # before POSTing, so a retry after a timeout or a process restart can never duplicate.
+        recovered = self._recover_unbound(record)
+        if recovered is not None:
+            return recovered
 
         self._audit("kite_submit", order.client_order_id, variety=request.variety, path=request.path,
                     params=request.params)

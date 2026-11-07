@@ -101,8 +101,28 @@ def dry_broker(transport: FakeTransport | None = None, **kwargs: Any) -> KiteBro
 
 
 def live_broker(transport: FakeTransport, **kwargs: Any) -> KiteBroker:
+    kwargs.setdefault("id_map", OrderIdMap())
+    # Live submit always consults today's order book by tag first; default to an empty book.
+    transport.routes.setdefault(("GET", "/orders"), [ok([])])
     return KiteBroker(mode=TradingMode.LIVE, allow_live=True, env=LIVE_ENV, transport=transport,
                       use_keyring=False, **kwargs)
+
+
+def test_live_requires_persistent_id_map() -> None:
+    with pytest.raises(ValueError, match="OrderIdMap"):
+        KiteBroker(mode=TradingMode.LIVE, allow_live=True, env=LIVE_ENV, transport=FakeTransport(),
+                   use_keyring=False)
+
+
+def test_restart_after_lost_response_recovers_by_tag_without_second_post() -> None:
+    order = make_order("restart-1", mode=TradingMode.LIVE)
+    first = FakeTransport().add("POST", "/orders/regular", TransientBrokerError("timeout"))
+    with pytest.raises(TransientBrokerError):
+        live_broker(first).submit(order)
+    # Fresh process: new (empty) id map, but the order is already in Kite's book under its tag.
+    second = FakeTransport().add("GET", "/orders", ok([{"order_id": "77", "tag": kite_tag(order)}]))
+    assert live_broker(second).submit(order) == "77"
+    assert second.calls("POST", "/orders/regular") == []
 
 
 def live_order(cid: str = "c-1", **kwargs: Any) -> Order:
@@ -259,7 +279,8 @@ def test_live_market_submit_posts_form_and_headers(tmp_path: Path) -> None:
 
     assert broker.submit(order) == "151220000000000"
 
-    [request] = transport.requests
+    assert len(transport.calls("GET", "/orders")) == 1  # tag lookup always precedes a live POST
+    [request] = transport.calls("POST", "/orders/regular")
     assert request.method == "POST"
     assert request.url == f"{BASE}/orders/regular"
     assert request.headers == {"X-Kite-Version": "3",
@@ -281,7 +302,7 @@ def test_live_limit_submit_sends_price() -> None:
     transport = FakeTransport().add("POST", "/orders/regular", ok({"order_id": "1"}))
     live_broker(transport).submit(live_order(order_type=OrderType.LIMIT, limit=Decimal("2499.95"),
                                              side=Side.SELL))
-    form = transport.requests[0].form
+    form = transport.calls("POST", "/orders/regular")[0].form
     assert form is not None
     assert form["order_type"] == "LIMIT" and form["price"] == "2499.95"
     assert form["transaction_type"] == "SELL"
@@ -290,7 +311,7 @@ def test_live_limit_submit_sends_price() -> None:
 def test_live_moo_submit_posts_amo() -> None:
     transport = FakeTransport().add("POST", "/orders/amo", ok({"order_id": "2"}))
     assert live_broker(transport).submit(live_order(order_type=OrderType.MOO)) == "2"
-    [request] = transport.requests
+    [request] = transport.calls("POST", "/orders/amo")
     assert request.url == f"{BASE}/orders/amo"
     assert request.form is not None and request.form["order_type"] == "MARKET"
     assert "price" not in request.form
@@ -300,8 +321,8 @@ def test_live_retry_after_transient_error_recovers_by_tag() -> None:
     order = live_order()
     transport = (FakeTransport()
                  .add("POST", "/orders/regular", TransientBrokerError("timeout"))
-                 .add("GET", "/orders", ok([{"order_id": "999", "tag": "other"},
-                                            {"order_id": "777", "tag": kite_tag(order)}])))
+                 .add("GET", "/orders", ok([]), ok([{"order_id": "999", "tag": "other"},
+                                                    {"order_id": "777", "tag": kite_tag(order)}])))
     broker = live_broker(transport)
     with pytest.raises(TransientBrokerError):
         broker.submit(order)
@@ -320,7 +341,7 @@ def test_live_retry_resends_when_tag_not_found() -> None:
         broker.submit(live_order())
     assert broker.submit(live_order()) == "5"
     assert len(transport.calls("POST", "/orders/regular")) == 2
-    assert len(transport.calls("GET", "/orders")) == 1
+    assert len(transport.calls("GET", "/orders")) == 2
 
 
 def test_recovery_after_crash_with_persistent_id_map(tmp_path: Path) -> None:
@@ -639,7 +660,7 @@ def test_rate_limiter_invoked_before_every_request() -> None:
     order = live_order()
     transport = (FakeTransport()
                  .add("POST", "/orders/regular", TransientBrokerError("t"))
-                 .add("GET", "/orders", ok([{"order_id": "8", "tag": kite_tag(order)}]))
+                 .add("GET", "/orders", ok([]), ok([{"order_id": "8", "tag": kite_tag(order)}]))
                  .add("GET", "/orders/8", ok([{"status": "COMPLETE", "filled_quantity": 10}]))
                  .add("GET", "/trades", ok([])))
     broker = live_broker(transport, rate_limiter=limiter)
@@ -648,7 +669,7 @@ def test_rate_limiter_invoked_before_every_request() -> None:
     broker.submit(order)
     broker.get_order_status("c-1")
     broker.get_fills(NOW)
-    assert limiter.count == len(transport.requests) == 4
+    assert limiter.count == len(transport.requests) == 5
 
 
 def test_real_rate_limiter_throttles_with_fake_clock() -> None:
