@@ -1,0 +1,68 @@
+# Packaged SANDBOX wiring: real broker APIs in their non-live modes.
+#   IN: Zerodha Kite DRY-RUN (Zerodha has no official sandbox). Orders are validated and the exact
+#       request payload is audited, but no write request is ever sent. Needs KITE_API_KEY and
+#       KITE_ACCESS_TOKEN for read-only account/holdings calls; otherwise the run is skipped.
+#   US: Alpaca PAPER endpoint (https://paper-api.alpaca.markets). Needs ALPACA_API_KEY_ID and
+#       ALPACA_API_SECRET_KEY (paper keys); otherwise the run is skipped with a clear message.
+# Everything else (strategies, planner, risk) is identical to paper.toml.
+
+[IN]
+strategy_id = "IN-core"
+account_id = "kite-dry-run"
+broker = "kite_dry_run"
+initial_cash = "1000000"
+currency = "INR"
+order_type = "MOO"
+benchmark = "NIFTYBEES"
+risk_config = "risk_in.toml"
+cash_tolerance = "1.00"
+data_lookback_days = 450
+
+[IN.planner]
+cash_buffer = "0.02"
+min_notional = "2000"
+cost_reserve_bps = "50"
+
+[IN.universe]
+kind = "nse_liquidity"
+pool_size = 300
+sessions = 63
+min_price = 50
+
+[[IN.sleeves]]
+strategy = "in_momentum"
+allocation = "0.5"
+
+[[IN.sleeves]]
+strategy = "in_etf_dual_momentum"
+allocation = "0.5"
+
+[US]
+strategy_id = "US-core"
+account_id = "alpaca-paper"
+broker = "alpaca_paper"
+initial_cash = "100000"          # informational; Alpaca reports the real paper balance
+currency = "USD"
+order_type = "MOO"
+benchmark = "SPY"
+risk_config = "risk_us.toml"
+cash_tolerance = "0.50"
+data_lookback_days = 450
+
+[US.planner]
+cash_buffer = "0.02"
+min_notional = "50"
+cost_reserve_bps = "25"
+
+[US.universe]
+kind = "nasdaq_screener"
+pool_size = 700
+min_price = 10
+
+[[US.sleeves]]
+strategy = "us_core_satellite"
+allocation = "0.5"
+
+[[US.sleeves]]
+strategy = "us_etf_dual_momentum"
+allocation = "0.5"

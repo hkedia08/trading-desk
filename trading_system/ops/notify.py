@@ -298,3 +298,8 @@ class AlertManager:
 
     def info(self, title: str, body: str = "", *, market: str | None = None) -> None:
         self._emit("info", "INFO", market, title, body)
+
+    def maintenance(self, level: str, title: str, body: str = "", *, market: str | None = None,
+                    details: Mapping[str, Any] | None = None) -> None:
+        """Housekeeping alerts (calendar sync, rate staleness, missed runs, disk/backup)."""
+        self._emit("maintenance", level.upper(), market, title, body, None, details)

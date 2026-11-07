@@ -14,7 +14,7 @@ from typing import Any
 
 from trading_system.core.models import Market, TradingMode
 
-from .components import Components
+from .components import Components, ComponentsUnavailableError
 from .config import ConfigError, MarketSchedule, Settings
 from .killswitch import FileKillSwitch, Heartbeat
 from .logging_setup import log_context
@@ -214,8 +214,23 @@ class Orchestrator:
 
             status, error, failed_step = FAILED, None, None
             ctx: RunContext | None = None
+            setup_error: Exception | None = None
+            components: Components | None = None
             try:
                 components = self._build_components(market, session_date)
+            except ComponentsUnavailableError as exc:
+                reason = f"components unavailable: {exc}"
+                log.warning("run skipped: %s", reason)
+                self.alerts.info("Run skipped", reason, market=market.value)
+                self.store.finish_run(run_id, SKIPPED, summary={"reason": reason})
+                if self.heartbeat is not None:
+                    self.heartbeat.beat("idle", run_id=run_id, market=market.value, last_status=SKIPPED)
+                return RunOutcome(SKIPPED, kind, market.value, run_id, session_date, reason)
+            except Exception as exc:
+                setup_error = exc
+            try:
+                if setup_error is not None or components is None:
+                    raise setup_error or RuntimeError("components factory returned nothing")
                 if components.calendar is not None and kind == "daily" and not force \
                         and not components.calendar.is_trading_day(market, session_date):
                     self.store.finish_run(run_id, SKIPPED, summary={"reason": "holiday per data calendar"})
@@ -233,6 +248,9 @@ class Orchestrator:
                 log.exception("run setup failed")
                 self.alerts.failure(market=market.value, run_id=run_id, step="setup", error=exc,
                                     session_date=session_date)
+            finally:
+                if components is not None:
+                    components.close()
             finished = self.clock()
             summary: dict[str, Any] = {
                 "session_date": session_date.isoformat(), "status": status, "mode": self.mode.value,

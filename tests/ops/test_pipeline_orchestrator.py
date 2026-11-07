@@ -49,8 +49,9 @@ def test_daily_run_happy_path(make_orchestrator: Any, store: StateStore, notifie
     s = out.summary
     assert s["targets"] == 3 and s["orders_planned"] == 3 and s["orders_sent"] == 3 and s["data_quality"] == "passed"
     steps = store.steps(out.run_id)  # type: ignore[arg-type]
-    assert [x["name"] for x in steps] == ["data_refresh", "quality_gate", "strategy_targets", "order_planning",
-                                          "risk", "execute", "reconcile", "report"]
+    assert [x["name"] for x in steps] == ["data_refresh", "quality_gate", "settle", "strategy_targets",
+                                          "order_planning",
+                                          "risk", "execute", "reconcile", "enforce_kill_switch", "report"]
     assert steps[0]["status"] == "skipped" and steps[-1]["status"] == "succeeded"
     assert "portfolio:paper" in store.equity_series("IN") and "benchmark:NIFTYBEES" in store.equity_series("IN")
     assert any("Daily summary" in t for t in titles(notifier))

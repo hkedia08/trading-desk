@@ -144,6 +144,10 @@ class MarketSchedule:
     weekdays: frozenset[int]
     max_catchup: timedelta
     holidays_file: Path | None
+    # Run at the first ``run_time`` (wall clock in ``run_timezone``) at/after the session closes in
+    # ``timezone``. Both zones come from the tz database, so U.S. DST is handled automatically.
+    run_timezone: ZoneInfo | None = None
+    session_close: time | None = None
 
 
 @dataclass(frozen=True)
@@ -463,6 +467,8 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             if not weekdays or not weekdays <= set(range(7)):
                 raise ConfigError(f"{where}.weekdays must be a non-empty subset of 0..6")
             hol = str(raw.get("holidays_file", "") or "")
+            run_tz = str(raw.get("run_timezone", "") or "")
+            close = str(raw.get("session_close", "") or "")
             schedules[market] = MarketSchedule(
                 market=market,
                 timezone=_zone(str(raw["timezone"]), where),
@@ -470,6 +476,8 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
                 weekdays=weekdays,
                 max_catchup=timedelta(hours=_positive(raw["max_catchup_hours"], f"{where}.max_catchup_hours")),
                 holidays_file=_rel(hol, home) if hol else None,
+                run_timezone=_zone(run_tz, f"{where}.run_timezone") if run_tz else None,
+                session_close=_hhmm(close, f"{where}.session_close") if close else None,
             )
 
         n = data["notifications"]

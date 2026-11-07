@@ -1,0 +1,159 @@
+"""Per-market application configuration (strategies, broker, capital, planner, universe, risk).
+
+Layering: the packaged ``trading_system/app/config/<environment>.toml`` (paper/backtest share
+``paper.toml``), then an optional user file from ``pipeline.app_config`` (ops config / env
+``TS__PIPELINE__APP_CONFIG``) deep-merged on top. Relative paths in the packaged file resolve
+against the package config directory; in a user file against that file's directory.
+
+LIVE is deliberately not configurable here: no packaged LIVE wiring exists (see factory).
+"""
+
+from __future__ import annotations
+
+import copy
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from decimal import Decimal
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from trading_system.core.models import Market, OrderType
+from trading_system.oms import PlannerConfig
+
+BROKERS = ("paper", "kite_dry_run", "alpaca_paper")
+PACKAGED_DIR = Path(str(resources.files("trading_system.app").joinpath("config")))
+
+
+class AppConfigError(ValueError):
+    """Invalid or unsafe application configuration."""
+
+
+@dataclass(frozen=True)
+class SleeveConfig:
+    strategy: str
+    allocation: Decimal
+    params: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class MarketAppConfig:
+    market: Market
+    strategy_id: str
+    account_id: str
+    broker: str
+    initial_cash: Decimal
+    currency: str
+    order_type: OrderType
+    sleeves: tuple[SleeveConfig, ...]
+    risk_config: Path
+    planner: PlannerConfig
+    universe: Mapping[str, Any]
+    benchmark: str
+    max_participation: Decimal | None
+    cash_tolerance: Decimal
+    data_lookback_days: int
+    source: str
+
+
+def _deep_merge(base: dict[str, Any], overlay: Mapping[str, Any]) -> dict[str, Any]:
+    for key, value in overlay.items():
+        if isinstance(value, Mapping) and isinstance(base.get(key), dict):
+            _deep_merge(base[key], value)
+        else:
+            base[key] = copy.deepcopy(value)
+    return base
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise AppConfigError(f"cannot read app config {path}: {exc}") from exc
+
+
+def _dec(value: Any, where: str) -> Decimal:
+    try:
+        return Decimal(str(value))
+    except Exception as exc:
+        raise AppConfigError(f"{where}: not a number: {value!r}") from exc
+
+
+def load_app_config(environment: str, market: Market, *, user_file: str | Path | None = None) -> MarketAppConfig:
+    env = "paper" if environment in ("paper", "backtest") else environment
+    packaged = PACKAGED_DIR / f"{env}.toml"
+    if env == "live" or not packaged.is_file():
+        raise AppConfigError(
+            f"no packaged application wiring for environment {environment!r}. LIVE trading is intentionally "
+            "not wired: see docs/ARCHITECTURE.md (production readiness checklist).")
+    data = _read(packaged)
+    base_dir = {key: PACKAGED_DIR for key in data}
+    source = f"package:app/config/{env}.toml"
+    if user_file:
+        path = Path(user_file).expanduser()
+        overlay = _read(path)
+        for key in overlay:
+            base_dir[key] = path.parent
+        _deep_merge(data, overlay)
+        source += f" + {path}"
+    section = data.get(market.value)
+    if not isinstance(section, dict):
+        raise AppConfigError(f"app config has no [{market.value}] section ({source})")
+    return _build(market, section, base_dir.get(market.value, PACKAGED_DIR), source)
+
+
+def _build(market: Market, s: Mapping[str, Any], base: Path, source: str) -> MarketAppConfig:
+    where = f"[{market.value}]"
+    try:
+        broker = str(s["broker"])
+        if broker not in BROKERS:
+            raise AppConfigError(f"{where}.broker must be one of {BROKERS} (LIVE brokers are not wired)")
+        sleeves = tuple(
+            SleeveConfig(str(item["strategy"]), _dec(item["allocation"], f"{where}.sleeves.allocation"),
+                         dict(item.get("params", {})))
+            for item in s["sleeves"])
+        if not sleeves:
+            raise AppConfigError(f"{where}.sleeves must not be empty")
+        total = sum((sl.allocation for sl in sleeves), Decimal(0))
+        if any(sl.allocation <= 0 for sl in sleeves) or total > 1:
+            raise AppConfigError(f"{where}.sleeves allocations must be > 0 and sum to <= 1 (got {total})")
+        p = dict(s.get("planner", {}))
+        planner = PlannerConfig(
+            cash_buffer=_dec(p.get("cash_buffer", "0.02"), f"{where}.planner.cash_buffer"),
+            min_notional=_dec(p.get("min_notional", "0"), f"{where}.planner.min_notional"),
+            max_gross_weight=Decimal("1"),
+            liquidate_unlisted=bool(p.get("liquidate_unlisted", True)),
+            cost_reserve_bps=_dec(p.get("cost_reserve_bps", "50"), f"{where}.planner.cost_reserve_bps"),
+        )
+        risk_path = Path(str(s["risk_config"]))
+        mp = s.get("max_participation")
+        cfg = MarketAppConfig(
+            market=market,
+            strategy_id=str(s.get("strategy_id", f"{market.value}-core")),
+            account_id=str(s["account_id"]),
+            broker=broker,
+            initial_cash=_dec(s["initial_cash"], f"{where}.initial_cash"),
+            currency=str(s["currency"]),
+            order_type=OrderType(str(s.get("order_type", "MOO")).upper()),
+            sleeves=sleeves,
+            risk_config=risk_path if risk_path.is_absolute() else base / risk_path,
+            planner=planner,
+            universe=dict(s.get("universe", {})),
+            benchmark=str(s["benchmark"]),
+            max_participation=_dec(mp, f"{where}.max_participation") if mp not in (None, "") else None,
+            cash_tolerance=_dec(s.get("cash_tolerance", "1.00"), f"{where}.cash_tolerance"),
+            data_lookback_days=int(s.get("data_lookback_days", 450)),
+            source=source,
+        )
+    except KeyError as exc:
+        raise AppConfigError(f"{where}: missing key {exc} ({source})") from exc
+    except ValueError as exc:
+        if isinstance(exc, AppConfigError):
+            raise
+        raise AppConfigError(f"{where}: {exc} ({source})") from exc
+    if cfg.initial_cash <= 0:
+        raise AppConfigError(f"{where}.initial_cash must be positive")
+    if cfg.order_type is not OrderType.MOO:
+        raise AppConfigError(f"{where}.order_type: only MOO (signal at close, fill next open) is supported")
+    return cfg

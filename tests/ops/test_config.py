@@ -143,8 +143,10 @@ def test_inline_secrets_rejected(tmp_path: Path) -> None:
 def test_validation_errors(tmp_path: Path, toml: str, match: str) -> None:
     cfg = tmp_path / "c.toml"
     cfg.write_text(toml, encoding="utf-8")
+    env = base_env(tmp_path)
+    env.pop("TS__PIPELINE__COMPONENTS_FACTORY")  # let the file value be validated
     with pytest.raises(ConfigError, match=match):
-        load_settings(config_file=cfg, environ=base_env(tmp_path))
+        load_settings(config_file=cfg, environ=env)
 
 
 def test_email_channel_requires_config_and_secret(tmp_path: Path) -> None:

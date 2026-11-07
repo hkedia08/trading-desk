@@ -8,6 +8,7 @@ safety invariants (no orders without a quality gate and a risk engine).
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -25,6 +26,12 @@ class QualityResult:
     passed: bool
     issues: tuple[str, ...] = ()
     details: Mapping[str, Any] = field(default_factory=dict)
+
+
+class ComponentsUnavailableError(RuntimeError):
+    """Raised by a components factory when a run cannot be wired for an *expected*, non-error reason
+    (e.g. optional sandbox broker credentials are absent). The orchestrator records the run as
+    ``skipped`` with this message instead of ``failed``."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +77,20 @@ class Reconciler(Protocol):
 
 class BenchmarkSource(Protocol):
     def benchmark_values(self, market: Market, session_date: date) -> Mapping[str, float]: ...
+
+
+class Settler(Protocol):
+    """Brings broker/OMS/risk state up to ``session_date`` before new targets are planned:
+    pins start-of-day equity, books fills of earlier orders (paper: simulates the session open),
+    expires missed orders and forwards fills/closures to the risk engine."""
+
+    def settle(self, market: Market, session_date: date) -> Mapping[str, Any]: ...
+
+
+class KillSwitchEnforcer(Protocol):
+    """Cancels every open order (called while the kill switch is active)."""
+
+    def enforce_kill_switch(self) -> Mapping[str, Any]: ...
 
 
 class BrokerExecutor:
@@ -121,7 +142,17 @@ class Components:
     reconciler: Reconciler | None = None
     benchmark_source: BenchmarkSource | None = None
     calendar: TradingCalendar | None = None
+    settler: Settler | None = None
+    kill_switch_enforcer: KillSwitchEnforcer | None = None
     extras: dict[str, Any] = field(default_factory=dict)
+    # Objects with close() (stores, broker connections, the risk engine's single-writer lock) released
+    # by the orchestrator when the run ends.
+    closeables: list[Any] = field(default_factory=list)
+
+    def close(self) -> None:
+        for obj in reversed(self.closeables):
+            with contextlib.suppress(Exception):  # best effort at teardown
+                obj.close()
 
     def resolved_executor(self) -> OrderExecutor | None:
         if self.executor is not None:

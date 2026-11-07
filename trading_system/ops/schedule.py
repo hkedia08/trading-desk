@@ -1,10 +1,12 @@
 """Market-aware scheduling.
 
-Run times are defined in *exchange-local* time (IN: 16:15 Asia/Kolkata,
-US: 16:30 America/New_York) so U.S. daylight-saving changes are handled by
-the tz database: the U.S. run lands at 02:00 IST during EDT and 03:00 IST
-during EST. A session's run is "due" once its run time has passed and it
-is within ``max_catchup`` (older sessions are not traded on stale data).
+Each market's daily run fires at the first ``run_time`` (wall clock in ``run_timezone``) at or after
+that session's exchange-local close. Defaults: IN 19:00 IST (NSE closes 15:30 IST; bhavcopy published;
+Muhurat closes by 16:15), US 09:00 IST the morning after the U.S. session (it closed at 01:30 IST in
+EDT / 02:30 IST in EST; the next open is 19:00 / 20:00 IST). Session close times are expressed in the
+exchange zone and converted with the tz database, so U.S. DST needs no manual change. A session's
+run is "due" once its run time has passed and it is within ``max_catchup`` (older sessions are not
+traded on stale data; catch-up ends before the next open).
 """
 
 from __future__ import annotations
@@ -75,8 +77,21 @@ def load_holidays(path: Path | None) -> set[date]:
 
 
 def scheduled_run_at(schedule: MarketSchedule, session_date: date) -> datetime:
-    """Timezone-aware run time for a session (exchange-local)."""
-    return datetime.combine(session_date, schedule.run_time, tzinfo=schedule.timezone)
+    """Timezone-aware run time for a session.
+
+    With ``session_close`` set: the first ``run_time`` in ``run_timezone`` (default: the exchange zone)
+    at or after the exchange-local close of ``session_date``. Otherwise: ``run_time`` on the session
+    date in the exchange zone (legacy behaviour).
+    """
+    if schedule.session_close is None:
+        return datetime.combine(session_date, schedule.run_time, tzinfo=schedule.timezone)
+    run_tz = schedule.run_timezone or schedule.timezone
+    close = datetime.combine(session_date, schedule.session_close, tzinfo=schedule.timezone)
+    local_day = close.astimezone(run_tz).date()
+    candidate = datetime.combine(local_day, schedule.run_time, tzinfo=run_tz)
+    if candidate < close:
+        candidate = datetime.combine(local_day + timedelta(days=1), schedule.run_time, tzinfo=run_tz)
+    return candidate
 
 
 @dataclass(frozen=True)
@@ -104,7 +119,7 @@ def latest_session(schedule: MarketSchedule, calendar: TradingCalendar, now: dat
 def next_run(schedule: MarketSchedule, calendar: TradingCalendar, now: datetime,
              *, horizon_days: int = 30) -> tuple[date, datetime] | None:
     local_today = now.astimezone(schedule.timezone).date()
-    for ahead in range(horizon_days + 1):
+    for ahead in range(-1, horizon_days + 1):
         d = local_today + timedelta(days=ahead)
         if calendar.is_trading_day(schedule.market, d):
             at = scheduled_run_at(schedule, d)

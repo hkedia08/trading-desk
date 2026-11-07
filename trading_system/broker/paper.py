@@ -488,11 +488,18 @@ class PaperBroker:
             (instrument.symbol, canonical_json(instrument), new_qty,
              str(avg.quantize(Decimal("0.000001"))), str(money(realized))))
 
-    def expire_open_orders(self, reason: str = "session ended") -> list[str]:
-        """Expire every still-open order (e.g. DAY orders at end of session)."""
+    def expire_open_orders(self, reason: str = "session ended", *,
+                           created_before: datetime | None = None) -> list[str]:
+        """Expire every still-open order (e.g. DAY orders at end of session).
+
+        With ``created_before``, only orders created strictly before that instant (i.e. orders that
+        were eligible for the session just processed) are expired; later orders stay open.
+        """
         expired: list[str] = []
         with self._tx() as conn:
             for record in self.open_orders():
+                if created_before is not None and record.order.created_at >= created_before:
+                    continue
                 self._set_status(conn, record.order.client_order_id, OrderStatus.EXPIRED, reason)
                 expired.append(record.order.client_order_id)
         for cid in expired:

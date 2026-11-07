@@ -5,12 +5,18 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
 
 from trading_system.core.interfaces import Broker, RiskEngine
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Order, OrderStatus, OrderType, RiskDecision, TargetWeight,
+    AccountSnapshot,
+    Fill,
+    Order,
+    OrderStatus,
+    OrderType,
+    RiskDecision,
+    TargetWeight,
 )
 
 from ..broker.audit import AuditLog
@@ -34,7 +40,7 @@ class RebalanceConflictError(Exception):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -320,7 +326,7 @@ class OrderManager:
             elif open_orders:
                 since = min(o.order.created_at for o in open_orders) - timedelta(days=1)
             else:
-                since = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                since = datetime(1970, 1, 1, tzinfo=UTC)
         new_fills: list[Fill] = []
         unknown: list[Fill] = []
         errors: list[str] = []
@@ -450,7 +456,7 @@ class OrderManager:
         self._log("reconciliation", ok=report.ok, report=report.to_dict())
         return report
 
-    def end_of_day_statement(self, session_date: date, *, tz: tzinfo = timezone.utc,
+    def end_of_day_statement(self, session_date: date, *, tz: tzinfo = UTC,
                              marks: Mapping[str, Decimal] | None = None) -> EodStatement:
         report = self.reconcile()
         statement = build_statement(self.store, session_date, tz=tz, marks=marks or {},
