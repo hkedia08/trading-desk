@@ -290,6 +290,41 @@ def build_us_universe(nasdaq_text: str, other_text: str) -> Universe:
 # --------------------------------------------------------------------------- fetching
 
 
+def listed_nse_symbols(equity_text: str, etf_text: str) -> set[str]:
+    """Every symbol currently on the official NSE equity list (any series) or ETF list (unfiltered).
+
+    Used to detect delisted holdings, so ETFs and non-EQ series count as listed.
+    """
+    equities, etfs = parse_csv_table(equity_text), parse_csv_table(etf_text)
+    _require(equities, _NSE_EQUITY_COLUMNS, "official NSE equity-list")
+    _require(etfs, _NSE_ETF_COLUMNS, "official NSE ETF-list")
+    return {row["SYMBOL"].upper() for row in equities if row["SYMBOL"]} | {
+        row["Symbol"].upper() for row in etfs if row["Symbol"]}
+
+
+def listed_us_symbols(nasdaq_text: str, other_text: str) -> set[str]:
+    """Every non-test symbol in the Nasdaq Trader directories (stocks, ETFs and funds alike)."""
+    nasdaq_rows, other_rows = parse_pipe_table(nasdaq_text), parse_pipe_table(other_text)
+    _require(nasdaq_rows, _NASDAQ_COLUMNS, "nasdaqlisted.txt")
+    _require(other_rows, _OTHER_COLUMNS, "otherlisted.txt")
+    out = {row["Symbol"].upper() for row in nasdaq_rows if row["Symbol"] and row["Test Issue"] == "N"}
+    out |= {row["ACT Symbol"].upper() for row in other_rows if row["ACT Symbol"] and row["Test Issue"] == "N"}
+    return out
+
+
+def fetch_listing_documents(http: HttpClient, market: Market) -> tuple[dict[str, str], tuple[SourceDocument, ...]]:
+    """Raw official listing files for ``market`` (NSE: equity + ETF list; US: Nasdaq Trader directories)."""
+    wanted = ((("EQUITY_L.csv", NSE_EQUITY_LIST_URL), ("eq_etfseclist.csv", NSE_ETF_LIST_URL))
+              if market is Market.IN else
+              (("nasdaqlisted.txt", NASDAQ_LISTED_URL), ("otherlisted.txt", OTHER_LISTED_URL)))
+    texts: dict[str, str] = {}
+    docs: list[SourceDocument] = []
+    for name, url in wanted:
+        texts[name], doc = _fetch_document(http, name, url)
+        docs.append(doc)
+    return texts, tuple(docs)
+
+
 def _fetch_document(http: HttpClient, name: str, url: str) -> tuple[str, SourceDocument]:
     response = http.get(url)
     text = response.text
