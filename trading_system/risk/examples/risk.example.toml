@@ -1,0 +1,48 @@
+# Minimal TOML example; omitted sections use the safe defaults in config.py.
+#   python -m trading_system.risk validate-config trading_system/risk/examples/risk.example.toml
+version = 1
+allowed_modes = ["BACKTEST", "PAPER"]
+
+[limits]
+max_position_weight = "0.15"
+max_gross_exposure = "0.95"
+max_orders_per_day = 25
+price_collar_pct = "0.03"
+allow_downsize = true
+
+[restricted]
+blocked = ["IN:YESBANK"]
+
+[markets.IN]
+timezone = "Asia/Kolkata"
+session_open = "09:15"
+session_close = "15:30"
+moo_cutoff_minutes = 7
+max_order_notional = "150000"
+
+[markets.IN.fees]
+buy_bps = "12"
+sell_bps = "11"
+sell_fixed = "20"
+
+[portfolio]
+daily_loss_limit_pct = "0.025"
+daily_loss_action = "kill_switch"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.08"
+max_gross_exposure = "0.6"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.20"
+max_gross_exposure = "0"
+kill_switch = true
+
+[paths]
+state_path = "~/.paper-trading/risk-toml/state.json"
+audit_log_path = "~/.paper-trading/risk-toml/audit.jsonl"
+kill_switch_state_path = "~/.paper-trading/risk-toml/kill_switch.json"
+kill_switch_flag_path = "~/.paper-trading/risk-toml/KILL"
+
+[lrs]
+tcs_rates_verified = false

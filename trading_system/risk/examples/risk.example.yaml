@@ -1,0 +1,108 @@
+# Example risk configuration (paper-first). Validate with:
+#   python -m trading_system.risk validate-config trading_system/risk/examples/risk.example.yaml
+# Fractions are of account equity (0.20 == 20%). Unknown keys are rejected.
+# Quote times ("15:30"): PyYAML reads unquoted 15:30 as the base-60 integer 930.
+version: 1
+allowed_modes: [BACKTEST, PAPER, SANDBOX]   # add LIVE only deliberately
+# In these modes an exchange holiday calendar is mandatory: construct the engine with
+# trading_day=calendar_from_provider(data_provider) or list each market's holidays.
+require_calendar_in: [PAPER, SANDBOX, LIVE]
+require_durable_paths_in: [PAPER, SANDBOX, LIVE]   # state/audit/kill-switch must be file-backed
+use_order_time_in_backtest: true
+
+limits:
+  max_position_weight: 0.20        # per instrument, post-trade incl. pending buys
+  max_gross_exposure: 1.0          # long-only cash: hard ceiling 1.0 (validated)
+  max_order_pct_equity: 0.20
+  max_orders_per_day: 40
+  max_turnover_pct_per_day: 1.0    # buys + sells notional / start-of-day equity
+  price_collar_pct: 0.05           # LIMIT price vs reference (last close)
+  market_order_price_buffer_pct: 0.02  # MARKET/MOO buys sized at ref * (1 + buffer)
+  cash_buffer_pct: 0.01
+  duplicate_window_seconds: 300
+  max_positions: 30
+  max_order_age_seconds: 300
+  max_account_age_seconds: 300     # reject decisions on stale account snapshots
+  max_clock_skew_seconds: 60
+  allow_downsize: false
+
+restricted:
+  blocked: []                      # e.g. ["IN:YESBANK", "GME"]
+  allowed: null                    # optional allow-list
+  allow_reducing_sells: true
+
+markets:
+  IN:
+    timezone: Asia/Kolkata
+    session_open: "09:15"
+    session_close: "15:30"
+    holidays: []                   # or inject the data session's calendar
+    moo_cutoff_minutes: 7          # NSE pre-open order entry closes 09:08
+    moo_max_lead_hours: 96
+    max_order_notional: 200000     # INR
+    min_order_notional: 1000
+    fees:                          # conservative delivery estimates; verify with broker
+      buy_bps: 12
+      sell_bps: 11
+      sell_fixed: 20               # DP charge per scrip per sell day
+  US:
+    timezone: America/New_York
+    session_open: "09:30"
+    session_close: "16:00"
+    moo_cutoff_minutes: 2          # NYSE MOO cutoff 09:28 ET
+    moo_max_lead_hours: 96
+    max_order_notional: 5000       # USD
+    min_order_notional: 10
+    fees:
+      buy_bps: 5
+      sell_bps: 5
+      min_per_order: 1
+
+strategies:
+  allocations:
+    india_stock_momentum: 0.50
+    india_etf_dual_momentum: 0.30
+    nifty_benchmark: 0.20
+  require_known_strategy: true
+
+portfolio:
+  timezone: Asia/Kolkata
+  day_boundary: "06:00"            # risk day starts here; splits neither NSE nor NYSE sessions
+  daily_loss_limit_pct: 0.03
+  daily_loss_action: block_buys    # or kill_switch
+  allow_inferred_start_of_day: false    # false: buys need set_start_of_day_equity(prior close) each risk day
+  drawdown_levels:
+    - {drawdown: 0.10, max_gross_exposure: 0.70}
+    - {drawdown: 0.15, max_gross_exposure: 0.40}
+    - {drawdown: 0.25, max_gross_exposure: 0.0, kill_switch: true}
+  vol_target:
+    enabled: true
+    target_annual_vol: 0.15
+    lookback_days: 20
+    min_observations: 10
+    min_scale: 0.25
+  sectors:
+    sector_map:
+      IN:NIFTYBEES: Broad index ETF
+      IN:BANKBEES: Financials
+      IN:HDFCBANK: Financials
+      IN:ICICIBANK: Financials
+    max_sector_weight: 0.35
+    max_unclassified_weight: null
+
+paths:
+  state_path: ~/.paper-trading/risk/state.json
+  audit_log_path: ~/.paper-trading/risk/audit.jsonl
+  kill_switch_state_path: ~/.paper-trading/risk/kill_switch.json
+  kill_switch_flag_path: ~/.paper-trading/risk/KILL
+  order_record_retention_days: 7
+  stale_order_hours: 96            # open orders older than this block trading until reconciled
+  verify_audit_on_start: true
+
+lrs:
+  annual_limit_usd: 250000
+  tcs_threshold_inr: 1000000
+  tcs_rates: {investment: 0.20}
+  default_tcs_rate: 0.20
+  tcs_rates_verified: false        # UNVERIFIED until confirmed with bank / tax adviser
+  ledger_path: ~/.paper-trading/risk/lrs_ledger.jsonl
