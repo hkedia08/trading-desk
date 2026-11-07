@@ -221,12 +221,61 @@ reports it as a missing session (WARN when isolated and older than 20 sessions).
 `parse_yahoo_events`, `adjust_verified_splits`, `back_adjusted_close` (CRSP-style, for verification),
 `cumulative_split_multiplier`.
 
+### Corporate actions on holdings (automatic; `app/corporate_actions.py`)
+
+The daily **settle** step applies corporate actions to **paper** holdings before simulating the open
+(so a sale at the ex-date open still collects the dividend): for each held symbol, actions from the
+bars' `attrs["corporate_actions"]` with `position opened < ex_date <= session_date` are applied to the
+paper broker, the OMS ledger (explicit `OmsStore.apply_split` / `apply_cash_credit` with a
+`ledger_adjustments` audit row + `ledger_corporate_action` audit event) and the risk engine's strategy
+books (`attribute_position`), each idempotent on the key `"<M>:<kind>:<symbol>:<ex_date>"`, then
+alerted (INFO).
+
+* Split/bonus (`value` = shares after / before): quantity `floor(q × ratio)`, cash-in-lieu for the
+  fraction at the ex-date close, `avg_cost / ratio`, last mark `/ ratio` (equity is continuous, so no
+  fake drawdown). Open orders for the symbol are cancelled (conservative) and reported.
+* Cash dividend: `q × amount` credited (gross; withholding/dividend tax is not modelled). Yahoo states
+  past dividends in post-split shares; when a later split is also pending, the amount is un-adjusted.
+* Real brokers (Kite/Alpaca) apply corporate actions themselves: actions on held symbols are only
+  reported (alerted once), nothing is changed locally.
+
+### Symbol changes, listings and frozen holdings (`symbol_changes.py`, `app/jobs/universe.py`)
+
+* **NSE symbol changes**: official `https://nsearchives.nseindia.com/content/equities/symbolchange.csv`
+  (verified 2026-11: header `NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE`, dates like
+  `30-OCT-2019`, ~1,080 rows since 2003; the legacy `SM_KEY_SYMBOL,SM_NEW_SYMBOL,SM_APPLICABLE_FROM`
+  schema is also accepted; anything else raises `SchemaError`). `SymbolChangeFeed` caches it with
+  provenance (url, sha256, fetched_at) in `<state_dir>/universe/IN/symbolchange.{csv,json}` and refreshes
+  it at most daily, only when something is held; a failed refresh keeps the cached copy. A held (or
+  open-order) symbol renamed with an effective date on/before the session (and after the holding was
+  opened, which protects against re-used symbols) is migrated in settle: position, cost, mark, OMS
+  ledger, risk books and frozen entry move to the new symbol; open orders are cancelled; INFO alert.
+  The quality gate checks such a holding under its new symbol.
+* **U.S.**: no free official rename feed. Held symbols missing from the Nasdaq Trader directories are
+  reported (WARNING) and frozen, never migrated automatically.
+* **`universe_refresh`** maintenance job (every 30 days; never trades): downloads the official lists
+  (NSE `EQUITY_L.csv` + `eq_etfseclist.csv`, Nasdaq Trader `nasdaqlisted.txt` + `otherlisted.txt`) and
+  the NSE symbol changes, writes `<state_dir>/universe/<M>/listings-YYYY-MM-DD.json` + `latest.json`
+  (symbols, counts, source URLs/sha256/fetch time), reports new/removed/renamed symbols, maintains
+  `removed.json` (symbols that left the listings; re-listed ones are dropped) and alerts on held symbols
+  that disappeared without a rename.
+* **Frozen holdings** (`<state_dir>/markets/<M>/frozen.json`: reason, kind, since, last mark): a held
+  *stock* whose data fails the quality gate (stale, suspended, delisted) or that is in `removed.json`
+  without a rename is frozen with one WARNING alert instead of blocking every run. It is excluded from
+  the strategies' incumbents, never gets an order (the planner drops its target and price), and is
+  valued at its last mark for planning/risk/reconciliation — a deliberate choice so the risk engine can
+  value the book and does not block every buy for an unpriced holding. It unfreezes automatically
+  (INFO) once it is listed and has clean, current data again. Core instruments (benchmark, sleeve ETFs,
+  defensive fallback) are never frozen: their data failure still blocks the run (fail closed).
+
 ## Known limitations and gaps
 
 * **Survivorship bias**: universes are current listings only; delisted/merged names are absent. Free
   sources offer no point-in-time constituent history, so backtests over these universes overstate returns.
-* Corporate actions: only Yahoo splits/cash dividends. No rights issues, spin-offs, mergers, symbol
-  changes or special-dividend classification. NSE's corporate-action API requires browser cookies and is
+* Corporate actions: only Yahoo splits/cash dividends (+ official NSE symbol changes; U.S. renames are
+  detected, not migrated). No rights issues, spin-offs, mergers or special-dividend classification; a
+  delisting payout is not modelled (the holding stays frozen at its last mark). NSE's corporate-action
+  API requires browser cookies and is
   intentionally not scraped. NSE bhavcopy prices are unadjusted (splits/bonuses appear as jumps, flagged
   unless a matching Yahoo split is supplied).
 * Nasdaq fallback has no dividend adjustment; Yahoo `adjclose` methodology is the provider's own and is

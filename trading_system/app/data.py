@@ -113,12 +113,39 @@ class QualityGate:
     Required = the benchmark, every ETF the sleeves may hold, and every current holding. Candidate
     stocks are not required: a failing candidate is excluded from ranking by the strategy (and
     recorded), never silently replaced by fabricated data.
+
+    With a ``guard`` (:class:`~trading_system.app.corporate_actions.HoldingsGuard`), held *stocks* are
+    handled without stopping the run: a holding renamed on/before the session is checked under its new
+    symbol (settle migrates it), and a holding whose data fails or that left the official listings is
+    frozen (alerted; valued at its last mark; never traded) instead of blocking every future run. It
+    unfreezes once its data is clean and current again. Core instruments still fail closed.
     """
 
     provider: Any
     required: Callable[[], Sequence[Instrument]]
     lookback_days: int = 450
     last: dict[str, Any] = field(default_factory=dict)
+    guard: Any | None = None
+
+    def _problem(self, inst: Instrument, start: date, session_date: date, details: dict[str, Any]) -> str | None:
+        try:
+            if getattr(self.provider, "can_evaluate", hasattr(self.provider, "evaluate")):
+                frame, report = self.provider.evaluate(inst, start, session_date)
+                if not report.tradeable:
+                    failures = "; ".join(f"{c.name}: {c.message}" for c in report.failures) or report.status
+                    return f"{inst.symbol}: untradeable data ({failures})"
+                if report.warnings:
+                    details["warnings"][inst.symbol] = [f"{c.name}: {c.message}" for c in report.warnings]
+            else:
+                frame = self.provider.get_daily_bars(inst, start, session_date)
+        except Exception as exc:
+            return f"{inst.symbol}: {type(exc).__name__}: {exc}"
+        if len(frame) == 0:
+            return f"{inst.symbol}: no bars"
+        last = frame.index[-1].date()
+        if last != session_date:
+            return f"{inst.symbol}: last bar {last} != session {session_date} (stale)"
+        return None
 
     def evaluate(self, market: Market, session_date: date) -> QualityResult:
         issues: list[str] = []
@@ -128,28 +155,32 @@ class QualityGate:
         if not self.provider.is_session_complete(market, session_date):
             return QualityResult(False, (f"{market.value} session {session_date} is not complete yet",), details)
         start = session_date - timedelta(days=self.lookback_days)
+        guard = self.guard
         for inst in self.required():
             details["checked"].append(inst.symbol)
-            try:
-                if getattr(self.provider, "can_evaluate", hasattr(self.provider, "evaluate")):
-                    frame, report = self.provider.evaluate(inst, start, session_date)
-                    if not report.tradeable:
-                        failures = "; ".join(f"{c.name}: {c.message}" for c in report.failures) or report.status
-                        issues.append(f"{inst.symbol}: untradeable data ({failures})")
-                        continue
-                    if report.warnings:
-                        details["warnings"][inst.symbol] = [f"{c.name}: {c.message}" for c in report.warnings]
-                else:
-                    frame = self.provider.get_daily_bars(inst, start, session_date)
-            except Exception as exc:
-                issues.append(f"{inst.symbol}: {type(exc).__name__}: {exc}")
+            target = inst
+            if guard is not None:
+                renamed = guard.pending_rename(inst, session_date)
+                if renamed is not None:
+                    details.setdefault("renamed", {})[inst.symbol] = renamed.symbol
+                    target = renamed
+                delisted = guard.listing_problem(inst.symbol)
+                if delisted and guard.freeze(inst.symbol, delisted, kind="delisted", session_date=session_date):
+                    details.setdefault("frozen", {})[inst.symbol] = delisted
+                    continue
+            problem = self._problem(target, start, session_date, details)
+            if problem is None:
+                if guard is not None and guard.release(inst.symbol, session_date):
+                    details.setdefault("unfrozen", []).append(inst.symbol)
                 continue
-            if len(frame) == 0:
-                issues.append(f"{inst.symbol}: no bars")
+            if guard is not None and guard.freeze(inst.symbol, problem, kind="data", session_date=session_date):
+                details.setdefault("frozen", {})[inst.symbol] = problem
                 continue
-            last = frame.index[-1].date()
-            if last != session_date:
-                issues.append(f"{inst.symbol}: last bar {last} != session {session_date} (stale)")
+            issues.append(problem)
+        if guard is not None:
+            pruned = guard.registry.prune(guard.held())
+            if pruned:
+                details["frozen_pruned"] = pruned
         self.last = {"issues": issues, **details}
         return QualityResult(not issues, tuple(issues), details)
 

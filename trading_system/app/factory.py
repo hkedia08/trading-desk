@@ -3,7 +3,8 @@
 ``components_factory(settings, market, session_date=None)`` wires, per market and per run::
 
     free data (Yahoo + NSE bhavcopy / Nasdaq, cached in SQLite) -> quality gate
-      -> settle (paper: simulate the open for earlier MOO orders; book fills; pin start-of-day equity)
+      -> settle (paper: migrate renamed symbols, apply splits/bonuses/dividends, simulate the open for
+         earlier MOO orders; book fills; pin start-of-day equity)
       -> sleeve strategies (frozen research ports) -> OMS planner (deterministic MOO orders)
       -> risk engine (DefaultRiskEngine; single shared kill switch) -> OMS executor -> broker
       -> reconcile + end-of-day statement -> report/dashboard
@@ -40,6 +41,14 @@ from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_
 from trading_system.risk.config import RiskConfig
 
 from .config import MarketAppConfig, load_app_config
+from .corporate_actions import (
+    Alerter,
+    CorporateActionProcessor,
+    FrozenRegistry,
+    HoldingsGuard,
+    LazyAlerts,
+    guard_prices,
+)
 from .data import (
     BenchmarkSource,
     DataCalendar,
@@ -99,6 +108,10 @@ class MarketPaths:
     @property
     def risk_dir(self) -> Path:
         return self.root / "risk"
+
+    @property
+    def frozen_registry(self) -> Path:
+        return self.root / "frozen.json"
 
 
 def build_risk_engine(app: MarketAppConfig, settings: Settings, paths: MarketPaths, *, provider: Any,
@@ -207,8 +220,17 @@ def _universe(app: MarketAppConfig, stack: Any) -> Any:
 
 def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan: Any | None,
              universe: Any, calendars: Any | None = None,
-             clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> Components:
-    """Wire components from already-built data providers (used by the factory and by offline E2E tests)."""
+             clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+             symbol_changes: Any | None = None, listings: Any | None = None,
+             alerts: Any | None = None) -> Components:
+    """Wire components from already-built data providers (used by the factory and by offline E2E tests).
+
+    ``symbol_changes`` (``changes(market) -> [SymbolChange]``; production: the cached official NSE list),
+    ``listings`` (``removed() -> {symbol: ...}``; default: the snapshots of the ``universe_refresh`` job
+    under ``<state_dir>/universe/<M>``) and ``alerts`` (``maintenance(level, title, body, ...)``) drive
+    the automatic holdings maintenance (see :mod:`trading_system.app.corporate_actions`).
+    """
+    from trading_system.data.symbol_changes import ListingStore
     from trading_system.strategies import SleeveAllocator
     from trading_system.strategies.instruments import default_instrument
 
@@ -216,10 +238,13 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
     paths = MarketPaths.for_settings(settings, market)
     audit = AuditLog(paths.audit_log, clock=clock)
     broker = build_broker(app, settings, paths, audit, clock)
+    guard_ref: dict[str, HoldingsGuard] = {}
 
     def held() -> set[str]:
+        # Frozen holdings (stale/delisted) are not incumbents: strategies neither keep nor trade them.
+        frozen = guard_ref["guard"].frozen() if "guard" in guard_ref else set()
         return {p.instrument.symbol for p in broker.get_account().positions
-                if p.quantity and p.instrument.market is market}
+                if p.quantity and p.instrument.market is market} - frozen
 
     sleeves: list[tuple[Any, Decimal]] = []
     for sleeve in app.sleeves:
@@ -230,6 +255,14 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
     for strategy, _ in sleeves:
         required_symbols |= required_symbols_of(strategy)
     benchmark = default_instrument(app.benchmark, market)
+    alert = Alerter(alerts, market)
+    guard = HoldingsGuard(
+        market=market, broker=broker, registry=FrozenRegistry(paths.frozen_registry), core_symbols=required_symbols,
+        symbol_changes=symbol_changes,
+        listings=(listings if listings is not None
+                  else ListingStore(settings.paths.state_dir / "universe" / market.value)),
+        alert=alert)
+    guard_ref["guard"] = guard
 
     def required() -> list[Instrument]:
         out = {s: default_instrument(s, market) for s in sorted(required_symbols)}
@@ -273,22 +306,29 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         return dict(last_prices.get("value", {}))
 
     class _RecordingPrices:
+        """Session closes; frozen holdings without a current close are valued at their last mark."""
+
         def prices(self, m: Market, session_date: date, instruments: Any) -> dict[str, Decimal]:
-            value = prices.prices(m, session_date, instruments)
+            instruments = list(instruments)
+            value = guard_prices(prices.prices(m, session_date, instruments), instruments, guard)
             last_prices["value"] = value
             return value
 
     def marks(session_date: date) -> dict[str, Decimal]:
         insts = [p.instrument for p in broker.get_account().positions if p.instrument.market is market]
-        return prices.prices(market, session_date, insts)
+        return guard_prices(prices.prices(market, session_date, insts), insts, guard)
+
+    def frozen_reasons() -> dict[str, str]:
+        entries = guard.registry.entries()
+        return {s: str(entries.get(s, {}).get("reason", "frozen")) for s in guard.frozen()}
 
     components = Components(
         data_refresher=DataRefresher(gated, required, app.data_lookback_days),
-        quality_gate=QualityGate(gated, required, app.data_lookback_days),
+        quality_gate=QualityGate(gated, required, app.data_lookback_days, guard=guard),
         data_provider=provider,
         strategies=[allocator],
         price_source=_RecordingPrices(),
-        order_planner=OmsPlanner(oms, app.planner, order_type=app.order_type),
+        order_planner=OmsPlanner(oms, app.planner, order_type=app.order_type, frozen=frozen_reasons),
         risk_engine=risk,
         broker=broker,
         executor=OmsExecutor(oms, run_prices),
@@ -296,19 +336,43 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         benchmark_source=BenchmarkSource(gated, benchmark),
         calendar=DataCalendar(gated),
         settler=Settler(oms, risk, gated, market=market, account_id=broker.get_account().account_id,
-                        session_open=session_open, previous_session=previous_session, clock=clock),
+                        session_open=session_open, previous_session=previous_session, clock=clock,
+                        holdings=CorporateActionProcessor(oms, gated, market=market, guard=guard, alert=alert)),
         kill_switch_enforcer=KillSwitchEnforcer(oms),
-        extras={"app_config": app, "oms": oms, "allocator": allocator, "paths": paths, "prices": prices},
+        extras={"app_config": app, "oms": oms, "allocator": allocator, "paths": paths, "prices": prices,
+                "holdings_guard": guard, "alerter": alert},
         closeables=[c for c in (broker, oms.store, risk) if hasattr(c, "close")],
     )
     return components
 
 
+def _production_alerts(settings: Settings) -> Any:
+    """AlertManager like the CLI's, built lazily on the first holdings alert of a run."""
+
+    def build() -> Any:
+        from trading_system.ops.notify import AlertManager, build_notifier
+        from trading_system.ops.state import StateStore
+
+        return AlertManager(build_notifier(settings, strict=False), environment=settings.environment,
+                            store=StateStore(settings.paths.state_db))
+
+    return LazyAlerts(build)
+
+
 def components_factory(settings: Settings, market: Market, session_date: date | None = None) -> Components:
     """Entry point configured as ``pipeline.components_factory``."""
+    from trading_system.data.symbol_changes import SymbolChangeFeed
+
     app = load_app_config(settings.environment, market, user_file=_user_app_config(settings))
     if settings.mode is TradingMode.LIVE:
         raise LiveNotWiredError("LIVE trading is intentionally not wired in this build")
     stack = build_data_stack(settings.paths.state_dir / "market_data.sqlite")
+    # Official NSE symbol changes, refreshed at most daily (cached with provenance; a failed refresh
+    # keeps the cached copy). Own HTTP client: a refusal there must not block the bhavcopy reference.
+    # The U.S. has no free official rename feed.
+    from trading_system.data.providers.nse import nse_http
+
+    changes = (SymbolChangeFeed(settings.paths.state_dir / "universe" / Market.IN.value, nse_http)
+               if market is Market.IN else None)
     return assemble(app, settings, reconciled=stack.reconciled, scan=stack.scan, universe=_universe(app, stack),
-                    calendars=stack.calendars)
+                    calendars=stack.calendars, symbol_changes=changes, alerts=_production_alerts(settings))
