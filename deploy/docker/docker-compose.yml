@@ -6,8 +6,9 @@
 #   docker compose --profile streamlit up -d dashboard-streamlit   # optional Streamlit UI on :8501
 #   docker compose --profile tools run --rm backup                 # one-shot backup (cron it on the host)
 #
-# The scheduler service runs the long-lived loop. Do not also run Windows Task Scheduler
-# tasks or systemd timers against the same data directory.
+# The scheduler service runs the long-lived loop (due market runs + maintenance jobs: backups with
+# rotation, missed-run alerts, disk, data refresh). Do not also run the Windows Tick task or the
+# systemd tick timer against the same data directory.
 
 name: trading-system
 

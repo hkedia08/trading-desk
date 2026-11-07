@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-    Removes all trading-system Scheduled Tasks from -TaskFolder (default \TradingSystem\)
-    and deletes the folder if it is empty afterwards. State, logs and backups are not touched.
+    Removes all trading-system Scheduled Tasks from -TaskFolder (default \TradingSystem\): the Tick task
+    and any legacy per-market tasks from older versions, then deletes the folder if it is empty.
+    State, logs and backups are not touched; nothing runs automatically afterwards.
 
 .EXAMPLE
     .\uninstall-tasks.ps1 -WhatIf

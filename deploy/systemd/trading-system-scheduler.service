@@ -1,11 +1,11 @@
 [Unit]
-Description=Trading system: long-running scheduler loop (alternative to the timers)
+Description=Trading system: long-running scheduler loop (alternative to the tick timer)
 Documentation=file:///opt/paper-trading-demo/deploy/README.md
 Wants=network-online.target
 After=network-online.target
-# Use EITHER this service OR trading-system-{in,us}.timer, not both.
-# Starting this unit stops the per-market timers/services and vice versa.
-Conflicts=trading-system-in.timer trading-system-us.timer trading-system-in.service trading-system-us.service
+# Use EITHER this service OR trading-system-tick.timer, not both.
+# Starting this unit stops the tick timer/service and vice versa.
+Conflicts=trading-system-tick.timer trading-system-tick.service
 
 [Service]
 Type=simple

@@ -10,7 +10,7 @@
     - Exits with python's exit code (0 ok/skipped, 1 failed, 2 blocked, 3 config error) so
       Task Scheduler's "Last Run Result" reflects the outcome.
     Everything after the named parameters is passed to the CLI unchanged, e.g.
-      run-task.ps1 -TaskName TradingSystem-IN-Daily -Environment paper run-daily --market IN --if-due
+      run-task.ps1 -TaskName Tick -Environment paper scheduler --once
 
     Compatible with Windows PowerShell 5.1 and PowerShell 7.
 #>
