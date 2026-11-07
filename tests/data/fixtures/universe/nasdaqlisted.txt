@@ -1,0 +1,9 @@
+Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares
+AAPL|Apple Inc. - Common Stock|Q|N|N|100|N|N
+QQQ|Invesco QQQ Trust, Series 1 - ETF|G|N|N|100|Y|N
+ZAZZT|Tick Pilot Test Stock Class A Common Stock|G|Y|N|100|N|N
+NXTS|Example NextShares Common Stock|G|N|N|100|N|Y
+ABCDW|ABCD Corp - Warrant|S|N|N|100|N|N
+EFGHU|EFGH Acquisition Corp - Units|S|N|N|100|N|N
+MSFT|Microsoft Corporation - Common Stock|Q|N|N|100|N|N
+File Creation Time: 1107202608:01|||||||
