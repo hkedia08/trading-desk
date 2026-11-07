@@ -43,6 +43,7 @@ include = ["trading_system*"]
 "trading_system.ops" = ["*.toml", "environments/*.toml"]
 "trading_system.app" = ["config/*.toml"]
 "trading_system.data" = ["resources/*.json"]
+"trading_system.reference" = ["*.toml"]
 
 # --------------------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

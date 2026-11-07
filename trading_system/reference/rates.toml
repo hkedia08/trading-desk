@@ -1,0 +1,293 @@
+# Single dated registry of every hand-maintained cost, tax and regulatory rate.
+#
+# These numbers cannot be fetched reliably from an API, so they live here with their sources.
+# Nothing in the system ever edits this file automatically: the monthly `rate_staleness`
+# maintenance job only ALERTS when an entry is older than `max_age_months` or when a source page
+# changed. See docs/reference-rates.md for how to re-verify and bump `verified_on`.
+#
+# Field reference (per [[rates]] entry):
+#   id              unique dotted identifier (referenced from code)
+#   category        cost | assumption | tax | regulatory
+#   value / values  decimal string (or integer); `values` is an inline table of named decimals
+#   unit            human-readable unit of the value(s)
+#   effective_from  date the value took effect, or "unknown" (never guessed)
+#   verified_on     date the value was last checked against its sources by a human
+#   max_age_months  staleness threshold for verified_on (costs 6; tax/regulatory/assumptions 12)
+#   source_urls     https pages fetched monthly and hash-compared (change => review alert)
+#   reference_urls  https references that are NOT fetched (bot-blocked pages, PDFs)
+#   informational   true = not used by any trading calculation; verify with your CA/broker
+#   verified        false = known UNVERIFIED estimate (flagged in every staleness report)
+#   notes           free text
+#
+# Fractions are of traded notional unless the unit says otherwise (0.001 = 0.1%).
+
+schema_version = 1
+
+# --------------------------------------------------------------------- India delivery (Zerodha CNC)
+
+[[rates]]
+id = "india.brokerage.delivery"
+category = "cost"
+value = "0"
+unit = "INR per executed order"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Zerodha equity delivery brokerage is zero. Used by IndiaRates.brokerage."
+
+[[rates]]
+id = "india.stt.stock"
+category = "cost"
+value = "0.001"
+unit = "fraction of notional, buy and sell (delivery)"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = [
+    "https://www.nse.in/static/invest/first-time-investor-sebi-turnover-fees-stt-other-levies",
+    "https://zerodha.com/charges/",
+]
+notes = "STT 0.1% on delivery buys and sells; contract notes round STT to the rupee. Used by IndiaRates.stt_stock."
+
+[[rates]]
+id = "india.stt.equity_etf_sell"
+category = "cost"
+value = "0.00001"
+unit = "fraction of notional, sell only (delivery)"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/stt-etfs"]
+notes = "0.001% on the sell side for equity ETFs; gold, liquid, gilt and some international ETFs pay none. Used by IndiaRates.stt_equity_etf_sell."
+
+[[rates]]
+id = "india.stamp_duty.buy"
+category = "cost"
+value = "0.00015"
+unit = "fraction of notional, buy only (delivery)"
+effective_from = 2020-07-01
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Uniform stamp duty 0.015% on delivery buys (Indian Stamp Act amendment, July 2020). Used by IndiaRates.stamp_duty_buy."
+
+[[rates]]
+id = "india.exchange_txn"
+category = "cost"
+values = { NSE = "0.0000307", BSE = "0.0000375" }
+unit = "fraction of notional, buy and sell, per exchange"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Exchange transaction charges as carried in the honest-test cost sensitivity (README, checked 2026-11-07). Used by IndiaRates.exchange_txn."
+
+[[rates]]
+id = "india.sebi_fee"
+category = "cost"
+value = "0.000001"
+unit = "fraction of notional (INR 10 per crore)"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = [
+    "https://www.nse.in/static/invest/first-time-investor-sebi-turnover-fees-stt-other-levies",
+    "https://zerodha.com/charges/",
+]
+notes = "SEBI turnover fee. Used by IndiaRates.sebi_fee."
+
+[[rates]]
+id = "india.ipft"
+category = "cost"
+value = "0.0000000001"
+unit = "fraction of notional (INR 0.01 per crore), NSE only"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "NSE Investor Protection Fund Trust charge. Used by IndiaRates.ipft."
+
+[[rates]]
+id = "india.gst"
+category = "cost"
+value = "0.18"
+unit = "fraction of brokerage + exchange + SEBI + IPFT + DP charges"
+effective_from = 2017-07-01
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "GST on broker/exchange/regulatory/DP charges (not on STT or stamp duty). Used by IndiaRates.gst."
+
+[[rates]]
+id = "india.dp_charge"
+category = "cost"
+value = "13"
+unit = "INR per scrip per day, first delivery sell"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Depository participant charge (CDSL + Zerodha) before GST. Used by IndiaRates.dp_charge."
+
+[[rates]]
+id = "india.dp_charge.liquidbees"
+category = "cost"
+value = "9.50"
+unit = "INR per scrip per day, first delivery sell"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Lower DP charge carried for LIQUIDBEES. Used by IndiaRates.dp_overrides['LIQUIDBEES']."
+
+# --------------------------------------------------------------------- U.S. (commission-free broker)
+
+[[rates]]
+id = "us.commission"
+category = "cost"
+value = "0"
+unit = "USD per order"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://alpaca.markets/brokerage-fee-schedule"]
+notes = "Commission-free retail broker (Alpaca self-directed cash account); regulatory fees still apply. Used by USRates.commission_per_order."
+
+[[rates]]
+id = "us.sec_section31_fee"
+category = "cost"
+value = "20.60"
+unit = "USD per million USD of sell notional (rounded up to the cent)"
+effective_from = 2026-04-04
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://www.finra.org/rules-guidance/notices/information-notice-20260317"]
+reference_urls = ["https://www.federalregister.gov/d/2026-04233"]
+notes = "SEC Order Making FY2026 Annual Adjustments to Transaction Fee Rates, 91 FR 10643 (FR Doc 2026-04233). The SEC resets this rate at least annually. Used by USRates.sec_fee_per_million."
+
+[[rates]]
+id = "us.finra_taf"
+category = "cost"
+values = { per_share = "0.000195", max_per_trade = "9.79" }
+unit = "USD per share sold / USD cap per trade (each rounded up to the cent)"
+effective_from = 2026-01-01
+verified_on = 2026-11-07
+max_age_months = 6
+source_urls = ["https://www.finra.org/rules-guidance/rule-filings/sr-finra-2024-019/fee-adjustment-schedule"]
+notes = "FINRA Trading Activity Fee, covered equity securities, 2026 column of the five-year schedule (2027: 0.000232 / 11.61). Used by USRates.finra_taf_per_share / finra_taf_max."
+
+# --------------------------------------------------------------------- Assumptions (not published rates)
+
+[[rates]]
+id = "slippage.india"
+category = "assumption"
+values = { stock_bps = "25", etf_bps = "10" }
+unit = "basis points of price, adverse"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 12
+source_urls = []
+notes = "Default paper-fill slippage assumption (honest-test cost sensitivity); review against realised fills. Used by IndiaCostModel defaults."
+
+[[rates]]
+id = "slippage.us"
+category = "assumption"
+values = { default_bps = "5" }
+unit = "basis points of price, adverse"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 12
+source_urls = []
+notes = "Default paper-fill slippage assumption; review against realised fills. Used by USCostModel defaults."
+
+[[rates]]
+id = "risk.fee_estimate.in"
+category = "assumption"
+values = { buy_bps = "12", sell_bps = "11", sell_fixed = "20" }
+unit = "bps of notional / INR fixed per sell"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 12
+source_urls = ["https://zerodha.com/charges/"]
+notes = "Conservative risk-engine fee ESTIMATES mirrored from trading_system/app/config/risk_in.toml [markets.IN.fees] (that file stays authoritative for the risk engine; a test guards that they agree). Deliberately above the modelled delivery cost."
+
+[[rates]]
+id = "risk.fee_estimate.us"
+category = "assumption"
+values = { buy_bps = "5", sell_bps = "5", min_per_order = "0" }
+unit = "bps of notional / USD minimum per order"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 12
+source_urls = []
+notes = "Conservative risk-engine fee ESTIMATES mirrored from trading_system/app/config/risk_us.toml [markets.US.fees] (that file stays authoritative; a test guards that they agree)."
+
+# --------------------------------------------------------------------- Regulatory and tax (India)
+
+[[rates]]
+id = "lrs.annual_limit_usd"
+category = "regulatory"
+value = "250000"
+unit = "USD per resident individual per Indian financial year (Apr-Mar), all LRS purposes"
+effective_from = "unknown"
+verified_on = 2026-11-07
+max_age_months = 12
+informational = true
+source_urls = ["https://www.rbi.org.in/Scripts/FAQView.aspx?Id=115"]
+notes = "RBI Liberalised Remittance Scheme limit. Mirrors LRSConfig.annual_limit_usd (a test guards that they agree). Informational; verify with your bank/CA."
+
+[[rates]]
+id = "tcs.lrs_investment"
+category = "tax"
+values = { threshold_inr = "1000000", rate = "0.20" }
+unit = "INR per financial year (aggregate, all purposes) / fraction above the threshold"
+effective_from = 2025-04-01
+verified_on = 2026-11-07
+max_age_months = 12
+informational = true
+verified = false
+source_urls = []  # incometaxindia.gov.in returns 403 to non-browser clients
+reference_urls = ["https://incometaxindia.gov.in/w/tax-collection-at-source-tcs-"]
+notes = "TCS u/s 206C(1G)(a) on LRS remittances for investment. The INR 10 lakh threshold appears on the source page; the 20% rate is UNVERIFIED. Mirrors LRSConfig.tcs_threshold_inr / default_tcs_rate. Informational; verify with your bank/CA."
+
+[[rates]]
+id = "tax.india.listed_equity_capital_gains"
+category = "tax"
+values = { stcg_rate = "0.20", ltcg_rate = "0.125", ltcg_exemption_inr = "125000" }
+unit = "fraction of gain / INR exemption per financial year (s.111A / s.112A)"
+effective_from = 2024-07-23
+verified_on = 2026-11-07
+max_age_months = 12
+informational = true
+source_urls = []  # incometaxindia.gov.in returns 403 to non-browser clients
+reference_urls = [
+    "https://incometaxindia.gov.in/w/section-112a-59",
+    "https://incometaxindia.gov.in/documents/20117/14614766/FAQs%2B-New-Capital-Gains-Taxation-regime.pdf/ad59d362-7bce-f0aa-e483-ce0f61ac13d6",
+]
+notes = "STT-paid listed equity / equity-oriented funds: STCG 20%, LTCG 12.5% above INR 1.25 lakh (Finance (No.2) Act 2024, transfers on/after 23 Jul 2024), plus surcharge and cess. Not used by any calculation. Informational; verify with your CA/broker."
+
+[[rates]]
+id = "tax.india.foreign_shares_ltcg_holding"
+category = "tax"
+values = { holding_months = "24", ltcg_rate = "0.125" }
+unit = "months to qualify as long-term / fraction of gain"
+effective_from = 2024-07-23
+verified_on = 2026-11-07
+max_age_months = 12
+informational = true
+source_urls = []
+reference_urls = ["https://incometaxindia.gov.in/documents/20117/14614766/FAQs%2B-New-Capital-Gains-Taxation-regime.pdf/ad59d362-7bce-f0aa-e483-ce0f61ac13d6"]
+notes = "U.S. shares held by an Indian resident are not listed in India: long-term after 24 months, LTCG 12.5% without indexation; short-term gains are taxed at slab rates. Not used by any calculation. Informational; verify with your CA."
+
+[[rates]]
+id = "sebi.retail_algo.orders_per_second"
+category = "regulatory"
+value = "10"
+unit = "orders per second per client per exchange (registration threshold)"
+effective_from = 2025-08-01
+verified_on = 2026-11-07
+max_age_months = 12
+informational = true
+source_urls = ["https://www.sebi.gov.in/legal/circulars/feb-2025/safer-participation-of-retail-investors-in-algorithmic-trading_91614.html"]
+notes = "SEBI circular SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/0000013 dated 4 Feb 2025 (effective 1 Aug 2025; exchanges later phased the implementation). Above this rate an algo must be registered; the OMS RateLimiter stays below it. Informational; verify with your broker."
