@@ -23,10 +23,11 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from trading_system.core.models import Market, TradingMode
+from trading_system.live_guard import LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, live_confirm_hint, live_confirmed
 
 ENVIRONMENTS = ("backtest", "paper", "sandbox", "live")
 ENV_PREFIX = "TS__"
-LIVE_CONFIRM_VALUE = "I_UNDERSTAND_LIVE_RISK"
+__all__ = ["LIVE_CONFIRM_ENV", "LIVE_CONFIRM_VALUE"]
 NOTIFIER_CHANNELS = ("console", "file", "email", "webhook")
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _SECRET_KEY_RE = re.compile(r"(password|passwd|token|api_?key|secret|webhook_url|private_key)$", re.I)
@@ -112,7 +113,17 @@ class PathsConfig:
 
     @property
     def kill_switch_file(self) -> Path:
+        """The single system kill switch state (shared by ops and every risk engine)."""
         return self.state_dir / "KILL_SWITCH.json"
+
+    @property
+    def kill_switch_flag_file(self) -> Path:
+        """Operator flag file: creating it engages the kill switch (latched until reset)."""
+        return self.state_dir / "KILL"
+
+    @property
+    def kill_switch_audit_file(self) -> Path:
+        return self.state_dir / "kill_switch_audit.jsonl"
 
 
 @dataclass(frozen=True)
@@ -176,7 +187,6 @@ class Settings:
     logging: LoggingConfig
     markets: tuple[Market, ...]
     allow_live: bool
-    live_confirm_secret: str
     benchmarks: Mapping[str, str]
     schedules: Mapping[Market, MarketSchedule]
     lock_stale_after: timedelta
@@ -501,7 +511,6 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             logging=logging_cfg,
             markets=markets,
             allow_live=bool(trading["allow_live"]),
-            live_confirm_secret=str(trading["live_confirm_secret"]),
             benchmarks={str(k).upper(): str(v) for k, v in dict(trading.get("benchmarks", {})).items()},
             schedules=schedules,
             lock_stale_after=timedelta(minutes=_positive(data["locks"]["stale_after_minutes"],
@@ -559,8 +568,8 @@ def validate(settings: Settings, environ: Mapping[str, str] | None) -> None:
                 problems.append(f"webhook channel enabled but secret {n.webhook.url_secret} is not set")
             elif not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
                 problems.append("webhook URL must use https:// (http only allowed for localhost)")
-        if settings.mode is TradingMode.LIVE and secrets.get(settings.live_confirm_secret) != LIVE_CONFIRM_VALUE:
-            problems.append(f"live mode requires secret {settings.live_confirm_secret}={LIVE_CONFIRM_VALUE}")
+        if settings.mode is TradingMode.LIVE and not live_confirmed({LIVE_CONFIRM_ENV: secrets.get(LIVE_CONFIRM_ENV)}):
+            problems.append(f"live mode requires secret {live_confirm_hint()}")
     if problems:
         raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
 

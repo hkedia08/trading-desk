@@ -5,7 +5,7 @@ Safety model
 * **Paper by default.** ``AlpacaBroker()`` talks to ``https://paper-api.alpaca.markets``.
   ``TradingMode.SANDBOX`` is treated as paper too (Alpaca's paper environment *is* its sandbox).
 * **LIVE is double-gated.** ``TradingMode.LIVE`` (``https://api.alpaca.markets``) is only accepted
-  when ``allow_live=True`` is passed *and* ``TRADING_LIVE_CONFIRM=I_UNDERSTAND`` is present in the
+  when ``allow_live=True`` is passed *and* ``TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`` is present in the
   environment (see :mod:`trading_system.broker.safety`); otherwise construction raises
   :class:`LiveTradingNotAuthorizedError`. ``TradingMode.BACKTEST`` raises ``ValueError``.
 * A custom ``base_url`` in a non-LIVE mode is refused if it points at the live host, so a config

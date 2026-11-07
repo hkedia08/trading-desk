@@ -32,7 +32,7 @@ backup_count = 10
 markets = ["IN", "US"]
 allow_live = false
 # Required in addition to allow_live=true: secret TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK
-live_confirm_secret = "TS_LIVE_CONFIRM"
+# (one variable for every layer; see trading_system/live_guard.py)
 benchmarks = { IN = "NIFTYBEES", US = "SPY" }
 
 [schedule.IN]

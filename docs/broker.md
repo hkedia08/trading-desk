@@ -13,8 +13,8 @@ Standard library only at runtime; `keyring` is optional.
 | Adapter | Default mode | Non-live meaning | LIVE requires |
 |---|---|---|---|
 | `PaperBroker` | `PAPER` | Local SQLite simulator (`PAPER`, `SANDBOX`, `BACKTEST`) | LIVE is never possible |
-| `KiteBroker` (Zerodha, India) | `SANDBOX` | **Dry-run**: validates, audits the exact payload, never sends writes | `allow_live=True` **and** `TRADING_LIVE_CONFIRM=I_UNDERSTAND` |
-| `AlpacaBroker` (U.S.) | `PAPER` | `https://paper-api.alpaca.markets` (`SANDBOX` is the same) | `allow_live=True` **and** `TRADING_LIVE_CONFIRM=I_UNDERSTAND` |
+| `KiteBroker` (Zerodha, India) | `SANDBOX` | **Dry-run**: validates, audits the exact payload, never sends writes | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
+| `AlpacaBroker` (U.S.) | `PAPER` | `https://paper-api.alpaca.markets` (`SANDBOX` is the same) | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
 | `IBKRBroker` (stub) | `PAPER` | Paper account convention, port 7497; every method raises `NotImplementedError` | same double gate |
 
 * `safety.resolve_mode` raises `LiveTradingNotAuthorizedError` at **construction** if either switch
@@ -38,7 +38,7 @@ excludes `.env*`, `secrets/` and key files; never commit credentials.
 | `KITE_API_SECRET` | Kite daily token exchange only |
 | `KITE_USER_ID` (optional) | Kite `AccountSnapshot.account_id` |
 | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Alpaca (paper keys for paper, live keys for live) |
-| `TRADING_LIVE_CONFIRM=I_UNDERSTAND` | Second switch for LIVE on any adapter |
+| `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` | Second switch for LIVE on any adapter |
 
 Store in the keyring instead of the environment with, e.g.
 `python -c "import keyring; keyring.set_password('trading_system', 'KITE_API_KEY', '...')"`.

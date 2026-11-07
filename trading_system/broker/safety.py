@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Mapping
 
 from trading_system.core.models import Order, TradingMode
+from trading_system.live_guard import LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, live_confirmed
 
 from .errors import LiveTradingNotAuthorizedError, OrderRejectedError
 
-LIVE_CONFIRM_ENV = "TRADING_LIVE_CONFIRM"
-LIVE_CONFIRM_VALUE = "I_UNDERSTAND"
-
-
-def live_confirmed(env: Mapping[str, str] | None = None) -> bool:
-    source = os.environ if env is None else env
-    return source.get(LIVE_CONFIRM_ENV) == LIVE_CONFIRM_VALUE
+__all__ = ["LIVE_CONFIRM_ENV", "LIVE_CONFIRM_VALUE", "ensure_order_mode", "live_confirmed", "resolve_mode"]
 
 
 def resolve_mode(

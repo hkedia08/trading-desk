@@ -52,7 +52,7 @@ def build_runtime(settings: Settings, *, demo: bool = False, factory: Components
     notifier = build_notifier(settings, secrets, stream=stream, strict=strict_notifiers)
     store = StateStore(settings.paths.state_db)
     alerts = AlertManager(notifier, environment=settings.environment, store=store)
-    kill_switch = FileKillSwitch(settings.paths.kill_switch_file)
+    kill_switch = FileKillSwitch.for_paths(settings.paths)
     heartbeat = Heartbeat(settings.heartbeat_file)
     if factory is None:
         if demo:
@@ -217,7 +217,7 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
 def cmd_kill_switch(settings: Settings, args: argparse.Namespace, out: TextIO,
                     environ: dict[str, str] | None) -> int:
     """Emergency control: writes the switch *first*; alerting is best effort and can never block it."""
-    ks = FileKillSwitch(settings.paths.kill_switch_file)
+    ks = FileKillSwitch.for_paths(settings.paths)
     if args.action == "status":
         st = ks.state()
         _print(out, json.dumps({"active": st.active, "reason": st.reason, "changed_by": st.changed_by,

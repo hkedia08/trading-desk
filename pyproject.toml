@@ -9,22 +9,28 @@ description = "Paper-first personal trading system for NSE and U.S. equities/ETF
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
+# Single source of truth for dependencies; requirements.txt mirrors these for `pip install -r`.
 dependencies = [
-    "tzdata>=2024.1",  # IANA zones on Windows (zoneinfo)
+    "tzdata>=2024.1",     # IANA zones on Windows (zoneinfo)
+    "pandas>=2.2",        # data layer, strategies
+    "numpy>=1.26",
+    "requests>=2.31",     # data layer HTTP (NSE, Yahoo, Nasdaq)
+    "pydantic>=2.6",      # risk configuration
 ]
 
 [project.optional-dependencies]
-data = ["pandas>=2.2"]
+yaml = ["PyYAML>=6"]          # YAML risk configs (TOML/JSON need nothing extra)
 keyring = ["keyring>=24"]
-dashboard = ["streamlit>=1.30", "pandas>=2.2"]
+dashboard = ["streamlit>=1.30"]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
+    "hypothesis>=6",
     "ruff>=0.6",
     "mypy>=1.10",
     "pre-commit>=3.7",
-    "pandas>=2.2",
     "keyring>=24",
+    "PyYAML>=6",
 ]
 
 [project.scripts]

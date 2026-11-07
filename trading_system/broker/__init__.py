@@ -1,7 +1,7 @@
 """Broker adapters (paper, Zerodha Kite, Alpaca, IBKR stub) and shared broker infrastructure.
 
 Every adapter defaults to a non-live mode. LIVE requires ``allow_live=True`` *and*
-``TRADING_LIVE_CONFIRM=I_UNDERSTAND`` in the environment; otherwise construction hard-fails.
+``TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`` in the environment; otherwise construction hard-fails.
 """
 
 from .alpaca import AlpacaBroker, map_alpaca_status

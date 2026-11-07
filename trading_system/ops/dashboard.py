@@ -143,7 +143,7 @@ def build_dashboard(settings: Settings, store: StateStore, *, now: datetime | No
                     run_limit: int = 30, event_limit: int = 30) -> str:
     now = now or datetime.now(UTC)
     tz = settings.display_timezone
-    ks = FileKillSwitch(settings.paths.kill_switch_file).state()
+    ks = FileKillSwitch.for_paths(settings.paths).state()
     health = Heartbeat(settings.heartbeat_file).check(settings.heartbeat_stale_after)
     out: list[str] = [
         "<!doctype html><html><head><meta charset='utf-8'>",

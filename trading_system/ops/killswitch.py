@@ -1,9 +1,12 @@
-"""File-backed kill switch and heartbeat/health files.
+"""Kill switch adapter and heartbeat/health files.
 
-The kill switch is a JSON file so it can be flipped by any process (CLI,
-operator shell, risk engine) and survives restarts. Writes are atomic.
-Risk engines may wrap :class:`FileKillSwitch` to implement
-``RiskEngine.kill_switch_active``.
+There is exactly ONE kill switch in the system: the latching
+:class:`trading_system.risk.kill_switch.KillSwitch` state file. :class:`FileKillSwitch`
+is the ops-facing view of that same file (the application factory points every risk
+engine's ``paths.kill_switch_state_path`` at ``Settings.paths.kill_switch_file``), so an
+activation by the CLI, by an operator flag file or by a risk-engine portfolio breach
+is seen by every component and survives restarts. It fails closed: an unreadable or
+vanished state file counts as ACTIVE.
 """
 
 from __future__ import annotations
@@ -18,6 +21,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from trading_system.risk.audit import RiskAuditLog
+from trading_system.risk.kill_switch import KillSwitch, KillSwitchError
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -54,25 +60,38 @@ class KillSwitchState:
     changed_by: str | None
 
 
-class FileKillSwitch:
-    """Persistent kill switch. Fail-safe: an unreadable/corrupt file counts as ACTIVE."""
+def _parse_ts(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
 
-    def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow) -> None:
+
+class FileKillSwitch:
+    """Ops view of the single latching kill switch (risk ``KillSwitch`` state file).
+
+    * ``path``: the JSON state file shared with every risk engine.
+    * ``flag_path``: optional operator flag file; creating it engages the switch (latched).
+    * ``audit_path``: optional hash-chained audit log recording every activation/reset.
+    """
+
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow,
+                 flag_path: Path | None = None, audit_path: Path | None = None) -> None:
         self.path = Path(path)
+        self.flag_path = Path(flag_path) if flag_path is not None else None
         self._clock = clock
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        audit = RiskAuditLog(audit_path, clock=clock) if audit_path is not None else None
+        self._switch = KillSwitch(self.path, self.flag_path, audit=audit, clock=clock)
 
     def state(self) -> KillSwitchState:
-        if not self.path.exists():
-            return KillSwitchState(False, None, None, None)
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            return KillSwitchState(
-                bool(data["active"]), data.get("reason"),
-                datetime.fromisoformat(data["changed_at"]) if data.get("changed_at") else None,
-                data.get("changed_by"),
-            )
-        except Exception as exc:
-            return KillSwitchState(True, f"kill switch file unreadable ({exc}); failing safe", None, None)
+            st = self._switch.status()
+        except Exception as exc:  # fail safe
+            return KillSwitchState(True, f"kill switch unreadable ({exc}); failing safe", None, None)
+        if st.active:
+            return KillSwitchState(True, st.reason, _parse_ts(st.activated_at), st.activated_by)
+        return KillSwitchState(False, st.last_reset_reason, _parse_ts(st.last_reset_at), st.last_reset_by)
 
     def is_active(self) -> bool:
         return self.state().active
@@ -80,25 +99,29 @@ class FileKillSwitch:
     def kill_switch_active(self) -> bool:
         return self.is_active()
 
-    def _write(self, active: bool, reason: str, actor: str | None) -> KillSwitchState:
-        if not reason.strip():
-            raise ValueError("a reason is required to change the kill switch")
-        now = self._clock()
-        history: list[dict[str, Any]] = []
-        if self.path.exists():
-            try:
-                history = list(json.loads(self.path.read_text(encoding="utf-8")).get("history", []))[-49:]
-            except Exception:
-                history = []
-        entry = {"active": active, "reason": reason, "changed_at": now.isoformat(), "changed_by": actor or _actor()}
-        atomic_write_json(self.path, {**entry, "history": [*history, entry]})
-        return KillSwitchState(active, reason, now, str(entry["changed_by"]))
-
     def engage(self, reason: str, actor: str | None = None) -> KillSwitchState:
-        return self._write(True, reason, actor)
+        if not reason or not reason.strip():
+            raise ValueError("a reason is required to change the kill switch")
+        try:
+            self._switch.activate(reason, actor=actor or _actor(), source="operator")
+        except KillSwitchError as exc:
+            raise ValueError(str(exc)) from exc
+        return self.state()
 
     def release(self, reason: str, actor: str | None = None) -> KillSwitchState:
-        return self._write(False, reason, actor)
+        if not reason or not reason.strip():
+            raise ValueError("a reason is required to change the kill switch")
+        try:
+            self._switch.reset(reason, actor or _actor())
+        except KillSwitchError as exc:
+            raise ValueError(str(exc)) from exc
+        return self.state()
+
+    @classmethod
+    def for_paths(cls, paths: Any, *, clock: Callable[[], datetime] = _utcnow) -> FileKillSwitch:
+        """The system kill switch for an ops ``PathsConfig`` (state file, flag file, audit log)."""
+        return cls(paths.kill_switch_file, clock=clock, flag_path=paths.kill_switch_flag_file,
+                   audit_path=paths.kill_switch_audit_file)
 
 
 @dataclass(frozen=True)

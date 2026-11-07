@@ -38,23 +38,38 @@ from .conftest import Clock, base_env
 
 
 def test_kill_switch_engage_release_history(tmp_path: Path) -> None:
-    ks = FileKillSwitch(tmp_path / "ks.json")
+    ks = FileKillSwitch(tmp_path / "ks.json", audit_path=tmp_path / "ks_audit.jsonl")
     assert not ks.is_active() and ks.state().reason is None
     st = ks.engage("broker outage", actor="ops@host")
     assert st.active and ks.kill_switch_active() and ks.state().changed_by == "ops@host"
     ks.release("resolved")
     assert not ks.is_active()
-    data = json.loads((tmp_path / "ks.json").read_text())
-    assert [h["active"] for h in data["history"]] == [True, False]
+    events = [json.loads(line)["event"] for line in (tmp_path / "ks_audit.jsonl").read_text().splitlines()]
+    assert events == ["kill_switch_activated", "kill_switch_reset"]
     with pytest.raises(ValueError, match="reason"):
         ks.engage("  ")
+
+
+def test_kill_switch_is_shared_with_risk_engine_latch(tmp_path: Path) -> None:
+    from trading_system.risk.kill_switch import KillSwitch
+
+    ks = FileKillSwitch(tmp_path / "ks.json", flag_path=tmp_path / "KILL")
+    risk_view = KillSwitch(tmp_path / "ks.json", tmp_path / "KILL")
+    risk_view.activate("portfolio drawdown", actor="risk_engine", source="portfolio")
+    assert ks.is_active() and ks.state().reason == "portfolio drawdown"
+    ks.release("reconciled and reviewed", actor="ops")
+    assert not risk_view.is_active()
+    (tmp_path / "KILL").write_text("operator flag", encoding="utf-8")
+    assert risk_view.is_active() and ks.is_active()
+    (tmp_path / "KILL").unlink()
+    assert ks.is_active(), "flag-file activation must stay latched until an explicit reset"
 
 
 def test_kill_switch_fails_safe_on_corruption(tmp_path: Path) -> None:
     p = tmp_path / "ks.json"
     p.write_text("{not json", encoding="utf-8")
     ks = FileKillSwitch(p)
-    assert ks.is_active() and "failing safe" in (ks.state().reason or "")
+    assert ks.is_active() and "failing closed" in (ks.state().reason or "")
     ks.engage("recover")  # writing over a corrupt file works
     assert ks.state().reason == "recover"
 
