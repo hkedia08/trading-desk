@@ -277,6 +277,13 @@ def step_risk(ctx: RunContext) -> dict[str, Any]:
         ctx.artifacts["approved"] = []
         return {"skipped": "no orders", "trading_halted": ctx.trading_halted}
     risk = ctx.require("risk_engine", ctx.components.risk_engine)
+    if ctx.trading_halted:
+        # Do not even ask the risk engine (it would reject everything): withhold, alert, keep retryable.
+        ctx.alerts.kill_switch_blocked(market=ctx.market.value, run_id=ctx.run_id, reason=ctx.halt_reason)
+        ctx.artifacts.update(approved=[], withheld_orders=len(orders))
+        ctx.summary.update(orders_approved=0, orders_rejected=0, orders_sent=0, orders_withheld=len(orders))
+        return {"skipped": f"kill switch: {ctx.halt_reason}", "blocked_orders": len(orders),
+                "trading_halted": True}
     account, prices = ctx.artifacts["account"], ctx.artifacts["prices"]
     approved: list[Order] = []
     rejected: list[dict[str, Any]] = []

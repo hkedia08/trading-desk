@@ -1,0 +1,146 @@
+"""Safety E2E: kill switch, data-quality failure, idempotent re-runs, crash recovery, missed sessions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from trading_system.core.models import Market, OrderStatus
+from trading_system.ops.state import StateStore
+
+from .harness import Crash, Harness, mid_month_session, sf
+
+
+def _open_ids(h: Harness) -> set[str]:
+    broker = h.broker()
+    try:
+        return {r.order.client_order_id for r in broker.open_orders()}
+    finally:
+        broker.close()
+
+
+def test_kill_switch_engaged_before_run_withholds_all_orders(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    h.kill_switch.engage("operator test halt", actor="tester")
+    out = h.run(d1)
+    assert out.status == "blocked" and out.exit_code == 2
+    assert out.summary["orders_sent"] == 0 and out.summary["orders_withheld"] > 0
+    assert _open_ids(h) == set()
+    store = h.oms_store()
+    assert store.orders() == []  # nothing even recorded as sent
+    store.close()
+    # released: the blocked session is retried and trades normally
+    h.kill_switch.release("test over, all clear", actor="tester")
+    again = h.run(d1, minutes_late=5)
+    assert again.status == "succeeded" and again.summary["orders_sent"] > 0
+
+
+def test_kill_switch_after_submit_cancels_open_orders_before_the_open(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    d2 = h.sessions_after(d1)[0]
+    assert h.run(d1).status == "succeeded"
+    sent = _open_ids(h)
+    assert sent
+    # the risk engine's own latch is the same switch: engage through a risk-side view of the file
+    from trading_system.risk.kill_switch import KillSwitch
+
+    KillSwitch(h.settings.paths.kill_switch_file).activate("drawdown breach (simulated)", actor="risk_engine")
+    assert h.kill_switch.is_active()
+    out = h.run(d2)
+    assert out.summary.get("settled_cancelled", 0) == len(sent), out.summary
+    assert out.summary.get("settled_fills", 0) == 0
+    assert _open_ids(h) == set()
+    store = h.oms_store()
+    assert {o.status for o in store.orders()} == {OrderStatus.CANCELLED}
+    store.close()
+    broker = h.broker()
+    assert broker.get_account().positions == ()
+    broker.close()
+
+
+def test_data_quality_failure_blocks_run_and_sends_no_orders(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.US, failures={"SPY": sf.quality_error("SPY", Market.US)})
+    out = h.run(mid_month_session(Market.US))
+    assert out.status == "blocked" and out.exit_code == 2
+    assert out.summary["data_quality"] == "FAILED" and out.summary["failed_step"] == "quality_gate"
+    assert "orders_planned" not in out.summary
+    assert _open_ids(h) == set()
+    assert any("Data quality gate FAILED" in m[1] for m in h.notifier.messages)
+
+
+def test_candidate_quality_failure_is_excluded_not_fatal(tmp_path: Path) -> None:
+    # INS003 is a synthetic DataQualityError candidate in the fixture: excluded and reported.
+    h = Harness(tmp_path, Market.IN)
+    out = h.run(mid_month_session(Market.IN))
+    assert out.status == "succeeded"
+    assert "INS003" not in {s.split("-")[3] for s in _open_ids(h)}
+
+
+def test_idempotent_rerun_sends_nothing_new(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.US)
+    d1 = mid_month_session(Market.US)
+    first = h.run(d1)
+    assert first.status == "succeeded"
+    before = _open_ids(h)
+    # a plain re-trigger is refused (orders already submitted for the session) ...
+    again = h.run(d1, minutes_late=10)
+    assert again.status in ("blocked", "skipped") and _open_ids(h) == before
+    # ... and even a forced re-run produces the same deterministic orders and sends nothing new
+    forced = h.run(d1, force=True, minutes_late=20)
+    assert forced.status == "succeeded", forced
+    assert forced.summary.get("orders_sent", 0) == 0
+    assert _open_ids(h) == before
+    # next session fills each order exactly once
+    d2 = h.sessions_after(d1)[0]
+    out = h.run(d2)
+    assert out.summary["settled_fills"] == len(before)
+    assert out.summary["reconcile"] == "ok"
+
+
+def test_crash_after_broker_accept_recovers_without_duplicates(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.IN, crash_after_submits=5)
+    d1 = mid_month_session(Market.IN)
+    with pytest.raises(Crash):
+        h.run(d1)
+    # The process "died": release what an OS would release on exit.
+    assert h.last_components is not None
+    h.last_components.close()
+    h.store = StateStore(h.settings.paths.state_db, clock=h.clock)
+    at_broker = _open_ids(h)
+    assert len(at_broker) == 5
+    store = h.oms_store()
+    statuses = {o.client_order_id: o.status for o in store.orders()}
+    store.close()
+    assert len([s for s in statuses.values() if s is OrderStatus.NEW]) >= 1  # last one never confirmed
+
+    h.crash_after_submits = None
+    # the lock of the dead run goes stale; an operator (or the scheduler after the stale timeout) forces it
+    out = h.run(d1, force=True, minutes_late=180)
+    assert out.status == "succeeded", out
+    final = _open_ids(h)
+    store = h.oms_store()
+    planned = {o.client_order_id for o in store.orders()}
+    store.close()
+    assert final == planned, "every planned order is at the broker exactly once (ids are deterministic)"
+    assert at_broker <= final
+    d2 = h.sessions_after(d1)[0]
+    nxt = h.run(d2)
+    assert nxt.summary["settled_fills"] == len(final) and nxt.summary["reconcile"] == "ok"
+
+
+def test_missed_session_orders_expire_never_backdated(tmp_path: Path) -> None:
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    d2, d3 = h.sessions_after(d1, 2)
+    assert h.run(d1).status == "succeeded"
+    sent = _open_ids(h)
+    # machine off on d2: no run. On d3 the d1 orders (meant for d2's open) must not fill at d3's open.
+    out = h.run(d3)
+    assert out.summary["settled_cancelled"] == len(sent) and out.summary["settled_fills"] == 0
+    assert out.status == "succeeded"
+    # the account is still empty, so the initial build is planned again for the next open
+    assert out.summary["orders_sent"] > 0
+    del d2
