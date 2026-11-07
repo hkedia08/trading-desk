@@ -210,6 +210,9 @@ class AlpacaBroker:
         self._key_id = str(get_secret(API_KEY_ID_ENV, env=env))
         self._secret_key = str(get_secret(API_SECRET_KEY_ENV, env=env))
         self._transport: HttpTransport = transport if transport is not None else UrllibTransport()
+        if id_map is None and self.mode is TradingMode.LIVE:
+            raise ValueError("LIVE AlpacaBroker requires a file-backed OrderIdMap (id_map=...) so fills "
+                             "and statuses map back to client_order_ids after restarts")
         self.id_map = id_map if id_map is not None else OrderIdMap()
         self.audit = audit
         self.rate_limiter = rate_limiter if rate_limiter is not None else RateLimiter()

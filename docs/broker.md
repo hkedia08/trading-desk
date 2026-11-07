@@ -97,8 +97,9 @@ Sources are listed in `IndiaRates.sources` / `USRates.sources`; re-verify before
 `regular`; `MOO` -> variety `amo` MARKET (after-market order sent for the next open; an
 approximation, rejected by Kite during market hours). Product `CNC`, validity `DAY`.
 Kite has no client order id, so each order gets a `tag` of up to 12 strategy characters + 8 hex
-of `sha256(client_order_id)` (SEBI algo-order tagging and crash recovery). Before re-sending a
-reserved-but-unconfirmed order, the adapter searches today's `GET /orders` by tag.
+of `sha256(client_order_id)` (SEBI algo-order tagging and crash recovery). Before **every** live
+POST the adapter searches today's `GET /orders` by tag, so a retry after a timeout or a process
+restart cannot duplicate an order.
 The exchange-assigned SEBI algo id (`algo_id=`) is recorded in the audit log only.
 
 **Alpaca** (`AlpacaBroker`): `POST /v2/orders` with native `client_order_id`; `MOO` -> `market` +
@@ -108,7 +109,10 @@ existing id (only if symbol/side/qty match). Fills from `/v2/account/activities/
 Both adapters: injectable `HttpTransport` (unit tests never touch the network), an
 `OrderIdMap` (SQLite) reserving each id *before* the HTTP call, a `RateLimiter` before every
 request, `TransientBrokerError` for timeouts/429/5xx (safe to retry with the same id), estimated
-fees on fills (contract notes / FEE activities are authoritative).
+fees on fills (contract notes / FEE activities are authoritative). In LIVE mode a file-backed
+`id_map=OrderIdMap("state/kite_ids.sqlite")` is **mandatory** (construction fails otherwise) so
+order ids, statuses and fills still map back to `client_order_id`s after a restart; use one for
+paper/dry-run too if the process restarts between submit and fill.
 
 ## Order management (`trading_system/oms`)
 

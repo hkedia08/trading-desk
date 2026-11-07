@@ -229,3 +229,11 @@ def test_id_map_reserve_bind_and_duplicates(tmp_path):
     again = OrderIdMap(tmp_path / "ids.sqlite")
     assert [r.client_order_id for r in again.all()] == ["c1"]
     assert again.get("missing") is None and again.by_broker_id("nope") is None
+
+
+def test_rate_limiter_rejects_configs_that_could_exceed_sebi_rate():
+    for kwargs in ({"max_per_second": 9, "window": 0.5}, {"max_per_second": 10, "window": 2.0},
+                   {"max_per_second": 20, "window": 2.0}):
+        with pytest.raises(ValueError):
+            RateLimiter(**kwargs)
+    RateLimiter(9, window=2.0)

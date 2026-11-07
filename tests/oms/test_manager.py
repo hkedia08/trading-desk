@@ -246,7 +246,7 @@ def test_kill_switch_on_resume_withdraws_possible_broker_order(env):
     assert record.status is OrderStatus.NEW and len(env["paper"].open_orders()) == 1
     env["risk"].kill = True
     refused = oms.resume_pending(PRICES)[0]
-    assert refused.status is OrderStatus.REJECTED
+    assert refused.status is OrderStatus.CANCELLED  # it existed at the broker and was withdrawn
     assert env["paper"].open_orders() == []
 
 
@@ -351,3 +351,92 @@ def test_account_snapshot_shape_used_for_risk(env):
     assert oms.submit(order, PRICES, snapshot).status is OrderStatus.SUBMITTED
     assert oms.submit(order, PRICES).status is OrderStatus.SUBMITTED  # idempotent
     assert env["audit"].read(event="submit_idempotent_skip")
+
+# ----------------------------------------------------------------------------- review regressions
+class AmbiguousBroker(FlakyBroker):
+    """First submit is placed but times out; later behaviour configurable."""
+
+    def __init__(self, inner, *, later_error=None, cancel_error=None, status_error=None):
+        super().__init__(inner, failures=1, lose_response=True)
+        self.later_error, self.cancel_error, self.status_error = later_error, cancel_error, status_error
+
+    def submit(self, order):
+        if self.failures == 0 and self.later_error is not None:
+            self.submits += 1
+            raise self.later_error
+        return super().submit(order)
+
+    def cancel(self, cid):
+        if self.cancel_error is not None:
+            raise self.cancel_error
+        return self.inner.cancel(cid)
+
+    def get_order_status(self, cid):
+        if self.status_error is not None:
+            raise self.status_error
+        return self.inner.get_order_status(cid)
+
+
+def test_kill_switch_never_finalises_an_order_still_live_at_broker(env):
+    broker = AmbiguousBroker(env["paper"], later_error=TransientBrokerError("down"),
+                             cancel_error=TransientBrokerError("cancel timeout"))
+    oms = env["manager"](broker=broker)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.NEW and len(env["paper"].open_orders()) == 1
+    env["risk"].kill = True
+    adopted = oms.resume_pending(PRICES)[0]
+    assert adopted.status is OrderStatus.SUBMITTED  # still tracked, not REJECTED
+    broker.cancel_error = None
+    cancelled = oms.enforce_kill_switch()
+    assert [c.status for c in cancelled] == [OrderStatus.CANCELLED]
+    assert env["paper"].open_orders() == []
+
+
+def test_unknown_broker_state_keeps_order_new(env):
+    broker = AmbiguousBroker(env["paper"], later_error=TransientBrokerError("down"),
+                             cancel_error=TransientBrokerError("x"), status_error=TransientBrokerError("y"))
+    oms = env["manager"](broker=broker)
+    oms.rebalance([tw(NB, "0.5")], PRICES)
+    env["risk"].kill = True
+    record = oms.resume_pending(PRICES)[0]
+    assert record.status is OrderStatus.NEW and "may be live" in (record.last_error or "")
+    assert oms.cancel(record.client_order_id).status is OrderStatus.NEW
+    assert env["audit"].read(event="order_state_unresolved")
+
+
+def test_non_transient_error_after_lost_response_adopts_broker_order(env):
+    from trading_system.broker.errors import BrokerHttpError
+    broker = AmbiguousBroker(env["paper"], later_error=BrokerHttpError(403, "lookup forbidden"))
+    oms = env["manager"](broker=broker)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.SUBMITTED
+    assert env["paper"].open_orders()[0].order.client_order_id == record.client_order_id
+
+
+def test_cancel_of_new_order_checks_broker_when_previously_sent(env):
+    broker = AmbiguousBroker(env["paper"], later_error=TransientBrokerError("down"))
+    oms = env["manager"](broker=broker)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.NEW
+    assert oms.cancel(record.client_order_id).status is OrderStatus.CANCELLED
+    assert env["paper"].open_orders() == []
+
+
+def test_identical_auction_fills_are_both_booked(env):
+    from trading_system.core.models import Fill
+
+    class TwinFillBroker(FlakyBroker):
+        def get_fills(self, since):
+            return [Fill(cid, "B1", NB, Side.BUY, 5, Decimal("280"), Decimal("1"), OPEN2)
+                    for cid in ("twin", "twin")]
+
+        def get_order_status(self, cid):
+            return OrderStatus.FILLED
+
+    broker = TwinFillBroker(env["paper"], failures=0)
+    oms = env["manager"](broker=broker)
+    oms.submit(Order("twin", "momo", NB, Side.BUY, 10, OrderType.MOO, None, SIGNAL, TradingMode.PAPER), PRICES)
+    assert len(oms.sync().new_fills) == 2
+    assert oms.sync().new_fills == ()
+    record = env["store"].require("twin")
+    assert record.filled_quantity == 10 and record.status is OrderStatus.FILLED
