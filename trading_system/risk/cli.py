@@ -99,32 +99,33 @@ def cmd_state(args: argparse.Namespace) -> int:
     try:
         store = RiskStateStore(path)
         audit = RiskAuditLog(cfg.paths.audit_log_path) if cfg.paths.audit_log_path else None
+        switch = _kill_switch(cfg)
         if args.action == "clear-pending":
             state = store.load()
             if not state.pending:
                 raise ConfigError("risk state has no pending transaction")
-            state_pending = state.pending
+            # Latch first: if this fails the pending marker stays and the engine keeps refusing to trade.
+            if not switch.activate(f"pending transaction {state.pending!r} cleared manually; reconcile with "
+                                   "the broker, then reset", actor=actor, source="state_clear_pending").active:
+                raise KillSwitchError("kill switch did not activate; pending marker left in place")
             if audit is not None:
                 audit.append("state_pending_cleared", {"pending": state.pending, "reason": args.reason,
                                                        "actor": actor})
             state.pending = None
             state.audit_seq = audit.last_seq if audit else state.audit_seq
             store.save(state)
-            if cfg.paths.kill_switch_state_path:
-                _kill_switch(cfg).activate(f"pending transaction {state_pending!r} cleared manually; reconcile "
-                                           "with the broker, then reset", actor=actor, source="state_clear_pending")
             _print({"ok": True, "state_path": path, "kill_switch": "active until reset after reconciliation"})
             return 0
         if store.exists:
             raise ConfigError(f"{path} exists; move it aside first if you really want a fresh state")
+        if not switch.activate("risk state re-initialised; reconcile open orders and positions with the "
+                               "broker, then reset", actor=actor, source="state_init").active:
+            raise KillSwitchError("kill switch did not activate; state not initialised")
         fresh = RiskState()
         if audit is not None:
             audit.append("state_initialized", {"path": path, "reason": args.reason, "actor": actor})
             fresh.audit_seq = audit.last_seq
         store.save(fresh)
-        if cfg.paths.kill_switch_state_path:
-            _kill_switch(cfg).activate("risk state re-initialised; reconcile open orders and positions with "
-                                       "the broker, then reset", actor=actor, source="state_init")
     finally:
         lock.release()
     _print({"ok": True, "state_path": path, "kill_switch": "active until reset after reconciliation",
