@@ -20,7 +20,7 @@ written to the audit log as ``kite_dry_run_submit``; a deterministic synthetic i
 (``dryrun-<16 hex>``) is returned and **no write request ever reaches the transport**. Read-only
 calls (``get_account``) may still hit the API in dry-run when credentials are present and
 ``allow_reads_in_dry_run`` is true. ``LIVE`` requires ``allow_live=True`` *and*
-``TRADING_LIVE_CONFIRM=I_UNDERSTAND`` (see :mod:`trading_system.broker.safety`); otherwise
+``TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`` (see :mod:`trading_system.broker.safety`); otherwise
 construction raises :class:`LiveTradingNotAuthorizedError`.
 
 Tagging and idempotency

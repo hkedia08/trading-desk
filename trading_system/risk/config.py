@@ -126,6 +126,29 @@ class Limits(_Model):
     max_account_age_seconds: int = Field(default=300, ge=1)
     max_clock_skew_seconds: int = Field(default=60, ge=0)
     allow_downsize: bool = False
+    # Per-instrument caps overriding ``max_position_weight`` ('SYMBOL' or 'MARKET:SYMBOL'; the
+    # latter wins), e.g. 10% for single stocks by default and 40% for diversified ETFs.
+    position_weight_overrides: dict[str, Decimal] = Field(default_factory=dict)
+
+    @field_validator("position_weight_overrides")
+    @classmethod
+    def _normalise_overrides(cls, value: dict[str, Decimal]) -> dict[str, Decimal]:
+        cleaned: dict[str, Decimal] = {}
+        for key, cap in value.items():
+            name = key.strip().upper()
+            if not name:
+                raise ValueError("position_weight_overrides keys must be non-empty")
+            if not ZERO < cap <= ONE:
+                raise ValueError(f"position_weight_overrides[{key}] must be in (0, 1]")
+            cleaned[name] = cap
+        return cleaned
+
+    def position_cap(self, market: str, symbol: str) -> Decimal:
+        overrides = self.position_weight_overrides
+        key = f"{market}:{symbol}".upper()
+        if key in overrides:
+            return overrides[key]
+        return overrides.get(symbol.upper(), self.max_position_weight)
 
 
 class RestrictedSymbols(_Model):

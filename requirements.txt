@@ -1,7 +1,19 @@
-# Runtime dependencies (paper-trading system). Python >= 3.12.
+# Mirrors pyproject.toml (the source of truth): runtime + dev extras.
+# Prefer: pip install -e ".[dev]"
+tzdata>=2024.1
 pandas>=2.2
 numpy>=1.26
 requests>=2.31
+pydantic>=2.6
 
-# Tests
+# Optional extras (pyproject [project.optional-dependencies])
+PyYAML>=6
+keyring>=24
+
+# Development / CI
 pytest>=8
+pytest-cov>=5
+hypothesis>=6
+ruff>=0.6
+mypy>=1.10
+pre-commit>=3.7

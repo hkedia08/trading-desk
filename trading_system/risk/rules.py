@@ -329,7 +329,7 @@ def size_no_short(ctx: CheckContext, qty: int) -> str | None:
 def size_position_weight(ctx: CheckContext, qty: int) -> str | None:
     if not ctx.is_buy:
         return None
-    cap = ctx.config.limits.max_position_weight
+    cap = ctx.config.limits.position_cap(ctx.order.instrument.market.value, ctx.order.instrument.symbol)
     weight = (ctx.instrument_mv + ctx.pending_buy_instrument + ctx.notional(qty)) / ctx.equity
     if weight > cap:
         return f"position weight: {ctx.key} would be {_pct(weight)} of equity (max {_pct(cap)})"

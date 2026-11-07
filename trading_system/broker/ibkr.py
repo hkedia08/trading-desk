@@ -3,7 +3,7 @@
 Safety model
 ------------
 * Defaults to ``TradingMode.PAPER``. ``TradingMode.SANDBOX`` is treated as the paper account.
-* ``TradingMode.LIVE`` requires ``allow_live=True`` *and* ``TRADING_LIVE_CONFIRM=I_UNDERSTAND`` in
+* ``TradingMode.LIVE`` requires ``allow_live=True`` *and* ``TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`` in
   the environment, exactly like every other adapter; otherwise construction raises
   :class:`LiveTradingNotAuthorizedError`. ``TradingMode.BACKTEST`` raises ``ValueError``.
 * The stub is credential-free: IBKR authentication happens inside TWS / IB Gateway (or the Client

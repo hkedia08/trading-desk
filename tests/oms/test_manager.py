@@ -465,3 +465,61 @@ def test_rejection_after_lost_response_probes_broker(env):
     oms = env["manager"](broker=broker)
     record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
     assert record.status is OrderStatus.SUBMITTED
+
+
+class RecordingRisk(StubRisk):
+    def __init__(self, fail_fills=0):
+        super().__init__()
+        self.fills, self.closed, self.fail_fills = [], [], fail_fills
+
+    def on_fill(self, fill):
+        if self.fail_fills:
+            self.fail_fills -= 1
+            raise RuntimeError("risk latched")
+        self.fills.append(fill.client_order_id)
+
+    def on_order_closed(self, cid, status):
+        self.closed.append((cid, status))
+
+
+def test_sync_forwards_fills_and_closures_to_risk_durably(env):
+    risk = RecordingRisk(fail_fills=1)
+    oms = OrderManager(env["paper"], risk, env["store"], env["audit"], clock=env["clock"],
+                       sleep=env["sleeps"].append)
+    result = oms.rebalance([tw(NB, "0.5"), tw(GB, "0.3")], PRICES)
+    env["paper"].process_session(OPEN2, {"NIFTYBEES": PriceBar(Decimal("281"), close=Decimal("281"))})
+    env["clock"].t = OPEN2 + timedelta(hours=7)
+    first = oms.sync()
+    assert risk.fills == [] and any("risk on_fill" in e for e in first.errors)
+    oms.sync()  # replayed from the durable cursor once the engine accepts it
+    nb_id = next(o.client_order_id for o in result.orders if o.order.instrument.symbol == "NIFTYBEES")
+    assert risk.fills == [nb_id]
+    oms.sync()
+    assert risk.fills == [nb_id], "fills are forwarded exactly once"
+    env["paper"].expire_open_orders("day end")
+    oms.sync()
+    gb_id = next(o.client_order_id for o in result.orders if o.order.instrument.symbol == "GOLDBEES")
+    assert risk.closed == [(gb_id, OrderStatus.EXPIRED)]
+    oms.sync()
+    assert len(risk.closed) == 1
+
+
+def test_pre_approved_order_skips_second_risk_check(env):
+    oms = env["manager"]()
+    order = Order("cid-pre-1", "momo", NB, Side.BUY, 10, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    decision = RiskDecision(True, order, ("ok",))
+    record = oms.submit(order, PRICES, pre_approved=decision)
+    assert record.status is OrderStatus.SUBMITTED and env["risk"].calls == []
+    again = oms.submit(order, PRICES, pre_approved=decision)
+    assert again.status is OrderStatus.SUBMITTED and env["risk"].calls == []
+    other = Order("cid-pre-2", "momo", NB, Side.BUY, 10, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    with pytest.raises(ValueError, match="pre_approved"):
+        oms.submit(other, PRICES, pre_approved=decision)
+
+
+def test_pre_approved_order_still_respects_kill_switch(env):
+    oms = env["manager"]()
+    env["risk"].kill = True
+    order = Order("cid-pre-3", "momo", NB, Side.BUY, 10, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    record = oms.submit(order, PRICES, pre_approved=RiskDecision(True, order, ("ok",)))
+    assert record.status is OrderStatus.REJECTED and env["paper"].open_orders() == []

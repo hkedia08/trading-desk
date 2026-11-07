@@ -10,7 +10,7 @@ from trading_system.broker.errors import LiveTradingNotAuthorizedError
 from trading_system.broker.ibkr import LIVE_PORT, PAPER_PORT, IBKRBroker
 from trading_system.core.models import Instrument, Market, Order, OrderType, Side, TradingMode
 
-LIVE_ENV = {"TRADING_LIVE_CONFIRM": "I_UNDERSTAND"}
+LIVE_ENV = {"TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK"}
 NOW = datetime(2026, 11, 6, 15, tzinfo=timezone.utc)
 
 

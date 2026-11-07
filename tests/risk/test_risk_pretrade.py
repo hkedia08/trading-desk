@@ -363,6 +363,25 @@ def test_sells_never_blocked_by_position_weight():
     assert env.check(env.order(qty=100, side=Side.SELL), acct).approved
 
 
+@pytest.mark.parametrize("overrides,qty,ok", [
+    ({"IN:INFY": "0.40"}, 4000, True), ({"IN:INFY": "0.40"}, 4001, False),
+    ({"INFY": "0.40"}, 4000, True), ({"INFY": "0.40", "IN:INFY": "0.05"}, 501, False),
+    ({"US:INFY": "0.40"}, 1001, False),
+])
+def test_position_weight_overrides_per_symbol(overrides, qty, ok):
+    env = Env({"limits": {"max_position_weight": "0.10", "max_order_pct_equity": "1",
+                          "position_weight_overrides": overrides}})
+    d = env.check(env.order(qty=qty))
+    assert d.approved is ok, reasons_text(d)
+    if not ok:
+        assert "position weight" in reasons_text(d)
+
+
+def test_position_weight_override_validation():
+    with pytest.raises(Exception, match="position_weight_overrides"):
+        Env({"limits": {"position_weight_overrides": {"IN:INFY": "1.5"}}})
+
+
 # ------------------------------------------------------------------ gross exposure
 
 @pytest.mark.parametrize("qty,ok", [(5000, True), (5001, False)])

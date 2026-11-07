@@ -32,7 +32,7 @@ def render() -> None:  # pragma: no cover - exercised manually via `streamlit ru
         st.warning(f"No state database yet at {settings.paths.state_db}")
         return
 
-    ks = FileKillSwitch(settings.paths.kill_switch_file).state()
+    ks = FileKillSwitch.for_paths(settings.paths).state()
     health = Heartbeat(settings.heartbeat_file).check(settings.heartbeat_stale_after)
     c1, c2, c3 = st.columns(3)
     c1.metric("Mode", settings.mode.value)

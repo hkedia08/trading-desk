@@ -32,7 +32,7 @@ API_KEY = "apikeyZZ9xq"
 ACCESS_TOKEN = "accessTOKENsupersecret777"
 API_SECRET = "apisecretVERYsecret555"
 CREDS = {"KITE_API_KEY": API_KEY, "KITE_ACCESS_TOKEN": ACCESS_TOKEN}
-LIVE_ENV = {**CREDS, "TRADING_LIVE_CONFIRM": "I_UNDERSTAND", "KITE_USER_ID": "AB1234"}
+LIVE_ENV = {**CREDS, "TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK", "KITE_USER_ID": "AB1234"}
 BASE = "https://api.kite.trade"
 NOW = datetime(2026, 11, 6, 3, 40, tzinfo=timezone.utc)
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -161,7 +161,7 @@ def test_live_with_both_opt_ins_succeeds() -> None:
 
 def test_live_requires_credentials() -> None:
     with pytest.raises(CredentialError):
-        KiteBroker(mode=TradingMode.LIVE, allow_live=True, env={"TRADING_LIVE_CONFIRM": "I_UNDERSTAND"},
+        KiteBroker(mode=TradingMode.LIVE, allow_live=True, env={"TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK"},
                    transport=FakeTransport(), use_keyring=False)
 
 

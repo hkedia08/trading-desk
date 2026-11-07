@@ -71,7 +71,7 @@ def test_dashboard_content_and_escaping(settings: Settings, store: StateStore, c
     store.acquire_run(run_id="r1", kind="daily", market="IN", session_date=D2, mode="PAPER",
                       stale_after=timedelta(hours=1))
     store.finish_run("r1", SUCCEEDED, summary={"targets": 3, "orders_sent": 2})
-    FileKillSwitch(settings.paths.kill_switch_file).engage("<b>halt</b>")
+    FileKillSwitch.for_paths(settings.paths).engage("<b>halt</b>")
 
     page = build_dashboard(settings, store, now=clock())
     assert "<script>alert(1)</script>" not in page and "&lt;script&gt;" in page

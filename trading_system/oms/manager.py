@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from trading_system.core.interfaces import Broker, RiskEngine
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Order, OrderStatus, OrderType, TargetWeight,
+    AccountSnapshot, Fill, Order, OrderStatus, OrderType, RiskDecision, TargetWeight,
 )
 
 from ..broker.audit import AuditLog
@@ -186,7 +186,18 @@ class OrderManager:
 
     # ------------------------------------------------------------------ submission
     def submit(self, order: Order, prices: Mapping[str, Decimal],
-               account: AccountSnapshot | None = None) -> OmsOrder:
+               account: AccountSnapshot | None = None, *,
+               pre_approved: RiskDecision | None = None) -> OmsOrder:
+        """Risk-check (unless ``pre_approved``) and send ``order``.
+
+        ``pre_approved`` is an approving :class:`RiskDecision` already obtained from this OMS's
+        risk engine for exactly this order (e.g. by the ops pipeline's risk step); the engine
+        records approvals, so checking twice would reject the order as a duplicate. The kill
+        switch is still checked before every send attempt.
+        """
+        if pre_approved is not None and (not pre_approved.approved
+                                         or pre_approved.order.client_order_id != order.client_order_id):
+            raise ValueError("pre_approved must be an approving decision for this exact order")
         existing = self.store.get(order.client_order_id)
         if existing is not None and existing.status is not OrderStatus.NEW:
             self._log("submit_idempotent_skip", order.client_order_id, status=existing.status.value)
@@ -208,6 +219,11 @@ class OrderManager:
             return self._refuse_kill_switch(cid, "kill switch active")
 
         already_approved = existing is not None and bool(existing.reasons)
+        if pre_approved is not None and not already_approved:
+            self._log("risk_decision", cid, approved=True, reasons=list(pre_approved.reasons),
+                      adjusted_quantity=pre_approved.adjusted_quantity, source="pre_approved")
+            self.store.transition(cid, OrderStatus.NEW, reasons=pre_approved.reasons or ("approved",))
+            already_approved = True
         if not already_approved:
             snapshot = account or self.broker.get_account()
             decision = self.risk.check(order, snapshot, dict(prices))
@@ -349,7 +365,46 @@ class OrderManager:
             if after.status is OrderStatus.FILLED and after.filled_quantity != after.order.quantity:
                 self._log("fill_quantity_mismatch", cid, filled=after.filled_quantity,
                           ordered=after.order.quantity)
+        errors.extend(self.forward_to_risk())
         return SyncResult(tuple(new_fills), tuple(transitions), tuple(unknown), tuple(errors))
+
+    def forward_to_risk(self) -> list[str]:
+        """Report booked fills and closed orders to the risk engine (``on_fill``/``on_order_closed``).
+
+        Durable and idempotent: a ledger-fill cursor and per-order markers in the OMS store record
+        what was delivered, so anything the engine could not accept (e.g. while latched) is
+        replayed by the next call. The risk engine also de-duplicates fills itself.
+        """
+        on_fill = getattr(self.risk, "on_fill", None)
+        on_closed = getattr(self.risk, "on_order_closed", None)
+        errors: list[str] = []
+        if on_fill is not None:
+            fills = self.store.fills()
+            cursor = int(self.store.meta("risk_fill_cursor") or 0)
+            for index in range(cursor, len(fills)):
+                booked = fills[index].fill
+                try:
+                    on_fill(booked)
+                except Exception as exc:
+                    errors.append(f"risk on_fill {booked.client_order_id}: {exc}")
+                    self._log("risk_callback_failed", booked.client_order_id, hook="on_fill", error=str(exc))
+                    break
+                self.store.set_meta("risk_fill_cursor", str(index + 1))
+        if on_closed is not None:
+            closed = frozenset({OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED})
+            for record in self.store.orders(closed):
+                marker = f"risk_closed:{record.client_order_id}"
+                if self.store.meta(marker):
+                    continue
+                try:
+                    on_closed(record.client_order_id, record.status)
+                except Exception as exc:
+                    errors.append(f"risk on_order_closed {record.client_order_id}: {exc}")
+                    self._log("risk_callback_failed", record.client_order_id, hook="on_order_closed",
+                              error=str(exc))
+                    break
+                self.store.set_meta(marker, record.status.value)
+        return errors
 
     def cancel(self, client_order_id: str, reason: str = "cancel requested") -> OmsOrder:
         record = self.store.require(client_order_id)
@@ -372,6 +427,7 @@ class OrderManager:
                 results.append(self.cancel(record.client_order_id, reason))
             except BrokerError as exc:
                 self._log("cancel_error", record.client_order_id, error=str(exc))
+        self.forward_to_risk()
         return results
 
     def enforce_kill_switch(self) -> list[OmsOrder]:

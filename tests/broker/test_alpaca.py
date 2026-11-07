@@ -26,7 +26,7 @@ from trading_system.core.models import (
 KEY_ID = "PKTESTKEYID12345"
 SECRET = "super-secret-value-XYZ987"
 ENV = {"ALPACA_API_KEY_ID": KEY_ID, "ALPACA_API_SECRET_KEY": SECRET}
-LIVE_ENV = {**ENV, "TRADING_LIVE_CONFIRM": "I_UNDERSTAND"}
+LIVE_ENV = {**ENV, "TS_LIVE_CONFIRM": "I_UNDERSTAND_LIVE_RISK"}
 NOW = datetime(2026, 11, 6, 15, 0, tzinfo=timezone.utc)
 SPY = Instrument("SPY", Market.US, "ARCA", "USD")
 AAPL = Instrument("AAPL", Market.US, "NASDAQ", "USD")

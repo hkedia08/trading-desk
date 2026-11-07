@@ -91,7 +91,7 @@ def alerts(notifier: MemoryNotifier, store: StateStore) -> AlertManager:
 
 @pytest.fixture
 def kill_switch(settings: Settings) -> FileKillSwitch:
-    return FileKillSwitch(settings.paths.kill_switch_file)
+    return FileKillSwitch.for_paths(settings.paths)
 
 
 def make_components(market: Market = Market.IN, *, session: date | None = None, **overrides: Any) -> Components:
