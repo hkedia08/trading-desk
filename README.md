@@ -1,4 +1,115 @@
-# Paper-only trading research
+# Paper-first personal trading system (NSE + U.S.)
+
+This repository contains two things:
+
+1. **`trading_system/` — a production-grade, paper-first trading system** for Indian (NSE) and
+   U.S. equities/ETFs: free market data with quality gates, verified exchange calendars, ports of the
+   frozen research strategies, an order management system, a risk engine with a single kill switch,
+   a local paper broker (plus Kite dry-run / Alpaca paper for sandbox), scheduling, alerts and a
+   dashboard. Architecture, safety model, readiness checklist and compliance notes:
+   **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+2. **`honest-test/` and the files below — the research** (scans, backtests and the *frozen* forward
+   paper ledgers). The production system never modifies them; it runs its own separate paper accounts.
+
+> **Paper only. LIVE trading is not wired** and stays impossible without deliberate code and
+> configuration changes by you. The strategies are research ports with **no proven edge**; nothing here
+> is investment, tax or legal advice. Everything stays on this machine: the Git repository has no
+> remote and nothing is uploaded.
+
+## Quick start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1   # venv, install, validate, register the scheduler tick
+.\.venv\Scripts\python -m trading_system status
+```
+
+Manual operation (normally the scheduler does this):
+
+```powershell
+.\.venv\Scripts\python -m trading_system run-daily --market IN   # latest completed NSE session
+.\.venv\Scripts\python -m trading_system run-daily --market US   # latest completed U.S. session
+.\.venv\Scripts\python -m trading_system report                  # var\paper\reports\dashboard.html
+.\.venv\Scripts\python -m trading_system kill-switch on --reason "why"   # halt everything; off --reason to resume
+```
+
+| Market | Runs at (IST) | Paper account | Sleeves |
+|---|---|---|---|
+| IN | 19:00 each NSE session | ₹10,00,000 | buffered top-30 momentum 50% + ETF dual momentum 50% (vs NIFTYBEES) |
+| US | 09:00 after each U.S. session | USD 100,000 | 80% SPY / 20% momentum core-satellite 50% + ETF dual momentum 50% (vs SPY) |
+
+Signals use the session close; market-on-open orders fill at the next session's real open in the
+paper broker (with statutory costs and slippage). Rebalances happen at month-end (plus an initial build).
+
+* Daily operation and runbook: [docs/ops.md](docs/ops.md) · strategies: [docs/strategies.md](docs/strategies.md)
+* Data and calendars: [docs/data.md](docs/data.md) · orders/brokers: [docs/broker.md](docs/broker.md)
+* Risk and kill switch: [docs/risk.md](docs/risk.md) · cost/tax registry: [docs/reference-rates.md](docs/reference-rates.md)
+* Sandbox (Kite dry-run, Alpaca paper): [docs/ARCHITECTURE.md#going-to-sandbox](docs/ARCHITECTURE.md#going-to-sandbox)
+
+## Zero-maintenance operation
+
+Install once; after that nothing has to be changed or run by hand.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1     # Windows (default)
+scripts/install.sh                                              # Linux (systemd timer)
+```
+
+The installer creates `.venv`, installs the package, validates the config, creates `var/`, registers
+one scheduled task `\TradingSystem\Tick` (every 15 minutes, at logon and on resume from sleep; Linux:
+a 15-minute systemd timer), runs one tick as a smoke test and prints `status`. It is paper-only and
+never enables live trading. Re-running it is safe.
+
+Each tick (`python -m trading_system scheduler --once`) decides from the exchange calendars what is due:
+
+| Market | Runs at | Catch-up until | Why |
+|---|---|---|---|
+| India (NSE) | 19:00 IST | 08:00 IST next day | after the 15:30 close and bhavcopy (Muhurat closes by 16:15) |
+| US (NYSE/Nasdaq) | 09:00 IST, morning after | 18:00 IST | close was 01:30 IST (EDT) / 02:30 IST (EST); next open 19:00 / 20:00 IST |
+
+* **Time zones/DST:** all times are computed from `Asia/Kolkata` and `America/New_York` session times
+  with `zoneinfo` (`tzdata` bundled for Windows); no IST offsets are hard-coded for the U.S.
+  (tested for every session 2026–2028 and each DST switch).
+* **Sleep/restart:** the first tick inside the catch-up window runs a missed session exactly once;
+  after the window it is not traded and you get one "missed run" alert. Sessions whose orders were sent
+  are never re-submitted automatically; data fetches retry with backoff, order submission never does.
+* **Calendars sync themselves:** the official NSE holiday list and the NYSE holiday/early-close page
+  are fetched weekly (daily from 1 Dec to 15 Jan until next year is published), validated and stored
+  with provenance; past NSE sessions are verified against the bhavcopy archive. Next year's missing
+  list is alerted from 1 December; unknown dates fail closed — nothing is guessed.
+* **Universes, symbol changes and corporate actions:** official stock lists are refreshed monthly
+  (and on every rebalance); NSE symbol changes are applied to held paper positions; splits/bonuses
+  and cash dividends are applied to paper holdings automatically; delisted or stale holdings are
+  frozen at their last price, reported and never traded.
+* **Rates that cannot be auto-fetched** (brokerage, STT, stamp duty, SEC/FINRA fees, tax and LRS
+  rules) live in one dated registry with source URLs (`trading_system/reference/rates.toml`); a monthly
+  job alerts when an entry is overdue for review or a source page changed. Values are never changed
+  automatically ([docs/reference-rates.md](docs/reference-rates.md)).
+* **Self-health:** heartbeat each tick and a daily summary, missed-run alerts, daily verified backups
+  with rotation, low-disk alerts, data-source fallbacks.
+
+Check on it with `python -m trading_system status` or `python -m trading_system maintenance --list`.
+Emergency stop: `python -m trading_system kill-switch on --reason "<why>"` (or create
+`var\paper\state\KILL`). Details: [docs/ops.md](docs/ops.md), [deploy/README.md](deploy/README.md).
+
+## Production readiness (what remains before any real money)
+
+6–12 months of paper evaluation without parameter changes; static IP, 2FA and daily logout for
+broker APIs; Kite Connect paid plan; broker live approval (SEBI retail-algo framework, circular
+4 Feb 2025, effective 1 Aug 2025: self-developed algos under 10 orders/sec need no exchange
+registration but are algo-tagged); RBI LRS limit USD 250k/FY with no overseas margin; CA review of
+taxes (STCG 20% / LTCG 12.5% above ₹1.25 lakh; U.S. shares long-term after 24 months; Schedule FA;
+Form 67). Full checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#production-readiness-checklist-what-remains).
+These notes are informational — verify with your broker and a chartered accountant.
+
+## Development
+
+```powershell
+python scripts\ci.py          # ruff + mypy + pytest (all packages) + research tests
+```
+
+---
+
+# Research (paper-only)
 
 The single local working folder for the Indian and U.S. research is
 `C:\Users\harshkedia\Downloads\paper-trading-demo`. It has a local Git
