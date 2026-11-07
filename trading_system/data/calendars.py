@@ -7,6 +7,10 @@
 * ``USCalendar`` is rule-based (NYSE holiday rules, 13:00 early closes) plus a
   list of known ad-hoc closures. Future ad-hoc closures cannot be predicted.
 
+``calendar_sync`` keeps both up to date automatically (official NSE holiday list,
+NYSE hours-calendars page, NSE bhavcopy archive as ground truth for past dates);
+production code obtains calendars via ``calendar_sync.load_calendars(state_dir)``.
+
 Session completeness compares an aware ``now`` with the exchange-local close
 plus a settlement buffer, so IST/ET conversions never depend on the host clock.
 """
@@ -329,6 +333,11 @@ class USCalendar(ExchangeCalendar):
     last_year: int = 2100
     completion_buffer: timedelta = timedelta(minutes=15)
     extra_closures: dict[date, str] = field(default_factory=dict)
+    # Officially published early closes beyond the rules: {day: (close time ET, description)}.
+    extra_early_closes: dict[date, tuple[time, str]] = field(default_factory=dict)
+    # Years for which NYSE's published holiday table was synced (see ``calendar_sync``).
+    published_years: frozenset[int] = frozenset()
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     market = Market.US
     tz = ET
@@ -338,6 +347,11 @@ class USCalendar(ExchangeCalendar):
             raise CalendarCoverageError(f"US calendar rules are not validated for {d.year}.")
         if d.weekday() >= 5 or d in us_holidays(d.year) or d in self.extra_closures:
             return None
+        published = self.extra_early_closes.get(d)
+        if published is not None:
+            # A published 16:00 close cancels a rule-based early close for that day.
+            kind = "regular" if published[0] >= time(16, 0) else "early_close"
+            return SessionHours(time(9, 30), published[0], kind, published[1])
         early = us_early_closes(d.year).get(d)
         if early:
             return SessionHours(time(9, 30), time(13, 0), "early_close", early)
