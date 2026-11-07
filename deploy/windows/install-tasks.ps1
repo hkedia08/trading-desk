@@ -1,42 +1,43 @@
-<#
+﻿<#
 .SYNOPSIS
-    Registers the trading-system Windows Scheduled Tasks for the current user.
+    Registers the single trading-system scheduled task \TradingSystem\Tick for the current user.
 
 .DESCRIPTION
-    Tasks (all in -TaskFolder, default \TradingSystem\):
-      TradingSystem-IN-Daily  run-daily --market IN --if-due
-                              Mon-Fri 16:20 IST, catch-up Mon-Fri 18:30 IST, and at logon (+3 min).
-      TradingSystem-US-Daily  run-daily --market US --if-due
-                              Tue-Sat 02:05 IST (US EDT close+30m) and 03:05 IST (US EST close+30m),
-                              and at logon (+8 min). One of the two clock triggers is always a no-op:
-                              --if-due plus the idempotent SQLite run lock prevent double runs.
-      TradingSystem-Backup    backup, daily 06:00 IST.
-      TradingSystem-Health    health, every 30 min (only with -IncludeHealthTask).
+    One task, no per-market times:
+      Tick   python -m trading_system scheduler --once
+             every 15 minutes, at logon (+2 min), on resume from sleep (+1 min; System log,
+             Microsoft-Windows-Power-Troubleshooter EventID 1) and at startup (+3 min, elevated shells only).
 
-    Every task runs deploy\windows\run-task.ps1, which loads <RepoRoot>\.env (optional, git-ignored),
-    sets TS_ENV/TS_HOME and appends output to var\<env>\logs\task-<name>.log.
-    Settings: MultipleInstances=IgnoreNew, StartWhenAvailable (missed runs start as soon as the PC is
-    available), ExecutionTimeLimit (2h for daily runs), restart up to 2x every 10 min if the task
-    fails to start. Note: Task Scheduler does not retry on a non-zero exit code; run-daily exit codes
-    (1 failed, 2 blocked, 3 config) are visible as "Last Run Result" and in the task log.
+    Each tick decides from the exchange calendars what is due: IN after 19:00 IST (catch-up until 08:00),
+    US after 09:00 IST (catch-up until 18:00), plus the maintenance jobs (missed-run alerts, backups with
+    rotation, disk space, calendar/rate refresh, daily heartbeat). Ticks are idempotent (SQLite run lock):
+    a session runs once, catches up after sleep within its window and is never re-submitted automatically.
+    Trigger times therefore do not matter and the machine may use any time zone; U.S. DST needs nothing.
+
+    The task is rendered from TradingSystem-Tick.xml and runs deploy\windows\run-task.ps1, which loads
+    <RepoRoot>\.env (optional, git-ignored), sets TS_ENV/TS_HOME and appends output to
+    var\<env>\logs\task-Tick.log. Settings: MultipleInstances=IgnoreNew, StartWhenAvailable,
+    ExecutionTimeLimit 2h, runs on battery. The action is wrapped in `conhost.exe --headless` so no console
+    window flashes every 15 minutes (use -ShowConsole to disable).
+
+    Legacy tasks from earlier versions (TradingSystem-IN-Daily, -US-Daily, -Backup, -Health) are removed:
+    backups are now a maintenance job of the tick.
 
     Logon type:
-      Interactive (default) - no admin rights needed; tasks run only while you are logged on.
-                              Missed runs are caught up at logon / via StartWhenAvailable.
-      S4U                   - runs whether or not you are logged on, no password stored. Requires an
-                              elevated shell to register; adds an at-startup trigger. S4U sessions
-                              cannot read Windows Credential Manager, so put secrets in .env instead
-                              of the keyring when using S4U.
+      Interactive (default) - no admin rights needed; runs while you are logged on (laptop). Missed runs
+                              are caught up on logon / resume / StartWhenAvailable, or alerted as missed.
+      S4U                   - runs whether or not you are logged on; needs an elevated shell. S4U cannot
+                              read Windows Credential Manager: put secrets in .env instead of the keyring.
 
-    Trigger times are local wall-clock times and assume the machine's time zone is
-    India Standard Time; the script refuses to continue otherwise unless -IgnoreTimeZone is given.
+    This script never changes the trading environment beyond -Environment (default paper) and never
+    enables live trading.
 
 .EXAMPLE
     .\install-tasks.ps1 -WhatIf
 .EXAMPLE
-    .\install-tasks.ps1 -Environment paper -IncludeHealthTask
+    .\install-tasks.ps1                      # paper, current user
 .EXAMPLE
-    # elevated shell
+    # elevated shell: also run at startup without logon, wake the PC for ticks
     .\install-tasks.ps1 -LogonType S4U -WakeToRun
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -51,26 +52,24 @@ param(
 
     [string]$TaskFolder = '\TradingSystem\',
 
+    [string]$TaskName = 'Tick',
+
     [ValidateSet('Interactive', 'S4U')]
     [string]$LogonType = 'Interactive',
 
-    # PowerShell host used by the task action. Windows PowerShell 5.1 has a stable path on every
-    # machine (works for S4U too); pass a pwsh.exe path to use PowerShell 7 instead.
+    [ValidateRange(5, 60)]
+    [int]$IntervalMinutes = 15,
+
+    # PowerShell host used by the task action. Windows PowerShell 5.1 has a stable path on every machine.
     [string]$PowerShellExe = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
 
-    [switch]$IncludeHealthTask,
-
-    # Heartbeats are only written by runs when using Task Scheduler (no long-running loop), so the
-    # health threshold must span weekends: Fri 16:20 IST -> Tue 02:05 IST is ~58 h.
-    [ValidateRange(15, 100000)]
-    [int]$HealthMaxAgeMinutes = 4320,
-
-    [ValidateRange(0, 10000)][int]$BackupKeepLast = 0,
-    [ValidateRange(0, 36500)][int]$BackupMaxAgeDays = 0,
-
+    [switch]$ShowConsole,
     [switch]$WakeToRun,
     [switch]$SkipValidation,
-    [switch]$IgnoreTimeZone
+    [switch]$KeepLegacyTasks,
+
+    # Only write the rendered task XML to this path (for review or schtasks /XML); registers nothing.
+    [string]$OutXml
 )
 
 Set-StrictMode -Version Latest
@@ -83,25 +82,20 @@ if (-not $RepoRoot) { $RepoRoot = Join-Path $PSScriptRoot '..\..' }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path.TrimEnd('\')
 if (-not $PythonExe) { $PythonExe = Join-Path $RepoRoot '.venv\Scripts\python.exe' }
 if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) {
-    throw "Python interpreter not found at '$PythonExe'. Create the venv first: py -3.12 -m venv .venv; .venv\Scripts\python -m pip install .[keyring]"
+    throw "Python interpreter not found at '$PythonExe'. Run scripts\install.ps1 (creates .venv) or pass -PythonExe."
 }
 $PythonExe = (Resolve-Path -LiteralPath $PythonExe).Path
-
 if (-not (Test-Path -LiteralPath $PowerShellExe -PathType Leaf)) { throw "PowerShell host not found: $PowerShellExe" }
 
 $runTask = Join-Path $PSScriptRoot 'run-task.ps1'
-$backupScript = Join-Path $PSScriptRoot 'backup.ps1'
-foreach ($p in @($runTask, $backupScript)) {
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing helper script: $p" }
+$template = Join-Path $PSScriptRoot 'TradingSystem-Tick.xml'
+foreach ($p in @($runTask, $template)) {
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing file: $p" }
 }
-
+if ($TaskName -notmatch '^[A-Za-z0-9._-]+$') { throw "Invalid -TaskName '$TaskName'" }
 if (-not $TaskFolder.StartsWith('\')) { $TaskFolder = '\' + $TaskFolder }
 if (-not $TaskFolder.EndsWith('\')) { $TaskFolder = $TaskFolder + '\' }
-
-$tz = Get-TimeZone
-if ($tz.Id -ne 'India Standard Time' -and -not $IgnoreTimeZone) {
-    throw "Local time zone is '$($tz.Id)'. Trigger times are IST wall-clock times; set the machine to India Standard Time or rerun with -IgnoreTimeZone after adjusting the times."
-}
+if ($TaskFolder -eq '\') { throw 'Use a dedicated task folder (default \TradingSystem\).' }
 
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 $userId = $identity.Name
@@ -111,24 +105,20 @@ if ($LogonType -eq 'S4U' -and -not $isAdmin -and -not $WhatIfPreference) {
     throw 'LogonType S4U requires an elevated (Run as administrator) PowerShell session.'
 }
 
-# ----------------------------------------------------------------------------- validation
 function Format-Arg([string]$Value) {
     if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
     return $Value
 }
 
-$hostArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden')
-
+# ----------------------------------------------------------------------------- validation
 & $PythonExe --version
 if ($LASTEXITCODE -ne 0) { throw "'$PythonExe --version' failed with exit code $LASTEXITCODE" }
-
 if ($SkipValidation) {
     Write-Warning 'Skipping `python -m trading_system config validate`.'
 }
 else {
     Write-Host "Validating configuration (env=$Environment) ..."
     # Child process: exercises the exact task invocation path without leaking env vars into this shell.
-    # (No -WindowStyle Hidden here: it would hide the console window we are running in.)
     & $PowerShellExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $runTask -TaskName 'install-validate' `
         -Environment $Environment -RepoRoot $RepoRoot -PythonExe $PythonExe config validate
     if ($LASTEXITCODE -ne 0) {
@@ -136,134 +126,82 @@ else {
     }
 }
 
-# ----------------------------------------------------------------------------- task definitions
-function New-TaskAction {
-    param([string]$Script, [string]$TaskName, [string[]]$ScriptArgs)
-    $parts = @($hostArgs) + @('-File', (Format-Arg $Script), '-TaskName', $TaskName,
-        '-Environment', $Environment, '-RepoRoot', (Format-Arg $RepoRoot),
-        '-PythonExe', (Format-Arg $PythonExe)) + @($ScriptArgs | ForEach-Object { Format-Arg $_ })
-    New-ScheduledTaskAction -Execute $PowerShellExe -Argument ($parts -join ' ') -WorkingDirectory $RepoRoot
+# ----------------------------------------------------------------------------- render the task XML
+$psArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+    '-File', (Format-Arg $runTask), '-TaskName', $TaskName, '-Environment', $Environment,
+    '-RepoRoot', (Format-Arg $RepoRoot), '-PythonExe', (Format-Arg $PythonExe), 'scheduler', '--once') -join ' '
+$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+$headless = (-not $ShowConsole) -and (Test-Path -LiteralPath $conhost) -and
+    ([System.Environment]::OSVersion.Version.Build -ge 19041)
+if ($headless) {
+    $command = $conhost
+    $arguments = "--headless $(Format-Arg $PowerShellExe) $psArgs"
+}
+else {
+    $command = $PowerShellExe
+    $arguments = $psArgs
 }
 
-function New-TaskSettings {
-    param([TimeSpan]$TimeLimit)
-    $s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
-        -ExecutionTimeLimit $TimeLimit -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 10) `
-        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun:$WakeToRun
-    return $s
+[xml]$xml = Get-Content -Raw -LiteralPath $template
+$ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+$ns.AddNamespace('t', 'http://schemas.microsoft.com/windows/2004/02/mit/task')
+function Set-Node([string]$XPath, [string]$Value) {
+    $node = $xml.SelectSingleNode($XPath, $ns)
+    if ($null -eq $node) { throw "template node not found: $XPath" }
+    $node.InnerText = $Value
 }
-
-function New-LogonTrigger([string]$Delay) {
-    $t = New-ScheduledTaskTrigger -AtLogOn -User $userId
-    $t.Delay = $Delay
-    return $t
+Set-Node '/t:Task/t:RegistrationInfo/t:URI' "$TaskFolder$TaskName"
+Set-Node '/t:Task/t:RegistrationInfo/t:Description' ("Trading system scheduler tick (env=$Environment): every " +
+    "$IntervalMinutes min + logon/startup/resume. Runs every due market session and maintenance job; idempotent " +
+    "(never double-submits).")
+Set-Node '/t:Task/t:Triggers/t:TimeTrigger/t:Repetition/t:Interval' "PT$($IntervalMinutes)M"
+Set-Node '/t:Task/t:Triggers/t:TimeTrigger/t:StartBoundary' (Get-Date).Date.ToString('yyyy-MM-ddTHH:mm:ss')
+Set-Node '/t:Task/t:Triggers/t:LogonTrigger/t:UserId' $userId
+Set-Node '/t:Task/t:Principals/t:Principal/t:UserId' $userId
+Set-Node '/t:Task/t:Principals/t:Principal/t:LogonType' $(if ($LogonType -eq 'S4U') { 'S4U' } else { 'InteractiveToken' })
+Set-Node '/t:Task/t:Settings/t:WakeToRun' $(if ($WakeToRun) { 'true' } else { 'false' })
+Set-Node '/t:Task/t:Actions/t:Exec/t:Command' $command
+Set-Node '/t:Task/t:Actions/t:Exec/t:Arguments' $arguments
+Set-Node '/t:Task/t:Actions/t:Exec/t:WorkingDirectory' $RepoRoot
+if (-not $isAdmin) {
+    # Only administrators may register boot triggers; logon + resume triggers cover a laptop.
+    $boot = $xml.SelectSingleNode('/t:Task/t:Triggers/t:BootTrigger', $ns)
+    [void]$boot.ParentNode.RemoveChild($boot)
+    Write-Host 'Not elevated: skipping the at-startup trigger (logon, resume and 15-minute triggers remain).'
 }
-
-function New-StartupTrigger([string]$Delay) {
-    $t = New-ScheduledTaskTrigger -AtStartup
-    $t.Delay = $Delay
-    return $t
+foreach ($c in @($xml.SelectNodes('//comment()'))) { [void]$c.ParentNode.RemoveChild($c) }
+$xmlText = $xml.OuterXml
+if ($OutXml) {
+    if (-not [System.IO.Path]::IsPathRooted($OutXml)) { $OutXml = Join-Path (Get-Location).Path $OutXml }
+    $writerSettings = New-Object System.Xml.XmlWriterSettings
+    $writerSettings.Indent = $true
+    $writerSettings.Encoding = [System.Text.Encoding]::Unicode  # schtasks /XML expects UTF-16
+    $writer = [System.Xml.XmlWriter]::Create($OutXml, $writerSettings)
+    try { $xml.Save($writer) } finally { $writer.Dispose() }
+    Write-Host "Rendered task XML written to $OutXml (nothing registered)"
+    return
 }
-
-# The cmdlets store StartBoundary in UTC ("synchronize across time zones"); rewrite it as local
-# wall-clock time so the triggers mean IST and match the XML definitions in this folder.
-function New-WeeklyTrigger([string[]]$Days, [string]$At) {
-    $t = New-ScheduledTaskTrigger -Weekly -WeeksInterval 1 -DaysOfWeek $Days -At $At
-    $t.StartBoundary = (Get-Date $At).ToString('yyyy-MM-ddTHH:mm:ss')
-    return $t
-}
-
-function New-DailyTrigger([string]$At) {
-    $t = New-ScheduledTaskTrigger -Daily -At $At
-    $t.StartBoundary = (Get-Date $At).ToString('yyyy-MM-ddTHH:mm:ss')
-    return $t
-}
-
-$weekdays = @('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday')
-$usDays = @('Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')
-
-$inTriggers = @(
-    (New-WeeklyTrigger $weekdays '16:20'),
-    (New-WeeklyTrigger $weekdays '18:30'),
-    (New-LogonTrigger 'PT3M')
-)
-$usTriggers = @(
-    (New-WeeklyTrigger $usDays '02:05'),
-    (New-WeeklyTrigger $usDays '03:05'),
-    (New-LogonTrigger 'PT8M')
-)
-if ($LogonType -eq 'S4U') {
-    $inTriggers += New-StartupTrigger 'PT5M'
-    $usTriggers += New-StartupTrigger 'PT10M'
-}
-
-$backupArgs = @()
-if ($BackupKeepLast -gt 0) { $backupArgs += @('-KeepLast', [string]$BackupKeepLast) }
-if ($BackupMaxAgeDays -gt 0) { $backupArgs += @('-MaxAgeDays', [string]$BackupMaxAgeDays) }
-
-$tasks = @(
-    @{
-        Name        = 'TradingSystem-IN-Daily'
-        Description = "India (NSE) post-close daily run (env=$Environment). Idempotent: --if-due."
-        Action      = New-TaskAction $runTask 'TradingSystem-IN-Daily' @('run-daily', '--market', 'IN', '--if-due')
-        Triggers    = $inTriggers
-        Settings    = New-TaskSettings (New-TimeSpan -Hours 2)
-    },
-    @{
-        Name        = 'TradingSystem-US-Daily'
-        Description = "US post-close daily run (env=$Environment); 02:05 IST in EDT, 03:05 IST in EST. Idempotent: --if-due."
-        Action      = New-TaskAction $runTask 'TradingSystem-US-Daily' @('run-daily', '--market', 'US', '--if-due')
-        Triggers    = $usTriggers
-        Settings    = New-TaskSettings (New-TimeSpan -Hours 2)
-    },
-    @{
-        Name        = 'TradingSystem-Backup'
-        Description = "Daily state backup with retention (env=$Environment)."
-        Action      = New-TaskAction $backupScript 'TradingSystem-Backup' $backupArgs
-        Triggers    = @(New-DailyTrigger '06:00')
-        Settings    = New-TaskSettings (New-TimeSpan -Hours 1)
-    }
-)
-if ($IncludeHealthTask) {
-    $start = (Get-Date).AddMinutes(5)
-    $healthTrigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 30)
-    $healthTrigger.StartBoundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
-    $tasks += @{
-        Name        = 'TradingSystem-Health'
-        Description = "Heartbeat freshness check every 30 min (max age $HealthMaxAgeMinutes min). Exit 1 = stale."
-        Action      = New-TaskAction $runTask 'TradingSystem-Health' @('health', '--max-age-minutes', [string]$HealthMaxAgeMinutes)
-        Triggers    = @($healthTrigger)
-        Settings    = New-TaskSettings (New-TimeSpan -Minutes 10)
-    }
-}
-
-$principalType = if ($LogonType -eq 'S4U') { 'S4U' } else { 'Interactive' }
-$principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType $principalType -RunLevel Limited
 
 # ----------------------------------------------------------------------------- register
-foreach ($t in $tasks) {
-    $fullName = "$TaskFolder$($t.Name)"
-    $task = New-ScheduledTask -Action $t.Action -Trigger $t.Triggers -Settings $t.Settings `
-        -Principal $principal -Description $t.Description
-    if ($PSCmdlet.ShouldProcess($fullName, "Register scheduled task as $userId ($LogonType)")) {
-        Register-ScheduledTask -TaskName $t.Name -TaskPath $TaskFolder -InputObject $task -Force | Out-Null
-        Write-Host "Registered $fullName"
-    }
-    else {
-        Write-Host "[WhatIf] $fullName"
-        Write-Host "         $($t.Action.Execute) $($t.Action.Arguments)"
-        foreach ($tr in $t.Triggers) {
-            $kind = $tr.CimClass.CimClassName -replace '^MSFT_Task|Trigger$', ''
-            Write-Host "         trigger: $kind $($tr.StartBoundary) $(if ($tr.PSObject.Properties['Delay'] -and $tr.Delay) { 'delay ' + $tr.Delay })"
+$fullName = "$TaskFolder$TaskName"
+if (-not $KeepLegacyTasks) {
+    foreach ($legacy in @('TradingSystem-IN-Daily', 'TradingSystem-US-Daily', 'TradingSystem-Backup', 'TradingSystem-Health')) {
+        $old = Get-ScheduledTask -TaskPath $TaskFolder -TaskName $legacy -ErrorAction SilentlyContinue
+        if ($old -and $PSCmdlet.ShouldProcess("$TaskFolder$legacy", 'Unregister legacy per-market task')) {
+            Unregister-ScheduledTask -TaskPath $TaskFolder -TaskName $legacy -Confirm:$false
+            Write-Host "Removed legacy task $TaskFolder$legacy"
         }
     }
 }
-
-if (-not $WhatIfPreference) {
-    Get-ScheduledTask -TaskPath $TaskFolder | ForEach-Object {
-        $info = $_ | Get-ScheduledTaskInfo
-        [pscustomobject]@{ Task = $_.TaskName; State = $_.State; NextRun = $info.NextRunTime }
-    } | Format-Table -AutoSize
-    Write-Host "Logs: $(Join-Path $RepoRoot "var\$Environment\logs")\task-<name>.log"
-    Write-Host "Test now: Start-ScheduledTask -TaskPath '$TaskFolder' -TaskName 'TradingSystem-IN-Daily'"
+if ($PSCmdlet.ShouldProcess($fullName, "Register scheduled task as $userId ($LogonType)")) {
+    Register-ScheduledTask -TaskPath $TaskFolder -TaskName $TaskName -Xml $xmlText -Force | Out-Null
+    Write-Host "Registered $fullName (every $IntervalMinutes min, logon, resume$(if ($isAdmin) { ', startup' }))"
+    $info = Get-ScheduledTask -TaskPath $TaskFolder -TaskName $TaskName | Get-ScheduledTaskInfo
+    Write-Host "Next run: $($info.NextRunTime)"
+    Write-Host "Logs: $(Join-Path $RepoRoot "var\$Environment\logs")\task-$TaskName.log"
+    Write-Host "Run a tick now: Start-ScheduledTask -TaskPath '$TaskFolder' -TaskName '$TaskName'"
+}
+else {
+    Write-Host "[WhatIf] $fullName"
+    Write-Host "         $command $arguments"
 }

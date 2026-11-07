@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Install the trading-system systemd units.
 #
-# Usage: sudo deploy/systemd/install.sh [--dry-run] [--mode timers|scheduler] [--app-dir DIR]
+# Usage: sudo deploy/systemd/install.sh [--dry-run] [--mode tick|scheduler] [--app-dir DIR]
 #                                       [--user NAME] [--skip-validate] [--no-start]
 #
-#   --mode timers     (default) per-market oneshot services driven by
-#                     trading-system-{in,us}.timer (exchange-time-zone OnCalendar)
-#   --mode scheduler  long-running trading-system-scheduler.service instead of the market timers
-#                     (use either timers or the scheduler, never both)
-#   The backup timer is enabled in both modes.
+#   --mode tick       (default) trading-system-tick.timer runs `scheduler --once` every 15 min and
+#                     after boot/resume; each tick runs whatever is due (markets + maintenance jobs)
+#   --mode scheduler  long-running trading-system-scheduler.service instead of the tick timer
+#                     (use either, never both). Backups are a maintenance job in both modes.
+#   Legacy units from older versions (trading-system-{in,us,backup}.{service,timer}) are disabled
+#   and removed. The environment stays TS_ENV=paper unless you change /etc/trading-system/env;
+#   this script never enables live trading.
 #   --app-dir         repository checkout with .venv (default /opt/paper-trading-demo); unit
 #                     paths are rewritten when it differs
 #   --dry-run         print every action without changing the system
@@ -19,17 +21,20 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DEFAULT_APP_DIR="/opt/paper-trading-demo"
 APP_DIR="$DEFAULT_APP_DIR"
 RUN_USER="trading"
-MODE="timers"
+MODE="tick"
 DRY_RUN=0
 VALIDATE=1
 START=1
 UNIT_DIR="/etc/systemd/system"
 CONF_DIR="/etc/trading-system"
 UNITS=(
-    trading-system-in.service trading-system-in.timer
-    trading-system-us.service trading-system-us.timer
-    trading-system-backup.service trading-system-backup.timer
+    trading-system-tick.service trading-system-tick.timer
     trading-system-scheduler.service
+)
+LEGACY_UNITS=(
+    trading-system-in.timer trading-system-in.service
+    trading-system-us.timer trading-system-us.service
+    trading-system-backup.timer trading-system-backup.service
 )
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
@@ -47,7 +52,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-case "$MODE" in timers|scheduler) ;; *) echo "--mode must be 'timers' or 'scheduler'" >&2; exit 64 ;; esac
+[[ "$MODE" == timers ]] && MODE=tick  # pre-tick name
+case "$MODE" in tick|scheduler) ;; *) echo "--mode must be 'tick' or 'scheduler'" >&2; exit 64 ;; esac
 [[ "$APP_DIR" == /* ]] || { echo "--app-dir must be an absolute path" >&2; exit 64; }
 APP_DIR="${APP_DIR%/}"
 [[ "$RUN_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "invalid --user" >&2; exit 64; }
@@ -99,6 +105,15 @@ else
     log "$CONF_DIR/env exists; leaving it unchanged"
 fi
 
+# --- legacy per-market units ------------------------------------------------------------------
+for unit in "${LEGACY_UNITS[@]}"; do
+    if [[ -e "$UNIT_DIR/$unit" ]]; then
+        log "removing legacy unit $unit"
+        run systemctl disable --now "$unit" || true
+        run rm -f "$UNIT_DIR/$unit"
+    fi
+done
+
 # --- unit files ----------------------------------------------------------------------------
 log "installing units into $UNIT_DIR"
 for unit in "${UNITS[@]}"; do
@@ -138,17 +153,17 @@ if (( START )); then
 else
     now=()
 fi
-if [[ "$MODE" == timers ]]; then
-    log "mode: timers (scheduler service disabled)"
+if [[ "$MODE" == tick ]]; then
+    log "mode: tick (scheduler service disabled)"
     run systemctl disable --now trading-system-scheduler.service || true
-    run systemctl enable ${now[@]+"${now[@]}"} trading-system-in.timer trading-system-us.timer trading-system-backup.timer
+    run systemctl enable ${now[@]+"${now[@]}"} trading-system-tick.timer
 else
-    log "mode: scheduler (market timers disabled)"
-    run systemctl disable --now trading-system-in.timer trading-system-us.timer || true
-    run systemctl enable ${now[@]+"${now[@]}"} trading-system-scheduler.service trading-system-backup.timer
+    log "mode: scheduler (tick timer disabled)"
+    run systemctl disable --now trading-system-tick.timer || true
+    run systemctl enable ${now[@]+"${now[@]}"} trading-system-scheduler.service
 fi
 
 if (( ! DRY_RUN )); then
     systemctl list-timers --all 'trading-system-*' --no-pager || true
 fi
-log "done. Check: systemctl status 'trading-system-*'; journalctl -u trading-system-in.service"
+log "done. Check: python -m trading_system status; systemctl list-timers 'trading-system-*'; journalctl -u trading-system-tick.service"

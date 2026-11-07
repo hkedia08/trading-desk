@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!--
+  TradingSystem\Tick: the ONE scheduled task. Runs one scheduler tick (python -m trading_system scheduler, once flag) every
+  15 minutes and at logon / startup / resume from sleep. Each tick decides from the exchange calendars
+  what is due (IN 19:00 IST, US 09:00 IST, catch-up windows, maintenance jobs); ticks are idempotent and
+  never double-submit, so the trigger times themselves do not matter and no time zone is assumed.
+
+  install-tasks.ps1 renders this template (paths, user, logon type, wake/boot options) and registers it.
+  For a manual import replace C:\path\to\paper-trading-demo and DOMAIN\username, then:
+    Register-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'Tick' -Xml (Get-Content -Raw TradingSystem-Tick.xml)
+  The BootTrigger needs an elevated shell to register; delete it otherwise (logon/resume triggers cover a laptop).
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <URI>\TradingSystem\Tick</URI>
+    <Description>Trading system scheduler tick (env=paper): every 15 min + logon/startup/resume. Runs every due market session and maintenance job; idempotent (never double-submits). Paper unless explicitly configured for live.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT15M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>DOMAIN\username</UserId>
+      <Delay>PT2M</Delay>
+    </LogonTrigger>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+      <Delay>PT3M</Delay>
+    </BootTrigger>
+    <EventTrigger>
+      <Enabled>true</Enabled>
+      <Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+      <Delay>PT1M</Delay>
+    </EventTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>DOMAIN\username</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:\Windows\System32\conhost.exe</Command>
+      <Arguments>--headless C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\path\to\paper-trading-demo\deploy\windows\run-task.ps1" -TaskName Tick -Environment paper -RepoRoot "C:\path\to\paper-trading-demo" -PythonExe "C:\path\to\paper-trading-demo\.venv\Scripts\python.exe" scheduler --once</Arguments>
+      <WorkingDirectory>C:\path\to\paper-trading-demo</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

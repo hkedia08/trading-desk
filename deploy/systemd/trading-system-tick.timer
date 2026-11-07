@@ -1,0 +1,16 @@
+[Unit]
+Description=Trading system: scheduler tick every 15 minutes (and after boot/resume)
+Documentation=file:///opt/paper-trading-demo/deploy/README.md
+
+[Timer]
+# Trigger times do not matter: each tick decides from the exchange calendars what is due, and is
+# idempotent (a session runs once, never double-submits). No time zone or DST handling needed here.
+OnBootSec=2min
+OnCalendar=*:0/15
+# Catch up immediately after the machine was off/suspended over a trigger.
+Persistent=true
+AccuracySec=30s
+Unit=trading-system-tick.service
+
+[Install]
+WantedBy=timers.target

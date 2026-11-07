@@ -1,9 +1,9 @@
 [Unit]
-Description=Trading system: US post-close daily run
+Description=Trading system: scheduler tick (due market runs + maintenance jobs)
 Documentation=file:///opt/paper-trading-demo/deploy/README.md
 Wants=network-online.target
 After=network-online.target
-# Timers and the long-running scheduler are mutually exclusive.
+# Use EITHER the tick timer OR the long-running scheduler service, not both.
 Conflicts=trading-system-scheduler.service
 
 [Service]
@@ -16,11 +16,11 @@ Environment=TS_HOME=/opt/paper-trading-demo
 Environment=PYTHONUNBUFFERED=1
 # Secrets and overrides (KEY=VALUE, mode 0640 root:trading); values here override the lines above.
 EnvironmentFile=-/etc/trading-system/env
-# --if-due: no-op unless the session's post-close time has passed and it has not already succeeded.
-ExecStart=/opt/paper-trading-demo/.venv/bin/python -m trading_system run-daily --market US --if-due
+# One idempotent tick: runs every due market session (IN 19:00 IST, US 09:00 IST, catch-up windows from
+# the exchange calendars) and the due maintenance jobs (missed runs, backup rotation, disk, data refresh).
+ExecStart=/opt/paper-trading-demo/.venv/bin/python -m trading_system scheduler --once
 TimeoutStartSec=2h
-# Exit codes: 0 ok/skipped, 1 failed, 2 blocked (data-quality gate), 3 config error -> unit failed.
-SyslogIdentifier=trading-system-us
+SyslogIdentifier=trading-system-tick
 UMask=0027
 
 # Hardening
