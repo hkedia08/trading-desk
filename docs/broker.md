@@ -158,7 +158,8 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
   after the broker confirms it is unknown or cancelled. If the broker reports it working, the
   order is adopted as `SUBMITTED` (so `sync`/`enforce_kill_switch` keep managing it); if the
   broker cannot be reached it stays `NEW` with `last_error` set and an `order_state_unresolved`
-  audit event.
+  audit event. The withdrawal intent is persisted, so `resume_pending()` retries the withdrawal
+  and never resends a cancelled or kill-switch-refused order.
 * **Fill de-duplication**: fills are keyed on order, broker id, time, side, quantity and price,
   plus an occurrence index for genuinely identical trades in the same batch (auction fills).
 * **Rate limit**: a sliding-window `RateLimiter` (default 8/s; `max_per_second` must be < 10 and

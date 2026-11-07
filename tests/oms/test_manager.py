@@ -440,3 +440,28 @@ def test_identical_auction_fills_are_both_booked(env):
     assert oms.sync().new_fills == ()
     record = env["store"].require("twin")
     assert record.filled_quantity == 10 and record.status is OrderStatus.FILLED
+
+
+def test_cancelled_unresolved_new_order_is_never_resent(env):
+    broker = AmbiguousBroker(env["paper"], later_error=TransientBrokerError("down"))
+    broker.lose_response = False  # nothing reaches the broker, but the OMS cannot know that
+    broker.failures = 5
+    oms = env["manager"](broker=broker)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.NEW and record.attempts == 3
+    broker.cancel_error = TransientBrokerError("x")
+    broker.status_error = TransientBrokerError("y")
+    assert oms.cancel(record.client_order_id).status is OrderStatus.NEW
+    broker.failures, broker.later_error = 0, None
+    broker.cancel_error = broker.status_error = None
+    resumed = oms.resume_pending(PRICES)[0]
+    assert resumed.status is OrderStatus.CANCELLED
+    assert env["paper"].open_orders() == [] and broker.submits == 3
+    assert env["audit"].read(event="submit_blocked_withdrawal_pending")
+
+
+def test_rejection_after_lost_response_probes_broker(env):
+    broker = AmbiguousBroker(env["paper"], later_error=OrderRejectedError("422 duplicate; lookup failed"))
+    oms = env["manager"](broker=broker)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.SUBMITTED
