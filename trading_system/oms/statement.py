@@ -124,15 +124,16 @@ def build_statement(store: OmsStore, session_date: date, *, tz: tzinfo = timezon
     def local_day(moment: datetime) -> date:
         return moment.astimezone(tz).date()
 
+    fills = [f for f in store.fills() if local_day(f.fill.filled_at) == session_date]
+    filled_ids = {f.fill.client_order_id for f in fills}
     day_orders = [o for o in store.orders() if local_day(o.created_at) == session_date
-                  or local_day(o.updated_at) == session_date]
+                  or local_day(o.updated_at) == session_date or o.client_order_id in filled_ids]
     counts = Counter(o.status.value for o in day_orders)
     order_rows = tuple({"client_order_id": o.client_order_id, "strategy_id": o.order.strategy_id,
                         "symbol": o.order.instrument.symbol, "side": o.order.side.value,
                         "quantity": o.order.quantity, "filled": o.filled_quantity, "status": o.status.value,
                         "broker_order_id": o.broker_order_id, "reasons": list(o.reasons),
                         "last_error": o.last_error} for o in day_orders)
-    fills = [f for f in store.fills() if local_day(f.fill.filled_at) == session_date]
     statement_fills = tuple(StatementFill(f.fill.client_order_id, f.fill.instrument.symbol, f.fill.side.value,
                                           f.fill.quantity, f.fill.price, f.fill.fees, money(f.realized_pnl),
                                           f.fill.filled_at) for f in fills)

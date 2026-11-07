@@ -128,6 +128,7 @@ def test_end_to_end_rebalance_fill_reconcile_statement(env):
 
     statement = oms.end_of_day_statement(OPEN2.date(), tz=IST, marks={"NIFTYBEES": Decimal("290")})
     assert len(statement.fills) == 2 and statement.fees > 0
+    assert statement.order_counts == {"FILLED": 2} and len(statement.orders) == 2
     assert statement.gross_bought > 0 and statement.gross_sold == 0
     assert statement.reconciliation is not None and statement.reconciliation.ok
     nb_pos = next(p for p in statement.positions if p.symbol == "NIFTYBEES")

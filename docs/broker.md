@@ -1,0 +1,176 @@
+# Broker adapters and order management
+
+Packages: `trading_system/broker` (broker adapters and shared infrastructure) and
+`trading_system/oms` (order lifecycle). Both implement and consume the frozen contracts in
+`trading_system/core` (`Broker`, `RiskEngine`, `Order`, `Fill`, `AccountSnapshot`, ...).
+Standard library only at runtime; `keyring` is optional.
+
+> **Paper first.** Every adapter defaults to a non-live mode. Nothing in this slice places a
+> real-money order unless an operator deliberately sets two independent switches (see below).
+
+## Safety model
+
+| Adapter | Default mode | Non-live meaning | LIVE requires |
+|---|---|---|---|
+| `PaperBroker` | `PAPER` | Local SQLite simulator (`PAPER`, `SANDBOX`, `BACKTEST`) | LIVE is never possible |
+| `KiteBroker` (Zerodha, India) | `SANDBOX` | **Dry-run**: validates, audits the exact payload, never sends writes | `allow_live=True` **and** `TRADING_LIVE_CONFIRM=I_UNDERSTAND` |
+| `AlpacaBroker` (U.S.) | `PAPER` | `https://paper-api.alpaca.markets` (`SANDBOX` is the same) | `allow_live=True` **and** `TRADING_LIVE_CONFIRM=I_UNDERSTAND` |
+| `IBKRBroker` (stub) | `PAPER` | Paper account convention, port 7497; every method raises `NotImplementedError` | same double gate |
+
+* `safety.resolve_mode` raises `LiveTradingNotAuthorizedError` at **construction** if either switch
+  is missing, so misconfiguration fails before any order exists.
+* `safety.ensure_order_mode` rejects any order whose `Order.mode` differs from the broker's mode
+  (a `LIVE` order can never ride a paper broker, and vice versa).
+* Alpaca refuses a non-live `base_url` that points at the live host.
+* Zerodha has no official sandbox; dry-run is the only non-live Kite mode. Read-only calls
+  (`get_account`) may still reach the API in dry-run when credentials are present.
+
+## Credentials
+
+Read by `credentials.get_secret`: environment variable first, then the OS keyring service
+`trading_system` (if the optional `keyring` package is installed). Values are never logged,
+never written to the audit log, and adapter `repr()`s are redacted. `.gitignore` already
+excludes `.env*`, `secrets/` and key files; never commit credentials.
+
+| Variable | Used by |
+|---|---|
+| `KITE_API_KEY`, `KITE_ACCESS_TOKEN` | Kite reads (dry-run) and all LIVE calls |
+| `KITE_API_SECRET` | Kite daily token exchange only |
+| `KITE_USER_ID` (optional) | Kite `AccountSnapshot.account_id` |
+| `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Alpaca (paper keys for paper, live keys for live) |
+| `TRADING_LIVE_CONFIRM=I_UNDERSTAND` | Second switch for LIVE on any adapter |
+
+Store in the keyring instead of the environment with, e.g.
+`python -c "import keyring; keyring.set_password('trading_system', 'KITE_API_KEY', '...')"`.
+
+### Zerodha Kite daily login
+
+Kite access tokens expire daily (around 06:00 IST). Each trading day:
+
+1. Open `trading_system.broker.login_url(api_key)` in a browser and log in. Zerodha redirects to
+   your app's registered redirect URL with `?request_token=...`.
+2. Exchange it: `exchange_request_token(request_token, api_key=...)` POSTs `/session/token` with
+   `checksum = sha256(api_key + request_token + api_secret)` (secret from `KITE_API_SECRET`) and
+   returns the access token.
+3. Export it as `KITE_ACCESS_TOKEN` for the session (or put it in the keyring). The adapter never
+   persists tokens to disk.
+
+## Paper broker (`PaperBroker`)
+
+Deterministic, persistent (SQLite) and idempotent.
+
+* **No look-ahead**: an order fills only in the first `process_session(as_of, bars)` with `as_of`
+  strictly after `order.created_at` (signal on close T, fill at open T+1).
+* **MOO/MARKET** fill at the bar `open` plus slippage (bps from the cost model) rounded *adversely*
+  to the tick. **LIMIT** fills at the open if marketable, else at the limit if `high`/`low`
+  trades through it; slippage never makes a limit fill worse than the limit.
+* **Partial fills** (optional `max_participation`): each fill is capped at that fraction of bar
+  volume, lot-floored; the remainder re-queues (`PARTIALLY_FILLED`).
+* **Lot/tick**: quantities must be lot multiples, limit prices on tick.
+* Sells process before buys; no shorting (pending sells reserve the position); a buy whose cost
+  plus fees exceeds cash is rejected at fill time like a broker RMS check.
+* Re-processing an `as_of` is a no-op; resubmitting the same `client_order_id` returns the same
+  broker id; reusing it with a different payload raises `DuplicateOrderError`.
+* `expire_open_orders()`, `mark_to_market()`, `open_orders()`, `positions()`, `realized_pnl()`.
+
+### Cost models (`costs.py`)
+
+Current-rate estimates, dated and sourced, overridable via `IndiaRates` / `USRates`.
+
+**India delivery (CNC), Zerodha schedule** - mirrors `honest-test/india_momentum.trade_cost`:
+zero brokerage; STT 0.1% buy and sell on stocks (rounded to the rupee as on contract notes),
+equity ETFs 0.001% sell only, gold/liquid/international ETFs none; stamp duty 0.015% buy;
+NSE transaction charge 0.00307% (BSE 0.00375%); SEBI INR10/crore; IPFT INR0.01/crore (NSE);
+GST 18% on brokerage + exchange + SEBI + IPFT + DP; DP INR13 per scrip per day on the first
+sell (LIQUIDBEES INR9.50). Default slippage 25 bp stocks, 10 bp ETFs (per-symbol overrides).
+Security class defaults to *stock* (the most expensive STT case) unless mapped.
+
+**U.S.**: commission-free; on sells only, SEC Section 31 fee $20.60 per $1M (effective
+2026-04-04, FY2026 order) and FINRA TAF $0.000195/share capped at $9.79 per trade (2026 schedule),
+each rounded up to the cent. Default slippage 5 bp.
+
+Sources are listed in `IndiaRates.sources` / `USRates.sources`; re-verify before relying on them.
+
+## Real-broker adapters
+
+**Kite** (`KiteBroker`): Kite Connect v3 REST (`X-Kite-Version: 3`). `MARKET`/`LIMIT` -> variety
+`regular`; `MOO` -> variety `amo` MARKET (after-market order sent for the next open; an
+approximation, rejected by Kite during market hours). Product `CNC`, validity `DAY`.
+Kite has no client order id, so each order gets a `tag` of up to 12 strategy characters + 8 hex
+of `sha256(client_order_id)` (SEBI algo-order tagging and crash recovery). Before re-sending a
+reserved-but-unconfirmed order, the adapter searches today's `GET /orders` by tag.
+The exchange-assigned SEBI algo id (`algo_id=`) is recorded in the audit log only.
+
+**Alpaca** (`AlpacaBroker`): `POST /v2/orders` with native `client_order_id`; `MOO` -> `market` +
+`time_in_force=opg`. A 422 duplicate triggers `GET /v2/orders:by_client_order_id` and returns the
+existing id (only if symbol/side/qty match). Fills from `/v2/account/activities/FILL` (paginated).
+
+Both adapters: injectable `HttpTransport` (unit tests never touch the network), an
+`OrderIdMap` (SQLite) reserving each id *before* the HTTP call, a `RateLimiter` before every
+request, `TransientBrokerError` for timeouts/429/5xx (safe to retry with the same id), estimated
+fees on fills (contract notes / FEE activities are authoritative).
+
+## Order management (`trading_system/oms`)
+
+```python
+from decimal import Decimal
+from trading_system.broker import AuditLog, PaperBroker
+from trading_system.core.models import Market
+from trading_system.oms import OmsStore, OrderManager, PlannerConfig
+
+broker = PaperBroker("state/paper_in.sqlite", market=Market.IN, initial_cash=Decimal("1000000"))
+audit = AuditLog("state/audit.jsonl")
+oms = OrderManager(broker, risk_engine, OmsStore("state/oms.sqlite"), audit,
+                   planner_config=PlannerConfig(cash_buffer=Decimal("0.02"), min_notional=Decimal("2000")))
+
+result = oms.rebalance(target_weights, prices)        # after the close: plan + risk + submit (MOO)
+broker.process_session(next_open, bars)               # paper only: simulate the open
+oms.sync()                                            # fills + statuses -> ledger/state machine
+oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statements")
+```
+
+* **Planner** (`plan_rebalance`): equity x (1 - `cash_buffer`) x weight / price, floored to
+  lot; diff against broker positions; holdings without a target are liquidated
+  (`liquidate_unlisted`); trades under `min_notional` are skipped except full exits; buys are
+  scaled down (lot-floored) if cash + estimated sell proceeds cannot fund them (with a
+  `cost_reserve_bps` fee/slippage reserve). Long-only, gross weight <= `max_gross_weight`,
+  single strategy and date per plan. Sells are ordered before buys. Skips are reported.
+* **Idempotent ids**: `make_client_order_id(strategy, as_of, symbol, side, qty, run_tag)` is
+  deterministic. Re-running the same plan replays (no new broker orders); a *different* plan
+  for the same strategy/date raises `RebalanceConflictError` unless a new `run_tag` is given.
+* **Risk gate**: every order goes through `RiskEngine.check` with the account snapshot and
+  prices. Rejections -> `REJECTED` with reasons; `adjusted_quantity` trims the order (lot-floored)
+  before it is sent. The kill switch is checked before planning (`KillSwitchActiveError`),
+  before risk, and again before every send attempt; `enforce_kill_switch()` cancels open orders.
+* **Lifecycle** (`oms/state.py`), persisted with an event history:
+  `NEW -> SUBMITTED -> PARTIALLY_FILLED -> FILLED`, plus `CANCELLED`, `REJECTED`, `EXPIRED`
+  (terminal). Illegal transitions raise `InvalidTransitionError`; repeats are no-ops.
+* **Retries**: `TransientBrokerError` retried with exponential backoff (`RetryPolicy`) using the
+  same `client_order_id`; if attempts are exhausted the order stays `NEW` and
+  `resume_pending()` retries it later without re-running risk. Permanent broker errors ->
+  `REJECTED`.
+* **Rate limit**: a sliding-window `RateLimiter` (default 8/s; values >= 10/s are refused) gates
+  every submission and cancel, below SEBI's 10 orders/second algo threshold.
+* **Ledger and reconciliation**: the OMS keeps its own ledger seeded once from the broker and
+  updated only from de-duplicated fills. `reconcile()` compares broker vs ledger positions
+  (exact) and cash (within `cash_tolerance`) and returns a `ReconciliationReport` listing every
+  discrepancy; fills for orders the OMS did not place are reported as unknown.
+* **End-of-day statement**: orders by status, fills, gross bought/sold, fees, realized P&L
+  (gross of fees), marked positions, cash/equity and the reconciliation, as JSON + Markdown.
+* **Audit log** (`AuditLog`): append-only JSONL; every record has `seq`, `prev_hash` and a
+  SHA-256 `hash`, so `verify()` detects edits, deletions and reordering. Events include
+  `order_created`, `risk_decision`, `submit_attempt`, `submit_transient_error`, `order_status`,
+  `fill`, `order_refused_kill_switch`, `reconciliation`, `eod_statement` and broker-level
+  `paper_*`, `kite_*`, `alpaca_*` events.
+
+## Limitations
+
+* Fees on Kite/Alpaca fills are model estimates; the broker contract note/FEE activity is
+  authoritative, so ledger cash can drift from broker cash by small amounts (`cash_tolerance`).
+* Kite crash recovery by tag only covers the current day's order book; MOO uses AMO.
+* No order modification/replace; no shorting, margin, derivatives or fractional shares.
+* Corporate actions (splits, bonuses, dividends) are not applied to the paper ledger;
+  reconcile and re-baseline (`initialize_ledger(force=True)`) after such events.
+* The OMS ledger is single-currency per store; use one OMS store per broker account.
+* IBKR is a stub only.
+* Tests: `python -m pytest tests/broker tests/oms` (mocked HTTP; no network).
