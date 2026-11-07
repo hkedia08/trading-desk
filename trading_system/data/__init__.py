@@ -10,6 +10,7 @@ Typical use::
 See ``docs/data.md`` for sources, guarantees and known gaps.
 """
 
+from .calendar_sync import coverage_alerts, load_calendars
 from .calendars import (
     ET,
     IST,
@@ -83,7 +84,8 @@ __all__ = [
     "SessionHours", "Severity", "StoreBackedProvider", "StoredDocument", "TransientSourceError", "USCalendar",
     "Universe", "UniverseMember", "WriteResult", "YahooProvider", "adjust_verified_splits", "back_adjusted_close",
     "build_market_data", "build_nse_etf_universe", "build_nse_universe", "build_us_universe", "check_bars",
-    "default_calendars", "fetch_nse_etf_universe", "fetch_nse_holiday_master", "fetch_nse_universe",
-    "fetch_us_universe", "frame_sha256", "liquidity_filter", "normalize_bars", "nse_session_liquidity_filter",
+    "coverage_alerts", "default_calendars", "fetch_nse_etf_universe", "fetch_nse_holiday_master",
+    "fetch_nse_universe", "fetch_us_universe", "frame_sha256", "liquidity_filter", "load_calendars",
+    "normalize_bars", "nse_session_liquidity_filter",
     "parse_nse_holiday_master", "parse_yahoo_events", "reconcile_closes",
 ]

@@ -92,16 +92,67 @@ calls `reset_block()`. Nothing is ever bypassed.
   2023-11-12 18:15–19:15, 2024-11-01 18:00–19:00, 2025-10-21
   13:45–14:45, 2026-11-08 14:20–16:15), Saturday sessions 2024-01-20 / 2024-03-02 / 2024-05-18,
   Budget sessions 2020-02-01 (Sat), 2025-02-01 (Sat) and 2026-02-01 (Sun). Years without a verified list raise
-  `CalendarCoverageError` — nothing is guessed. Extend with
-  `NSECalendar.bundled().with_holiday_master(payload)` (from `fetch_nse_holiday_master`, which may be
-  refused without browser cookies) or `with_special_session(...)`.
+  `CalendarCoverageError` — nothing is guessed. Production code never edits these lists by hand: see
+  *Automatic calendar sync* below (`NSECalendar.bundled().with_holiday_master(payload)` /
+  `with_special_session(...)` remain available for ad-hoc use).
 * `USCalendar` (ET, 09:30–16:00, 13:00 early closes on Jul 3 / day after Thanksgiving / Christmas Eve,
   buffer 15 min). Rule-based NYSE holidays (observance rules, Juneteenth from 2022, Saturday New Year
   not observed) plus known ad-hoc closures (9/11, Reagan, Ford, Sandy, G.H.W. Bush, Carter).
   **Verified against SPY's actual trading days 2000-01-03..2026-11-06 (6,753 sessions, exact match).**
-  Future ad-hoc closures cannot be predicted; add them via `USCalendar(extra_closures=...)`.
+  Officially published ad-hoc closures / early closes are added automatically by the sync
+  (`extra_closures`, `extra_early_closes`, `published_years`).
 * All completeness checks take an aware `now` and convert to the exchange zone, so they are
   independent of the host time zone and DST.
+
+### Automatic calendar sync (`calendar_sync.py`, zero manual edits)
+
+Production (`app.data.build_data_stack`) uses `load_calendars(state_dir)`: the bundled calendars
+overlaid with the latest **valid** synced snapshot under `<state_dir>/calendars/`. A newly published
+year becomes usable as soon as it is synced; years nobody has verified still raise
+`CalendarCoverageError` (the run refuses to trade — fail closed only for unknown dates, never guess).
+
+| Source | What it gives | How |
+|---|---|---|
+| NSE `api/holiday-master?type=trading` (`CM` rows) | official holiday list per year (+ session windows if the payload carries `morning_session`/`evening_session`) | one ordinary homepage GET in the same HTTP session (standard cookies), then the API. 401/403/429 trip the circuit breaker → "source refused" alert, last good snapshot kept, no bypass |
+| NSE bhavcopy archive | ground truth for **past** dates | a date was a session iff an archive file embeds it in `DATE1` (own file name or the next day's — the Muhurat quirk). Closed only when the archive shows its holiday behaviour (HTTP 200 with an earlier session's file) **and** a later session exists; 404/unreadable files are inconclusive and alerted, never turned into holidays |
+| `nyse.com/trade/hours-calendars` | published holiday table (3 years) + early-close footnotes | compared with the rules; page-only closures/early closes are recorded, rule-only holidays are alerted and kept closed (conservative), a rule early close that NYSE does not publish uses the regular 16:00 close (alerted) |
+
+Special sessions (Muhurat, weekend Budget/DR sessions) are announced in NSE circulars, not in the holiday
+list: bundled ones are kept, payload ones are recorded, and any session that happened but was unknown is
+discovered by the weekly bhavcopy verification and recorded as a `special` session (hours `09:15–15:30`,
+the archive does not publish them). Until then the date is treated as closed — the system just does not
+trade that day.
+
+**Validation before accepting** (otherwise rejected with an ERROR alert, previous snapshot kept, raw
+payload saved under `raw/*-rejected-*`): payload schema (object, non-empty `CM` list, parseable
+`tradingDate`, description present, `weekDay` matches the date), no duplicate dates, years within
+`today ± 1` (NSE) / `today-1 … today+5` (NYSE), plausible counts (NSE 5–25 rows per year — the official
+list includes holidays falling on weekends; NYSE 8–12 weekday holidays), NYSE early closes on weekdays
+between 10:00 and 16:00, NYSE table disagreeing with the rules on more than 2 dates per year (likely a
+misparse), and **no change to a past date already verified** (by the bhavcopy verification or the bundled
+archive scan through 2026-11-06). Bhavcopy-proven closures stay in force even though the official list
+never mentions them.
+
+**Storage/provenance**: `<state_dir>/calendars/{nse,nyse}.json` are envelopes `{schema, name,
+parser_version, written_at, content_sha256, content}`; each synced year carries `source`, `fetched_at`
+(UTC), `payload_sha256` (raw bytes) and `parser_version`; discovered sessions/holidays carry the archive URL,
+file sha256 and `DATE1` evidence. Writes are atomic; the last 20 versions are kept in `history/` and raw
+payloads in `raw/`. A corrupt/tampered snapshot (checksum mismatch) falls back to the newest valid history
+file, then to the bundled calendar.
+
+**Jobs** (`trading_system/app/jobs/calendars.py`, auto-discovered by the scheduler):
+
+* `calendar_sync` (ticks daily): fetches weekly; **daily from 1 Dec to 15 Jan while next (or the current)
+  year's list is missing**; backs off 3 days after a refusal. Every tick evaluates
+  `coverage_alerts(calendars, now)`: WARNING from 1 Dec (ERROR in the last 7 days) when next year's NSE
+  list is missing, WARNING when NYSE's published table for next year is missing, CRITICAL when the current
+  year is not covered. Job state: `<state_dir>/calendars/job_state.json`.
+* `calendar_verify` (weekly): bhavcopy verification of the last 30 days (uses cached bhavcopies from
+  `market_data.sqlite` when present).
+
+Alerts go through `AlertManager.maintenance(level, title, body, market=..., details=...)`. Live check
+(2026-11-07): NSE holiday-master answered (HTTP 200, `CM` = 20 rows for 2026, identical to the bundled
+list); the NYSE page parsed to 2026–2028 holidays and 5 early closes, all matching the rules.
 
 ## Storage (`BarStore`, SQLite)
 
@@ -180,8 +231,9 @@ reports it as a missing session (WARN when isolated and older than 20 sessions).
   unless a matching Yahoo split is supplied).
 * Nasdaq fallback has no dividend adjustment; Yahoo `adjclose` methodology is the provider's own and is
   checked for internal consistency, not independently audited.
-* NSE calendars before 2020 or after 2026 need an official holiday-master payload; US ad-hoc closures
-  after 2026-11-06 are unknown until announced.
+* NSE calendars before 2020 are not covered; years after 2026 become available automatically once NSE
+  publishes them and `calendar_sync` stores them (until then those dates fail closed, with alerts from
+  1 Dec). Unannounced NYSE closures after 2026-11-06 are known only once NYSE lists them on its page.
 * Daily bars only; no intraday, no corporate-action-aware volume beyond split scaling.
 * Yahoo and Nasdaq endpoints are unofficial and may change or rate-limit without notice; failures are
   surfaced as typed errors, never silently filled.
