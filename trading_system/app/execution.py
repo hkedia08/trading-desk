@@ -197,6 +197,8 @@ class Settler:
         return bars
 
     def _maintain(self, day: date, out: dict[str, Any]) -> None:
+        if self.holdings is None:
+            return
         # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run).
         maintained = dict(self.holdings.process(day))
         out["cancelled"] += len(maintained.get("cancelled", []))
