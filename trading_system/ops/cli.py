@@ -1,0 +1,372 @@
+"""Command line interface: ``python -m trading_system <command>``.
+
+Exit codes: 0 ok/skipped, 1 failed, 2 blocked (e.g. data quality), 3 configuration error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import signal
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any, TextIO
+
+from trading_system.core.models import Market
+
+from . import backup as backup_mod
+from .config import ENVIRONMENTS, ConfigError, Settings, ensure_dirs, load_settings
+from .dashboard import write_dashboard
+from .killswitch import FileKillSwitch, Heartbeat
+from .logging_setup import configure_logging
+from .notify import AlertManager, build_notifier
+from .orchestrator import ComponentsFactory, Orchestrator, RunOutcome, Scheduler, load_factory
+from .schedule import WeekdayCalendar, due_decision
+from .state import StateStore
+
+EXIT_CONFIG = 3
+TRADING_COMMANDS = frozenset({"run-daily", "reconcile", "scheduler"})
+log = logging.getLogger("trading_system.ops.cli")
+
+
+@dataclass
+class Runtime:
+    settings: Settings
+    store: StateStore
+    kill_switch: FileKillSwitch
+    heartbeat: Heartbeat
+    alerts: AlertManager
+    orchestrator: Orchestrator
+
+
+def build_runtime(settings: Settings, *, demo: bool = False, factory: ComponentsFactory | None = None,
+                  clock: Callable[[], datetime] | None = None, stream: TextIO | None = None,
+                  write_report: bool = True, environ: dict[str, str] | None = None,
+                  strict_notifiers: bool = True) -> Runtime:
+    ensure_dirs(settings)
+    secrets = settings.secret_provider(environ)
+    notifier = build_notifier(settings, secrets, stream=stream, strict=strict_notifiers)
+    store = StateStore(settings.paths.state_db)
+    alerts = AlertManager(notifier, environment=settings.environment, store=store)
+    kill_switch = FileKillSwitch(settings.paths.kill_switch_file)
+    heartbeat = Heartbeat(settings.heartbeat_file)
+    if factory is None:
+        if demo:
+            from .testing import demo_components
+            factory = demo_components
+        elif settings.components_factory:
+            factory = load_factory(settings.components_factory)
+        else:
+            factory = _missing_factory
+
+    def on_finished(_: RunOutcome) -> None:
+        if write_report:
+            write_dashboard(settings, store)
+
+    orch = Orchestrator(settings, store=store, alerts=alerts, kill_switch=kill_switch, components_factory=factory,
+                        heartbeat=heartbeat, calendar=WeekdayCalendar.from_schedules(settings.schedules),
+                        on_finished=on_finished, clock=clock or _utcnow)
+    return Runtime(settings, store, kill_switch, heartbeat, alerts, orch)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _missing_factory(settings: Settings, market: Market) -> Any:
+    raise ConfigError("pipeline.components_factory is not configured; set it (e.g. in your config file or "
+                      "TS__PIPELINE__COMPONENTS_FACTORY) or pass --demo for a paper smoke test")
+
+
+def _market(value: str) -> Market:
+    try:
+        return Market(value.upper())
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"market must be IN or US, got {value!r}") from exc
+
+
+def _date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"date must be YYYY-MM-DD, got {value!r}") from exc
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m trading_system", description="Trading system operations CLI")
+    p.add_argument("--env", choices=ENVIRONMENTS, help="environment (default: TS_ENV or paper)")
+    p.add_argument("--config", type=Path, help="user TOML config file (default: TS_CONFIG_FILE)")
+    p.add_argument("--log-level", help="override logging level")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    rd = sub.add_parser("run-daily", help="run the daily pipeline for a market")
+    rd.add_argument("--market", type=_market, required=True)
+    rd.add_argument("--date", type=_date, help="session date (default: latest completed session)")
+    rd.add_argument("--if-due", action="store_true", help="no-op unless the run is due and not yet done")
+    rd.add_argument("--force", action="store_true", help="re-run even if this session already succeeded")
+    rd.add_argument("--dry-run", action="store_true", help="do everything except sending orders")
+    rd.add_argument("--demo", action="store_true", help="use in-memory demo components (paper/backtest only)")
+
+    sc = sub.add_parser("scheduler", help="long-running loop that runs each market when due")
+    sc.add_argument("--once", action="store_true", help="single tick then exit")
+    sc.add_argument("--demo", action="store_true")
+
+    st = sub.add_parser("status", help="kill switch, health, last runs and next schedule")
+    st.add_argument("--json", action="store_true")
+
+    ks = sub.add_parser("kill-switch", help="engage/release/inspect the kill switch")
+    ks.add_argument("action", choices=["on", "off", "status"])
+    ks.add_argument("--reason", default="", help="required for on/off")
+
+    rc = sub.add_parser("reconcile", help="reconcile positions with the broker")
+    rc.add_argument("--market", type=_market, required=True)
+    rc.add_argument("--date", type=_date)
+    rc.add_argument("--demo", action="store_true")
+
+    rp = sub.add_parser("report", help="write the static HTML dashboard")
+    rp.add_argument("--output", type=Path)
+    rp.add_argument("--refresh", type=_market, metavar="MARKET",
+                    help="also snapshot equity/positions for MARKET via the components first")
+    rp.add_argument("--demo", action="store_true")
+
+    sub.add_parser("schedule", help="show due status and next run times")
+
+    hc = sub.add_parser("health", help="exit 0 if heartbeat is fresh, else 1")
+    hc.add_argument("--max-age-minutes", type=int)
+
+    cf = sub.add_parser("config", help="show or validate configuration")
+    cf.add_argument("action", choices=["show", "validate"])
+
+    bk = sub.add_parser("backup", help="back up state/ledgers with retention")
+    bk.add_argument("--dest", type=Path)
+    bk.add_argument("--keep-last", type=int)
+    bk.add_argument("--max-age-days", type=int)
+    bk.add_argument("--label", default="")
+
+    rs = sub.add_parser("restore", help="restore a backup archive into a directory")
+    rs.add_argument("archive", type=Path)
+    rs.add_argument("--target", type=Path, required=True)
+    rs.add_argument("--overwrite", action="store_true")
+    return p
+
+
+def _print(out: TextIO, text: str = "") -> None:
+    out.write(text + "\n")
+
+
+def _fmt_dt(dt: datetime | None, settings: Settings) -> str:
+    return dt.astimezone(settings.display_timezone).strftime("%Y-%m-%d %H:%M %Z") if dt else "-"
+
+
+def _outcome(out: TextIO, o: RunOutcome) -> int:
+    _print(out, json.dumps({"status": o.status, "kind": o.kind, "market": o.market, "run_id": o.run_id,
+                            "session_date": o.session_date.isoformat() if o.session_date else None,
+                            "reason": o.reason, "summary": o.summary}, default=str))
+    return o.exit_code
+
+
+def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
+    s = rt.settings
+    ks = rt.kill_switch.state()
+    health = rt.heartbeat.check(s.heartbeat_stale_after)
+    now = rt.orchestrator.clock()
+    data: dict[str, Any] = {
+        "environment": s.environment, "mode": s.mode.value,
+        "kill_switch": {"active": ks.active, "reason": ks.reason,
+                        "changed_at": ks.changed_at.isoformat() if ks.changed_at else None,
+                        "changed_by": ks.changed_by},
+        "health": {"ok": health.ok, "message": health.message},
+        "markets": {},
+    }
+    for m in s.markets:
+        last = rt.store.recent_runs(1, market=m.value, kind="daily", include_skipped=False)
+        due = due_decision(s.schedules[m], rt.orchestrator.calendar, now)
+        nxt = rt.orchestrator.next_runs().get(m.value)
+        data["markets"][m.value] = {
+            "last_run": None if not last else {
+                "run_id": last[0].run_id, "status": last[0].status, "session_date": last[0].session_date,
+                "started_at": last[0].started_at.isoformat(), "error": last[0].error},
+            "latest_session": due.session_date.isoformat() if due.session_date else None,
+            "latest_session_done": bool(due.session_date and rt.store.has_succeeded(
+                "daily", m.value, due.session_date, s.mode.value)),
+            "latest_session_state": (rt.store.session_settled("daily", m.value, due.session_date, s.mode.value)
+                                     or "pending") if due.session_date else None,
+            "next_run": None if not nxt else {"session_date": nxt[0].isoformat(), "at": nxt[1].isoformat(),
+                                              "at_display": _fmt_dt(nxt[1], s)},
+        }
+    if args.json:
+        _print(out, json.dumps(data, indent=2, default=str))
+        return 0
+    _print(out, f"Environment: {s.environment} (mode {s.mode.value})")
+    _print(out, f"Kill switch: {'ENGAGED - ' + str(ks.reason) if ks.active else 'off'}")
+    _print(out, f"Health:      {health.message}")
+    for m, info in data["markets"].items():
+        last = info["last_run"]
+        _print(out, f"[{m}] last run: " + (f"{last['status']} session={last['session_date']} ({last['run_id']})"
+                                            if last else "none"))
+        _print(out, f"[{m}] latest session {info['latest_session']} ({info['latest_session_state']}); next: "
+                    + (f"{info['next_run']['session_date']} at {info['next_run']['at_display']}"
+                       if info["next_run"] else "-"))
+    return 0
+
+
+def cmd_kill_switch(settings: Settings, args: argparse.Namespace, out: TextIO,
+                    environ: dict[str, str] | None) -> int:
+    """Emergency control: writes the switch *first*; alerting is best effort and can never block it."""
+    ks = FileKillSwitch(settings.paths.kill_switch_file)
+    if args.action == "status":
+        st = ks.state()
+        _print(out, json.dumps({"active": st.active, "reason": st.reason, "changed_by": st.changed_by,
+                                "changed_at": st.changed_at.isoformat() if st.changed_at else None}))
+        return 0
+    if not args.reason.strip():
+        _print(out, "error: --reason is required to change the kill switch")
+        return EXIT_CONFIG
+    active = args.action == "on"
+    st = ks.engage(args.reason) if active else ks.release(args.reason)
+    _print(out, f"kill switch {'ENGAGED' if active else 'released'}: {args.reason}")
+    try:
+        notifier = build_notifier(settings, settings.secret_provider(environ), strict=False)
+        store = StateStore(settings.paths.state_db)
+        AlertManager(notifier, environment=settings.environment, store=store).kill_switch(
+            active=active, reason=args.reason, actor=st.changed_by)
+    except Exception as exc:
+        _print(out, f"warning: kill switch changed but alerting failed: {exc}")
+    return 0
+
+
+def cmd_schedule(rt: Runtime, out: TextIO) -> int:
+    s, now = rt.settings, rt.orchestrator.clock()
+    for m in s.markets:
+        sched = s.schedules[m]
+        d = due_decision(sched, rt.orchestrator.calendar, now)
+        nxt = rt.orchestrator.next_runs()[m.value]
+        _print(out, f"[{m.value}] run at {sched.run_time:%H:%M} {sched.timezone.key}; latest session "
+                    f"{d.session_date} due={d.due} ({d.reason})")
+        if nxt:
+            _print(out, f"[{m.value}] next: session {nxt[0]} at {nxt[1]:%Y-%m-%d %H:%M %Z} = {_fmt_dt(nxt[1], s)}")
+    return 0
+
+
+def cmd_backup(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
+    s = rt.settings
+    sources = [s.paths.state_dir, s.paths.log_dir, *s.paths.backup_extra]
+    if rt.settings.notifications.file_path.exists():
+        sources.append(rt.settings.notifications.file_path)
+    try:
+        res = backup_mod.run_backup(sources, args.dest or s.paths.backup_dir,
+                                    keep_last=args.keep_last or s.backup_keep_last,
+                                    max_age_days=args.max_age_days or s.backup_max_age_days,
+                                    home=s.paths.home, label=args.label or s.environment)
+    except Exception as exc:
+        rt.alerts.failure(market=None, run_id=None, step="backup", error=exc)
+        _print(out, f"backup failed: {exc}")
+        return 1
+    _print(out, json.dumps({"archive": str(res.archive), "files": res.files, "bytes": res.bytes,
+                            "pruned": [str(p) for p in res.pruned]}))
+    return 0
+
+
+def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
+         factory: ComponentsFactory | None = None, clock: Callable[[], datetime] | None = None,
+         environ: dict[str, str] | None = None) -> int:
+    out = stdout or sys.stdout
+    args = build_parser().parse_args(argv)
+    overrides = {"logging": {"level": args.log_level}} if args.log_level else None
+    # Only commands that trade/contact brokers need secrets and live authorisation; read-only and
+    # emergency commands (kill-switch, status, health, report, backup) must work in a bare shell.
+    trading = args.command in TRADING_COMMANDS or (args.command == "report" and args.refresh is not None)
+    try:
+        settings = load_settings(args.env, config_file=args.config, environ=environ, overrides=overrides,
+                                 validate_secrets=trading or (args.command == "config" and args.action == "validate"))
+    except ConfigError as exc:
+        _print(out, f"configuration error: {exc}")
+        return EXIT_CONFIG
+
+    if args.command == "kill-switch":
+        return cmd_kill_switch(settings, args, out, environ)
+    if args.command == "config":
+        if args.action == "show":
+            _print(out, json.dumps({"environment": settings.environment, "sources": list(settings.sources),
+                                    "config": settings.redacted()}, indent=2, default=str))
+        else:
+            _print(out, f"configuration OK ({settings.environment}); sources: {', '.join(settings.sources)}")
+        return 0
+    if args.command == "health":
+        hb = Heartbeat(settings.heartbeat_file)
+        stale = timedelta(minutes=args.max_age_minutes) if args.max_age_minutes else settings.heartbeat_stale_after
+        status = hb.check(stale)
+        _print(out, status.message)
+        return 0 if status.ok else 1
+    if args.command == "restore":
+        try:
+            written = backup_mod.restore_backup(args.archive, args.target, overwrite=args.overwrite)
+        except Exception as exc:
+            _print(out, f"restore failed: {exc}")
+            return 1
+        _print(out, f"restored {len(written)} files into {args.target}")
+        return 0
+    if args.command == "report" and args.refresh is None and settings.paths.state_db.exists():
+        # Pure read path: never writes state, so it works on read-only mounts.
+        store = StateStore(settings.paths.state_db, read_only=True)
+        path = write_dashboard(settings, store, args.output)
+        _print(out, f"dashboard written to {path}")
+        return 0
+
+    s = settings.logging
+    secrets = settings.secret_provider(environ)
+    for name in (settings.notifications.email.password_secret, settings.notifications.webhook.url_secret):
+        secrets.get(name)
+    configure_logging(level=s.level, json_format=s.json, console=s.console,
+                      log_file=settings.paths.log_dir / s.file_name, max_bytes=s.max_bytes,
+                      backup_count=s.backup_count, secrets=secrets.resolved_values())
+    needs_components = trading
+    if needs_components and factory is None and not getattr(args, "demo", False) \
+            and not settings.components_factory:
+        _print(out, "configuration error: pipeline.components_factory is not configured; set it in your config "
+                    "file (or TS__PIPELINE__COMPONENTS_FACTORY) or pass --demo for a paper smoke test")
+        return EXIT_CONFIG
+    try:
+        rt = build_runtime(settings, demo=getattr(args, "demo", False), factory=factory, clock=clock,
+                           environ=environ, strict_notifiers=trading)
+    except ConfigError as exc:
+        _print(out, f"configuration error: {exc}")
+        return EXIT_CONFIG
+
+    try:
+        if args.command == "run-daily":
+            return _outcome(out, rt.orchestrator.run_daily(args.market, session_date=args.date, if_due=args.if_due,
+                                                           force=args.force, dry_run=args.dry_run))
+        if args.command == "reconcile":
+            return _outcome(out, rt.orchestrator.reconcile(args.market, session_date=args.date))
+        if args.command == "report":
+            if args.refresh:
+                rt.orchestrator.report(args.refresh)
+            path = write_dashboard(settings, rt.store, args.output)
+            _print(out, f"dashboard written to {path}")
+            return 0
+        if args.command == "status":
+            return cmd_status(rt, args, out)
+        if args.command == "schedule":
+            return cmd_schedule(rt, out)
+        if args.command == "backup":
+            return cmd_backup(rt, args, out)
+        if args.command == "scheduler":
+            sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds)
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                try:
+                    signal.signal(sig, sched.stop)
+                except (ValueError, OSError):  # not main thread / unsupported
+                    pass
+            log.info("scheduler starting", extra={"markets": [m.value for m in settings.markets]})
+            sched.run_forever(max_ticks=1 if args.once else None)
+            return 0
+    except ConfigError as exc:
+        _print(out, f"configuration error: {exc}")
+        return EXIT_CONFIG
+    _print(out, f"unknown command {args.command}")  # pragma: no cover
+    return EXIT_CONFIG

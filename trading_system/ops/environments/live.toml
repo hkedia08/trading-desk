@@ -1,0 +1,12 @@
+# Live: real money. Still requires trading.allow_live=true in a user config
+# AND TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK in the environment/keyring.
+[paths]
+state_dir = "var/live/state"
+log_dir = "var/live/logs"
+report_dir = "var/live/reports"
+
+[locks]
+stale_after_minutes = 240
+
+[notifications]
+min_level = "INFO"

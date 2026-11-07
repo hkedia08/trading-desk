@@ -1,0 +1,11 @@
+# Files executed or parsed on Linux/containers must keep LF line endings even when the
+# repository is checked out on Windows with core.autocrlf=true.
+*.sh                text eol=lf
+systemd/*.service   text eol=lf
+systemd/*.timer     text eol=lf
+docker/Dockerfile   text eol=lf
+docker/*.yml        text eol=lf
+docker/*.dockerignore text eol=lf
+# Windows-only scripts.
+windows/*.ps1       text eol=crlf
+windows/*.xml       text eol=crlf

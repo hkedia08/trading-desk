@@ -1,0 +1,35 @@
+# Install: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-toml
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+        exclude: ^(honest-test|all-index-month)/
+      - id: trailing-whitespace
+        exclude: ^(honest-test|all-index-month)/
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: detect-private-key
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(trading_system|tests|scripts|deploy)/
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: python -m mypy
+        language: system
+        pass_filenames: false
+        files: ^trading_system/.*\.py$
+      - id: no-env-files
+        name: forbid committing .env files
+        entry: .env files must never be committed (use .env.example)
+        language: fail
+        files: (^|/)\.env(\..*)?$
+        exclude: \.env\.example$
