@@ -43,6 +43,15 @@ idempotent ledgers and daily reports live in `honest-test\india-forward`.
 See the forward-test section in `honest-test\README.md` for initialization,
 calendar handling (including 8 November Muhurat), commands and limitations.
 
+The U.S. counterpart is `honest-test\us_forward_paper.py`, with frozen
+ETF dual-momentum, 80% SPY / 20% stock-momentum and SPY benchmark accounts
+of USD100,000 each. Its first pending common fill is 9 November 2026.
+The same 19:00 IST automation now runs both markets; U.S. processing uses
+the latest completed New York session with DST/holiday/early-close handling.
+Reports and versioned idempotent ledgers are in `honest-test\us-forward`.
+Missing-data limitations and the frozen SHA-256 are documented in the
+research README; no broker or real orders are involved.
+
 ## Fictional trading experiment
 
 This folder contains a clone of [Backtesting.py](https://github.com/kernc/backtesting.py)

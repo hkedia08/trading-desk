@@ -569,6 +569,111 @@ daily runs and weekend skips do not need coordination messages.
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_india_forward_paper.py
 ```
 
+## Frozen U.S. forward paper test
+
+`us_forward_paper.py` observes the existing **adjusted-basis** ETF
+dual-momentum design and the monthly **80% SPY / 20% buffered stock
+momentum** design, alongside SPY buy-and-hold. Each starts with USD100,000,
+without importing historical P&L or positions. Stock selection is top 500
+by 63-session dollar-volume proxy, price >= USD10, complete 253 closes,
+63-return annualized volatility >0 and <=80%, dated unresolved-jump
+exclusions, 12-1 momentum, top 50 with top-100 incumbent buffer. Satellite
+targets are 0.4% per selected stock; insufficient selections leave their
+allocation cash. SPY is 80%. No volatility target, stop or regime overlay
+has been added to this design.
+
+ETF candidates are SPY, QQQ, IWM, the 11 SPDR sectors, IEF and TLT, with
+BIL as the momentum hurdle/fallback; top three strictly above BIL receive
+one-third each, other slots BIL. Each requires its own 253-close warmup.
+The core and satellite are rebalanced as one actual cash-funded account,
+not an average of independently compounded curves. ETF costs are 5bp per
+side; stock costs retain the existing prior-ADV20 5/10/25/50bp schedule.
+Missing exit liquidity is explicitly assigned conservative 50bp, never
+future volume. Fractional units and chained Yahoo dividend-adjusted
+returns are synthetic paper accounting, not executable adjusted prices,
+broker shares or verified cash-dividend accounting. Capital-gains tax is
+not modeled; these designs still have no proven edge.
+
+The initial version is **`20261107T160425-e3822d333a08`**, frozen at
+**7 November 2026 16:04:25 IST**, with canonical config plus nine local
+imported-code files SHA-256:
+`e3822d333a08d2a5b08cd1831507c1b88956b8703193550af120d446d9b3d3b5`.
+Source bytes and hashes are preserved in `us-forward\versions\<version>`.
+No fills have occurred; all three accounts are cash. The decision close
+is 6 November, and the first common future fill is pending for
+**9 November 2026, 09:30 New York / 20:00 IST**. Initial ETF targets are
+XLE, XLK and QQQ, one-third each; these are frozen paper targets, not
+recommendations. The selected 50 satellite stocks are in version `state.json`.
+
+Initialization used 5,469 official current common-stock candidates.
+Thirty-five lack a latest usable raw history (including two no-valid-bar
+errors); each is named in the frozen manifest/report, never silently
+represented as scanned successfully. The available-history liquidity rank
+is therefore not a verified complete point-in-time market universe.
+All 500 selected liquidity candidates and 17 ETF histories were downloaded
+on the adjusted basis: 493 complete stock lookbacks, 448 volatility/quality
+passes, 50 selected. Those filter counts describe the top-500 pool, not
+all price-pass names before the liquidity cut. All 517 decoded source
+hashes are saved. Current listings omit delisted stocks; source corrections
+and jump exclusions do not independently certify market data.
+
+Run from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -B .\honest-test\us_forward_paper.py
+```
+
+The existing **19:00 IST** session automation now runs **both** Indian and
+U.S. forward commands independently, even if either fails. U.S. regular
+close is 16:00 New York, **02:30 IST next day in winter / 01:30 in summer**;
+the runner uses `America/New_York`, not a fixed UTC offset. At 19:00 IST
+it normally records the preceding U.S. session, not the current unfinished
+one. Until a post-freeze session has completed, it no-ops; weekends and
+reruns never invent duplicate rows or fills.
+
+The calendar is parsed from the [official NYSE holiday table](https://www.nyse.com/trade/hours-calendars),
+currently covering 2026-2028, with hashed daily JSON/HTML snapshots.
+Published 13:00 early closes include the day after Thanksgiving,
+24 December 2026 and 3 July 2028. A missing table, unsupported year or
+unavailable required source fails explicitly rather than guessing.
+Unscheduled future closures still require official verification; calendar
+predictions are not a guarantee of exchange availability.
+Monthly signals use the last exchange-session close of the month, including
+holidays and early closes. Saved targets must predate their intended open.
+Targets created after a missed open use a future open, never retrospective
+fills. Existing holdings can be marked across a missed run by chained
+returns; expired fills are reported and not backfilled.
+
+`us-forward\reports\YYYY-MM-DD.md` is dated by **U.S. exchange session**,
+with an IST report timestamp, equity, return since start, excess vs SPY
+in percentage points, drawdown, holdings count, pending weights and data
+issues. `us-forward\cumulative.csv` is the active version's daily account
+comparison. Each version keeps `ledger.sqlite`, `state.json`, `daily.csv`,
+`trades.csv`, source/code manifest and its own report copies. SQLite is
+the transactional source of truth; exports can be regenerated on a rerun.
+Missing held/target opens or adjusted marks abort all accounts together.
+No partial success or stale holding marks are fabricated.
+
+Initial/month-end selection refreshes the whole raw liquidity universe;
+ordinary days fetch only held/pending assets and ETFs. Downloads are
+four-worker, cached, bounded-retry and resumable in Git-ignored
+`.us-forward-cache` and the existing U.S. raw cache. Failed raw candidates
+are explicitly listed; a failed required top-500 adjusted history stops
+selection rather than being replaced invisibly by rank 501.
+
+Any config or imported-code change refuses the existing forward version.
+Only an explicitly authorized `--freeze --new-version` may create separate
+fresh cash accounts; old versions are retained, not overwritten or spliced.
+The initial `--freeze` command is already complete and must not be rerun
+to reset results. The 6-month review / 12-month observation uses unchanged
+designs. Notifications remain restricted to failures/data problems and
+three-line monthly rebalance summaries; ordinary success/skips stay silent.
+The Indian frozen source/config/ledgers remain byte-for-byte unchanged.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_us_forward_paper.py
+```
+
 ## Cross-sectional U.S. momentum portfolio
 
 ### Improvement experiment specification (7 November 2026, before execution)
