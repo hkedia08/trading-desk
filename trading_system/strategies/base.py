@@ -95,7 +95,21 @@ class PriceWindow:
 
     @property
     def index(self) -> pd.DatetimeIndex:
-        return pd.DatetimeIndex([pd.Timestamp(day) for day in self.sessions], name="date")
+        """Calendar sessions for which the data source published at least one bar.
+
+        Research used the data's own session index (NIFTYBEES/SPY bars), not the official calendar.
+        Official special sessions a source never publishes (e.g. Yahoo has no bar for NSE's Sunday
+        2026-02-01 Budget session) would otherwise make every instrument look incomplete over its
+        253-session lookback. Sessions with no bar at all are therefore dropped; a session missing for
+        only some instruments still counts as missing for them (completeness filter unchanged).
+        """
+        published: set[pd.Timestamp] = set()
+        for frame in self.frames.values():
+            published.update(frame.index)
+        days = [pd.Timestamp(day) for day in self.sessions]
+        if published:
+            days = [day for day in days if day in published or day == pd.Timestamp(self.signal_date)]
+        return pd.DatetimeIndex(days, name="date")
 
     @property
     def when(self) -> pd.Timestamp:
