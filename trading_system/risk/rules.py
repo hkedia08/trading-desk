@@ -61,6 +61,14 @@ class CheckContext:
     pending_new_instruments: int
     status: PortfolioRiskStatus
     duplicate_reason: str | None
+    stale_orders: tuple[str, ...] = ()
+    missing_prices: tuple[str, ...] = ()
+    unattributed: tuple[str, ...] = ()
+    strategy_book_qty: int = 0
+    pending_sell_qty_strategy: int = 0
+    sod_source: str | None = None
+    market_day: date | None = None
+    durable_missing: tuple[str, ...] = ()
 
     @property
     def is_buy(self) -> bool:
@@ -133,19 +141,81 @@ def rule_restricted(ctx: CheckContext) -> list[str]:
 def rule_market_hours(ctx: CheckContext) -> list[str]:
     if ctx.clock is None:
         return []
+    out = []
+    if ctx.order.mode in ctx.config.require_calendar_in and ctx.clock.config.enforce_hours:
+        days = {ctx.now.astimezone(ctx.clock.tz).date()}
+        if ctx.market_day is not None:
+            days.add(ctx.market_day)  # MOO target session may fall in the next year
+        for day in sorted(days):
+            if not ctx.clock.has_calendar_for(day):
+                out.append(f"calendar: no {ctx.clock.market.value} holiday calendar for {day.year}; inject "
+                           "trading_day or configure holidays (weekday-only fallback is not trusted)")
+                break
     violation = ctx.clock.order_time_violation(ctx.order.order_type, ctx.now)
-    return [violation] if violation else []
+    if violation:
+        out.append(violation)
+    return out
 
 
 def rule_order_age(ctx: CheckContext) -> list[str]:
     if ctx.order.mode is TradingMode.BACKTEST and ctx.config.use_order_time_in_backtest:
         return []
     limits = ctx.config.limits
+    out = []
     age = ctx.now - ctx.order.created_at
     if age > timedelta(seconds=limits.max_order_age_seconds):
-        return [f"stale order: created {int(age.total_seconds())}s ago (max {limits.max_order_age_seconds}s)"]
-    if -age > timedelta(seconds=limits.max_clock_skew_seconds):
-        return [f"clock skew: order created {int(-age.total_seconds())}s in the future"]
+        out.append(f"stale order: created {int(age.total_seconds())}s ago (max {limits.max_order_age_seconds}s)")
+    elif -age > timedelta(seconds=limits.max_clock_skew_seconds):
+        out.append(f"clock skew: order created {int(-age.total_seconds())}s in the future")
+    as_of = ctx.account.as_of
+    if as_of.tzinfo is None or as_of.utcoffset() is None:
+        out.append("account snapshot: as_of must be timezone-aware")
+        return out
+    snap_age = ctx.now - as_of
+    if snap_age > timedelta(seconds=limits.max_account_age_seconds):
+        out.append(f"account snapshot: {int(snap_age.total_seconds())}s old "
+                   f"(max {limits.max_account_age_seconds}s)")
+    elif -snap_age > timedelta(seconds=limits.max_clock_skew_seconds):
+        out.append(f"account snapshot: as_of {int(-snap_age.total_seconds())}s in the future")
+    return out
+
+
+def rule_reconciliation(ctx: CheckContext) -> list[str]:
+    if not ctx.stale_orders:
+        return []
+    shown = ", ".join(ctx.stale_orders[:3]) + (" ..." if len(ctx.stale_orders) > 3 else "")
+    return [f"reconciliation required: {len(ctx.stale_orders)} order(s) open longer than "
+            f"{ctx.config.paths.stale_order_hours}h ({shown}); report fills or call on_order_closed"]
+
+
+def rule_valuation(ctx: CheckContext) -> list[str]:
+    if not ctx.is_buy or not ctx.missing_prices:
+        return []
+    return [f"valuation: no price for held {', '.join(ctx.missing_prices)}; buys blocked until all holdings "
+            "are priced"]
+
+
+def rule_attribution(ctx: CheckContext) -> list[str]:
+    if not ctx.is_buy or not ctx.config.strategies.allocations or not ctx.unattributed:
+        return []
+    return [f"strategy attribution: holdings not attributed to any strategy ({', '.join(ctx.unattributed[:3])}); "
+            "call attribute_position before buying"]
+
+
+def rule_start_of_day(ctx: CheckContext) -> list[str]:
+    cfg = ctx.config.portfolio
+    if not ctx.is_buy or ctx.order.mode is TradingMode.BACKTEST:
+        return []
+    if ctx.sod_source != "pinned" and not cfg.allow_inferred_start_of_day:
+        return [f"daily loss baseline: start-of-day equity for {ctx.today} is inferred ({ctx.sod_source}); call "
+                "set_start_of_day_equity with the broker's prior close before buying"]
+    return []
+
+
+def rule_durable(ctx: CheckContext) -> list[str]:
+    if ctx.order.mode in ctx.config.require_durable_paths_in and ctx.durable_missing:
+        return [f"persistence: {ctx.order.mode.value} trading requires durable "
+                f"{', '.join(ctx.durable_missing)} (set them under paths:)"]
     return []
 
 
@@ -185,7 +255,8 @@ def rule_account(ctx: CheckContext) -> list[str]:
 def rule_order_count(ctx: CheckContext) -> list[str]:
     cap = ctx.config.limits.max_orders_per_day
     if ctx.orders_today >= cap:
-        return [f"order count: {ctx.orders_today} orders approved on {ctx.today} (max {cap}/day)"]
+        return [f"order count: {ctx.orders_today} {ctx.order.instrument.market.value} orders approved on "
+                f"{ctx.market_day} (max {cap}/day)"]
     return []
 
 
@@ -213,7 +284,8 @@ def rule_max_positions(ctx: CheckContext) -> list[str]:
 GATE_RULES: tuple[GateRule, ...] = (
     rule_mode, rule_order_sanity, rule_restricted, rule_market_hours, rule_order_age,
     rule_duplicate, rule_price, rule_account, rule_order_count, rule_strategy_known,
-    rule_portfolio_blocks, rule_max_positions,
+    rule_portfolio_blocks, rule_max_positions, rule_reconciliation, rule_valuation,
+    rule_attribution, rule_start_of_day, rule_durable,
 )
 
 
@@ -246,6 +318,11 @@ def size_no_short(ctx: CheckContext, qty: int) -> str | None:
     if qty > available:
         return (f"no shorting: sell {qty} exceeds available {max(available, 0)} "
                 f"(held {ctx.held_qty}, pending sells {ctx.pending_sell_qty})")
+    if ctx.config.strategies.allocations:
+        owned = min(ctx.held_qty, ctx.strategy_book_qty) - ctx.pending_sell_qty_strategy
+        if qty > owned:
+            return (f"strategy book: {ctx.order.strategy_id} can sell at most {max(owned, 0)} {ctx.key} "
+                    f"(attributed {ctx.strategy_book_qty}, pending sells {ctx.pending_sell_qty_strategy})")
     return None
 
 

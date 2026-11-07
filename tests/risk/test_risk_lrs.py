@@ -566,3 +566,141 @@ def test_property_usd_never_exceeds_limit() -> None:
                 assert ledger.summary(fy).usd_total <= limit
 
     run()
+
+
+MIXED_CFG = LRSConfig(tcs_rates={"investment": D("0.20"), "education": D("0.05")})
+
+
+def test_backdated_higher_rate_check_matches_summary_delta() -> None:
+    ledger = make_ledger(MIXED_CFG)
+    ledger.record(rem("edu", date(2026, 9, 1), "1200000", "14100", "education"))
+    before = ledger.summary("FY2026-27").estimated_tcs_total_inr
+    assert before == D("10000.00")
+
+    check = ledger.check(D("300000"), D("3500"), date(2026, 5, 1), "investment")
+    assert check.estimated_tcs_inr == D("15000.00")
+    assert any("dated before an existing remittance" in w for w in check.warnings)
+
+    recorded = ledger.record(rem("inv", date(2026, 5, 1), "300000", "3500", "investment"))
+    assert recorded.estimated_tcs_inr == check.estimated_tcs_inr
+    after = ledger.summary("FY2026-27").estimated_tcs_total_inr
+    assert after == D("25000.00")
+    assert after - before == check.estimated_tcs_inr
+
+
+def test_same_date_candidate_goes_after_existing_entries() -> None:
+    ledger = make_ledger(MIXED_CFG)
+    ledger.record(rem("edu", date(2026, 5, 1), "1000000", "11700", "education"))
+    check = ledger.check(D("100000"), D("1170"), date(2026, 5, 1), "investment")
+    assert check.estimated_tcs_inr == D("20000.00")
+    assert not any("dated before an existing remittance" in w for w in check.warnings)
+
+
+def test_property_check_estimates_sum_to_summary_total() -> None:
+    hypothesis = pytest.importorskip("hypothesis")
+    st = pytest.importorskip("hypothesis.strategies")
+
+    steps = st.lists(
+        st.tuples(
+            st.dates(min_value=date(2026, 4, 1), max_value=date(2027, 3, 31)),
+            st.sampled_from(["investment", "education", "gift", "medical"]),
+            st.decimals(min_value=D("0.01"), max_value=D("900000"), places=2),
+        ),
+        min_size=1,
+        max_size=15,
+    )
+    cfg = LRSConfig(
+        annual_limit_usd=D("1e12"),
+        tcs_rates={"investment": D("0.20"), "education": D("0.05"), "medical": D("0")},
+        default_tcs_rate=D("0.10"),
+    )
+
+    @hypothesis.settings(max_examples=200, deadline=None)
+    @hypothesis.given(steps)
+    def run(seq: list[tuple[date, str, Decimal]]) -> None:
+        ledger = make_ledger(cfg)
+        estimates = D("0")
+        for i, (on, purpose, inr) in enumerate(seq):
+            prev = ledger.summary("FY2026-27").estimated_tcs_total_inr
+            pre = ledger.check(inr, inr / 85, on, purpose)
+            result = ledger.record(rem(f"r{i}", on, str(inr), str(inr / 85), purpose))
+            assert result.estimated_tcs_inr == pre.estimated_tcs_inr
+            assert ledger.summary("FY2026-27").estimated_tcs_total_inr == prev + result.estimated_tcs_inr
+            estimates += result.estimated_tcs_inr
+        assert estimates == ledger.summary("FY2026-27").estimated_tcs_total_inr
+
+    run()
+
+
+def test_two_instances_share_limit_on_record(tmp_path: Path) -> None:
+    path = tmp_path / "lrs.jsonl"
+    first = make_ledger(path=path)
+    second = make_ledger(path=path)
+    first.record(rem("a", date(2026, 5, 1), "21165000", "249000"))
+    assert second.remittances() == ()
+
+    with pytest.raises(LRSLimitError, match="used 249000.00"):
+        second.record(rem("b", date(2026, 6, 1), "170000", "2000"))
+    assert [r.remittance_id for r in second.remittances()] == ["a"]
+
+    second.record(rem("c", date(2026, 6, 1), "85000", "1000"))
+    with pytest.raises(LRSLimitError):
+        first.record(rem("d", date(2026, 7, 1), "85", "0.01"))
+    with pytest.raises(LRSLedgerError, match="duplicate"):
+        first.record(rem("c", date(2027, 6, 1), "85000", "1000"))
+    assert [r.remittance_id for r in first.remittances()] == ["a", "c"]
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2
+    assert (tmp_path / "lrs.jsonl.lock").exists()
+
+
+def test_reload_picks_up_other_writers(tmp_path: Path) -> None:
+    path = tmp_path / "lrs.jsonl"
+    reader = make_ledger(path=path)
+    make_ledger(path=path).record(rem("a", date(2026, 5, 1), "85000", "1000"))
+    assert reader.summary("FY2026-27").remittance_count == 0
+    reader.reload()
+    assert reader.summary("FY2026-27").remittance_count == 1
+
+
+_RACE_SCRIPT = """
+import sys
+from datetime import date
+from decimal import Decimal
+from trading_system.risk.lrs import LRSLedger, LRSLimitError, Remittance
+
+path, rid = sys.argv[1], sys.argv[2]
+ledger = LRSLedger(path=path)
+try:
+    ledger.record(Remittance(rid, date(2026, 5, 1), Decimal("8500000"), Decimal("100000")))
+except LRSLimitError:
+    print("REFUSED")
+else:
+    print("OK")
+"""
+
+
+def test_concurrent_processes_cannot_both_pass_limit(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    path = tmp_path / "lrs.jsonl"
+    repo_root = Path(__file__).resolve().parents[2]
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", _RACE_SCRIPT, str(path), f"p{i}"],
+            cwd=repo_root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for i in range(5)
+    ]
+    outcomes = []
+    for proc in procs:
+        out, err = proc.communicate(timeout=120)
+        assert proc.returncode == 0, err
+        outcomes.append(out.strip())
+    assert sorted(outcomes) == ["OK", "OK", "REFUSED", "REFUSED", "REFUSED"]
+    ledger = make_ledger(path=path)
+    assert len(ledger.remittances()) == 2
+    assert ledger.summary("FY2026-27").usd_total == D("200000")

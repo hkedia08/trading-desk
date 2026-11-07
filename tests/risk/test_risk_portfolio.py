@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import itertools
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from risk_testkit import INFY, NOW, TCS, Env, position, reasons_text
+from risk_testkit import INFY, NOW, SPY, TCS, Env, position, reasons_text
 
-from trading_system.core.models import Side
+from trading_system.core.models import Side, TradingMode
 from trading_system.risk.config import DrawdownLevel, VolTargetConfig
 from trading_system.risk.portfolio import (
     active_drawdown_level,
@@ -167,11 +167,65 @@ def test_portfolio_status_reports_controls():
     assert not status.kill_switch_required
 
 
-def test_missing_position_price_falls_back_to_avg_cost_with_warning():
+def test_missing_position_price_blocks_buys_but_not_sells():
     env = Env()
-    acct = env.account(positions=(position(INFY, 10, "90"),), equity=1_000_900, cash=1_000_000)
-    d = env.check(env.order(instrument=TCS), acct, prices={"TCS": D("100")})
-    assert d.approved and any("using avg cost 90" in r for r in d.reasons)
+    acct = env.account(positions=(position(INFY, 10, "90"), position(TCS, 10)), equity=1_001_900,
+                       cash=1_000_000)
+    prices = {"TCS": D("100")}
+    d = env.check(env.order(instrument=TCS), acct, prices=prices)
+    assert not d.approved and "valuation: no price for held IN:INFY" in reasons_text(d)
+    assert env.check(env.order(instrument=TCS, side=Side.SELL), acct, prices=prices).approved
+
+
+def test_daily_loss_baseline_uses_prior_close_after_restart_midday():
+    env = _loss_env()
+    env.now = NOW - timedelta(days=3)                                  # Friday: prior close 1_000_000
+    env.engine.portfolio_status(env.account(), env.prices)
+    env.now = NOW                                                      # Monday noon, first snapshot
+    d = env.check(account=env.account(cash=960_000))
+    assert not d.approved and "daily loss limit" in reasons_text(d)
+
+
+def test_pinned_baseline_satisfies_default_policy():
+    env = _loss_env(allow_inferred_start_of_day=False)
+    assert not env.check().approved
+    env.engine.set_start_of_day_equity("acct", D("1000000"), date(2026, 11, 9))
+    assert env.check().approved
+    with pytest.raises(ValueError):
+        env.engine.set_start_of_day_equity("acct", D("0"), date(2026, 11, 9))
+
+
+def test_first_observation_baseline_is_flagged():
+    env = Env()
+    d = env.check()
+    assert d.approved and any("baseline inferred (first_observation)" in r for r in d.reasons)
+
+
+def test_inferred_baseline_blocks_buys_by_default():
+    env = Env({"portfolio": {"allow_inferred_start_of_day": False}})
+    d = env.check()
+    assert not d.approved and "inferred (first_observation)" in reasons_text(d)
+    assert env.check(env.order(side=Side.SELL), env.account(positions=(position(INFY, 10),))).approved
+    assert env.check(env.order(mode=TradingMode.BACKTEST), env.account(mode=TradingMode.BACKTEST)).approved
+    env.now = NOW + timedelta(days=1)                                 # yesterday's sample is not a close
+    d = env.check(env.order(created=env.now))
+    assert not d.approved and "inferred (previous_observation)" in reasons_text(d)
+    env.engine.set_start_of_day_equity("acct", D("1000000"), date(2026, 11, 10))
+    assert env.check(env.order(created=env.now)).approved
+
+
+def test_daily_loss_latch_survives_ist_midnight_during_us_session():
+    us_evening = datetime(2026, 11, 9, 17, 0, tzinfo=timezone.utc)   # 22:30 IST, 12:00 EST
+    env = Env({"portfolio": {"daily_loss_limit_pct": "0.03"}}, now=us_evening)
+    usd = dict(currency="USD", cash=100_000)
+    env.engine.set_start_of_day_equity("acct", D("100000"), date(2026, 11, 9))
+    assert not env.check(env.order(instrument=SPY, limit="500.00"),
+                         env.account(currency="USD", cash=96_000)).approved
+    env.now = datetime(2026, 11, 9, 19, 0, tzinfo=timezone.utc)      # 00:30 IST next calendar day
+    d = env.check(env.order(instrument=SPY, limit="500.00", created=env.now), env.account(**usd))
+    assert not d.approved and "daily loss limit" in reasons_text(d)
+    env.now = datetime(2026, 11, 10, 1, 0, tzinfo=timezone.utc)      # 06:30 IST: new risk day
+    assert env.engine.portfolio_status(env.account(**usd), env.prices).daily_loss_breached is False
 
 
 # ----------------------------------------------------------- vol targeting in the engine

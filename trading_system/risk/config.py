@@ -123,6 +123,7 @@ class Limits(_Model):
     duplicate_window_seconds: int = Field(default=300, ge=0)
     max_positions: int | None = Field(default=None, ge=1)
     max_order_age_seconds: int = Field(default=300, ge=1)
+    max_account_age_seconds: int = Field(default=300, ge=1)
     max_clock_skew_seconds: int = Field(default=60, ge=0)
     allow_downsize: bool = False
 
@@ -198,8 +199,12 @@ class SectorLimits(_Model):
 
 class PortfolioControls(_Model):
     timezone: str = "Asia/Kolkata"
+    # Risk day = [day_boundary, next day_boundary) in `timezone`; 06:00 IST splits neither NSE nor NYSE.
+    day_boundary: time = time(6, 0)
     daily_loss_limit_pct: Decimal | None = Field(default=Decimal("0.03"), gt=0, lt=1)
     daily_loss_action: DailyLossAction = DailyLossAction.BLOCK_BUYS
+    # False: buys need set_start_of_day_equity() (broker prior close) every risk day outside backtests.
+    allow_inferred_start_of_day: bool = False
     drawdown_levels: tuple[DrawdownLevel, ...] = (
         DrawdownLevel(drawdown=Decimal("0.10"), max_gross_exposure=Decimal("0.70")),
         DrawdownLevel(drawdown=Decimal("0.15"), max_gross_exposure=Decimal("0.40")),
@@ -208,6 +213,11 @@ class PortfolioControls(_Model):
     vol_target: VolTargetConfig = VolTargetConfig()
     sectors: SectorLimits = SectorLimits()
     equity_history_days: int = Field(default=260, ge=2)
+
+    @field_validator("day_boundary", mode="before")
+    @classmethod
+    def _quoted_boundary(cls, value: Any) -> Any:
+        return _strict_time(value)
 
     @field_validator("timezone")
     @classmethod
@@ -239,12 +249,16 @@ class PathsConfig(_Model):
     kill_switch_state_path: str | None = None
     kill_switch_flag_path: str | None = None
     order_record_retention_days: int = Field(default=7, ge=1)
-    reservation_ttl_hours: int = Field(default=96, ge=1)
+    stale_order_hours: int = Field(default=96, ge=1)
+    verify_audit_on_start: bool = True
 
 
 class RiskConfig(_Model):
     version: int = 1
     allowed_modes: tuple[TradingMode, ...] = (TradingMode.BACKTEST, TradingMode.PAPER, TradingMode.SANDBOX)
+    require_calendar_in: tuple[TradingMode, ...] = (TradingMode.PAPER, TradingMode.SANDBOX, TradingMode.LIVE)
+    require_durable_paths_in: tuple[TradingMode, ...] = (TradingMode.PAPER, TradingMode.SANDBOX,
+                                                         TradingMode.LIVE)
     use_order_time_in_backtest: bool = True
     limits: Limits = Limits()
     restricted: RestrictedSymbols = RestrictedSymbols()

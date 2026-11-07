@@ -36,6 +36,7 @@ class OrderRecord:
     fingerprint: str
     filled_quantity: int = 0
     open: bool = True
+    fill_keys: list[str] = field(default_factory=list)
 
     @property
     def remaining(self) -> int:
@@ -56,7 +57,7 @@ class OrderRecord:
             trading_day=date.fromisoformat(data["trading_day"]),
             notional=Decimal(data["notional"]), est_cost=Decimal(data["est_cost"]),
             fingerprint=data["fingerprint"], filled_quantity=int(data.get("filled_quantity", 0)),
-            open=bool(data.get("open", True)),
+            open=bool(data.get("open", True)), fill_keys=[str(k) for k in data.get("fill_keys", [])],
         )
 
 
@@ -66,6 +67,7 @@ class AccountState:
     high_water_mark_at: str | None = None
     sod_day: date | None = None
     sod_equity: Decimal | None = None
+    sod_source: str | None = None
     loss_breached_day: date | None = None
     equity_history: dict[date, Decimal] = field(default_factory=dict)
     orders: dict[str, OrderRecord] = field(default_factory=dict)
@@ -78,6 +80,7 @@ class AccountState:
             high_water_mark_at=data.get("high_water_mark_at"),
             sod_day=date.fromisoformat(data["sod_day"]) if data.get("sod_day") else None,
             sod_equity=Decimal(data["sod_equity"]) if data.get("sod_equity") is not None else None,
+            sod_source=data.get("sod_source"),
             loss_breached_day=(date.fromisoformat(data["loss_breached_day"])
                                if data.get("loss_breached_day") else None),
             equity_history={date.fromisoformat(k): Decimal(v) for k, v in data.get("equity_history", {}).items()},
@@ -93,18 +96,22 @@ class AccountState:
 @dataclass
 class RiskState:
     accounts: dict[str, AccountState] = field(default_factory=dict)
+    audit_seq: int = 0
+    pending: str | None = None
 
     def account(self, account_id: str) -> AccountState:
         return self.accounts.setdefault(account_id, AccountState())
 
     def to_json(self) -> dict[str, Any]:
-        return {"version": STATE_VERSION, "accounts": to_jsonable(self.accounts)}
+        return {"version": STATE_VERSION, "audit_seq": self.audit_seq, "pending": self.pending,
+                "accounts": to_jsonable(self.accounts)}
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RiskState:
         if data.get("version") != STATE_VERSION:
             raise RiskStateError(f"unsupported risk state version {data.get('version')!r}")
-        return cls(accounts={k: AccountState.from_json(v) for k, v in data.get("accounts", {}).items()})
+        return cls(accounts={k: AccountState.from_json(v) for k, v in data.get("accounts", {}).items()},
+                   audit_seq=int(data.get("audit_seq", 0)), pending=data.get("pending"))
 
 
 class RiskStateStore:
@@ -120,6 +127,10 @@ class RiskStateStore:
             raise
         except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
             raise RiskStateError(f"risk state {self.path} is unreadable: {exc}") from exc
+
+    @property
+    def exists(self) -> bool:
+        return self.path is not None and self.path.exists()
 
     def save(self, state: RiskState) -> None:
         if self.path is not None:

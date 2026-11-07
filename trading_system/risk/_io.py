@@ -5,12 +5,16 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 import tempfile
+import time as time_module
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 
 def to_jsonable(value: Any) -> Any:
@@ -82,3 +86,80 @@ def read_last_line(path: str | os.PathLike[str], chunk: int = 65536) -> str | No
                 return stripped.rsplit(b"\n", 1)[1].decode("utf-8")
         stripped = buffer.rstrip(b"\r\n")
         return stripped.decode("utf-8") if stripped else None
+
+class LockTimeout(RuntimeError):
+    """Raised when an inter-process lock cannot be acquired in time."""
+
+
+def _try_lock(handle: IO[bytes]) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(handle: IO[bytes]) -> None:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+class ProcessLock:
+    """Exclusive OS-level lock on ``<path>``; released automatically if the process dies."""
+
+    def __init__(self, path: str | os.PathLike[str]) -> None:
+        self.path = Path(path)
+        self._handle: IO[bytes] | None = None
+
+    @property
+    def held(self) -> bool:
+        return self._handle is not None
+
+    def acquire(self, timeout: float = 0.0) -> bool:
+        if self._handle is not None:
+            return True
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(self.path, "a+b")
+        if handle.seek(0, os.SEEK_END) == 0:
+            handle.write(b"\0")
+            handle.flush()
+        deadline = time_module.monotonic() + timeout
+        while True:
+            if _try_lock(handle):
+                self._handle = handle
+                return True
+            if time_module.monotonic() >= deadline:
+                handle.close()
+                return False
+            time_module.sleep(0.01)
+
+    def release(self) -> None:
+        if self._handle is not None:
+            _unlock(self._handle)
+            self._handle.close()
+            self._handle = None
+
+
+@contextmanager
+def file_lock(path: str | os.PathLike[str], timeout: float = 10.0) -> Iterator[None]:
+    lock = ProcessLock(path)
+    if not lock.acquire(timeout):
+        raise LockTimeout(f"could not lock {path} within {timeout}s")
+    try:
+        yield
+    finally:
+        lock.release()

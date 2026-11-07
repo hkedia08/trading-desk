@@ -122,3 +122,29 @@ def test_engine_kill_switch_error_fails_closed():
     assert env.engine.kill_switch_active()
     d = env.check()
     assert not d.approved and "kill switch active" in reasons_text(d)
+
+
+def test_reset_write_failure_keeps_switch_active(tmp_path):
+    class ReadOnly(KillSwitch):
+        def _write(self, data):
+            if not data.get("active"):
+                raise OSError("read-only")
+            super()._write(data)
+
+    audit = RiskAuditLog()
+    ks = ReadOnly(tmp_path / "ks.json", audit=audit)
+    ks.activate("halt")
+    with pytest.raises(KillSwitchError, match="remains active"):
+        ks.reset("trying to reset now", "harsh")
+    assert ks.is_active()
+    assert [r["event"] for r in audit.records()][-2:] == ["kill_switch_reset", "kill_switch_reset_failed"]
+
+
+def test_two_switch_instances_share_state(tmp_path):
+    a = KillSwitch(tmp_path / "ks.json")
+    b = KillSwitch(tmp_path / "ks.json")
+    a.activate("from process A")
+    assert b.is_active()
+    b.reset("cleared from process B", "harsh")
+    assert not a.is_active()
+    assert (tmp_path / "ks.json.lock").exists()

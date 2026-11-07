@@ -26,6 +26,8 @@ SPY = Instrument("SPY", Market.US, "NYSE Arca", "USD")
 
 # Permissive baseline: every limit is loose so each test can tighten exactly one rule.
 BASE: dict[str, Any] = {
+    "require_calendar_in": [],
+    "require_durable_paths_in": [],
     "limits": {
         "max_position_weight": "1", "max_gross_exposure": "1", "max_order_pct_equity": "1",
         "max_orders_per_day": 1000, "max_turnover_pct_per_day": "10", "price_collar_pct": "0.05",
@@ -37,7 +39,7 @@ BASE: dict[str, Any] = {
         "US": {"timezone": "America/New_York", "session_open": "09:30", "session_close": "16:00",
                "moo_cutoff_minutes": 2},
     },
-    "portfolio": {"daily_loss_limit_pct": None, "drawdown_levels": []},
+    "portfolio": {"daily_loss_limit_pct": None, "drawdown_levels": [], "allow_inferred_start_of_day": True},
 }
 
 

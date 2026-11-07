@@ -14,11 +14,12 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from ._io import to_jsonable
+from ._io import ProcessLock, to_jsonable
 from .audit import RiskAuditLog, verify_audit_log
 from .config import ConfigError, RiskConfig, config_json_schema, load_config
 from .kill_switch import KillSwitch, KillSwitchError
 from .lrs import LRSLedger, LRSLedgerError, Remittance, financial_year
+from .state import RiskState, RiskStateError, RiskStateStore
 
 
 def _print(payload: object) -> None:
@@ -86,6 +87,52 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def cmd_state(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    path = cfg.paths.state_path
+    if not path:
+        raise ConfigError("paths.state_path must be set")
+    actor = args.actor or getpass.getuser()
+    lock = ProcessLock(f"{path}.engine.lock")
+    if not lock.acquire():
+        raise ConfigError("a risk engine is running on this state; stop it first")
+    try:
+        store = RiskStateStore(path)
+        audit = RiskAuditLog(cfg.paths.audit_log_path) if cfg.paths.audit_log_path else None
+        if args.action == "clear-pending":
+            state = store.load()
+            if not state.pending:
+                raise ConfigError("risk state has no pending transaction")
+            state_pending = state.pending
+            if audit is not None:
+                audit.append("state_pending_cleared", {"pending": state.pending, "reason": args.reason,
+                                                       "actor": actor})
+            state.pending = None
+            state.audit_seq = audit.last_seq if audit else state.audit_seq
+            store.save(state)
+            if cfg.paths.kill_switch_state_path:
+                _kill_switch(cfg).activate(f"pending transaction {state_pending!r} cleared manually; reconcile "
+                                           "with the broker, then reset", actor=actor, source="state_clear_pending")
+            _print({"ok": True, "state_path": path, "kill_switch": "active until reset after reconciliation"})
+            return 0
+        if store.exists:
+            raise ConfigError(f"{path} exists; move it aside first if you really want a fresh state")
+        fresh = RiskState()
+        if audit is not None:
+            audit.append("state_initialized", {"path": path, "reason": args.reason, "actor": actor})
+            fresh.audit_seq = audit.last_seq
+        store.save(fresh)
+        if cfg.paths.kill_switch_state_path:
+            _kill_switch(cfg).activate("risk state re-initialised; reconcile open orders and positions with "
+                                       "the broker, then reset", actor=actor, source="state_init")
+    finally:
+        lock.release()
+    _print({"ok": True, "state_path": path, "kill_switch": "active until reset after reconciliation",
+            "note": "HWM, reservations and daily counters were reset; re-pin start-of-day equity and "
+                    "re-attribute holdings"})
+    return 0
+
+
 def cmd_lrs(args: argparse.Namespace) -> int:
     cfg = _config(args)
     ledger = _ledger(cfg)
@@ -127,6 +174,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--path")
     p.set_defaults(func=cmd_audit_verify)
 
+    p = sub.add_parser("state", help="initialise a fresh risk state or clear an incomplete transaction")
+    p.add_argument("action", choices=["init", "clear-pending"])
+    p.add_argument("--config", required=True)
+    p.add_argument("--reason", default="")
+    p.add_argument("--actor", default=None)
+    p.set_defaults(func=cmd_state)
+
     p = sub.add_parser("lrs", help="LRS remittance ledger")
     p.add_argument("action", choices=["summary", "check", "record"])
     p.add_argument("--config", required=True)
@@ -146,13 +200,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "kill-switch" and args.action in ("activate", "reset") and not args.reason:
         parser.error("--reason is required to activate or reset the kill switch")
+    if args.command == "state" and len(args.reason.strip()) < 5:
+        parser.error("--reason (at least 5 characters) is required to initialise state")
     if args.command == "lrs" and args.action in ("check", "record") and (args.inr is None or args.usd is None):
         parser.error("--inr and --usd are required")
     if args.command == "lrs" and args.action == "record" and not args.id:
         parser.error("--id is required to record a remittance")
     try:
         return int(args.func(args))
-    except (ConfigError, KillSwitchError, LRSLedgerError, ValueError) as exc:
+    except (ConfigError, KillSwitchError, LRSLedgerError, RiskStateError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

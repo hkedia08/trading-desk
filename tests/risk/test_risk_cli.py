@@ -86,6 +86,47 @@ def test_lrs_cycle(config, capsys):
                  "--usd", "150001", "--date", "2027-01-10"]) == 1
 
 
+def test_state_init_after_loss(tmp_path, capsys):
+    cfg = tmp_path / "risk.yaml"
+    cfg.write_text("paths:\n  state_path: state.json\n  audit_log_path: audit.jsonl\n"
+                   "  kill_switch_state_path: ks.json\n", encoding="utf-8")
+    from trading_system.risk import DefaultRiskEngine, load_config
+    with DefaultRiskEngine(load_config(cfg)):
+        pass
+    (tmp_path / "state.json").unlink()
+    with DefaultRiskEngine(load_config(cfg)) as engine:
+        assert engine.fatal_reason and "state init" in engine.fatal_reason
+    assert main(["state", "init", "--config", str(cfg), "--reason", "state file lost; reconciled"]) == 0
+    capsys.readouterr()
+    assert main(["state", "init", "--config", str(cfg), "--reason", "second time"]) == 1
+    with DefaultRiskEngine(load_config(cfg)) as engine:
+        assert engine.fatal_reason is None
+        assert engine.kill_switch.status().source == "state_init"
+    code, result = run(capsys, "audit", "verify", "--config", str(cfg))
+    assert code == 0 and result["ok"]
+
+
+def test_state_clear_pending(tmp_path, capsys):
+    cfg = tmp_path / "risk.yaml"
+    cfg.write_text("paths:\n  state_path: state.json\n  audit_log_path: audit.jsonl\n"
+                   "  kill_switch_state_path: ks.json\n", encoding="utf-8")
+    from trading_system.risk import DefaultRiskEngine, RiskStateStore, load_config
+    with DefaultRiskEngine(load_config(cfg)):
+        pass
+    store = RiskStateStore(tmp_path / "state.json")
+    state = store.load()
+    state.pending = "decision"
+    store.save(state)
+    with DefaultRiskEngine(load_config(cfg)) as engine:
+        assert "incomplete transaction" in (engine.fatal_reason or "")
+    assert main(["state", "clear-pending", "--config", str(cfg), "--reason", "checked broker, nothing sent"]) == 0
+    assert main(["state", "clear-pending", "--config", str(cfg), "--reason", "nothing pending now"]) == 1
+    capsys.readouterr()
+    with DefaultRiskEngine(load_config(cfg)) as engine:
+        assert engine.fatal_reason is None
+        assert engine.kill_switch.status().source == "state_clear_pending"
+
+
 def test_audit_verify_detects_tamper(config, capsys):
     run(capsys, "kill-switch", "activate", "--config", str(config), "--reason", "x", "--actor", "a")
     audit = config.parent / "audit.jsonl"

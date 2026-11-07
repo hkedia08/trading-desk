@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ._io import append_jsonl, canonical_json, read_last_line, to_jsonable
+from ._io import LockTimeout, append_jsonl, canonical_json, file_lock, read_last_line, to_jsonable
 
 GENESIS_HASH = "0" * 64
 
@@ -43,36 +43,57 @@ class RiskAuditLog:
         self._seq = 0
         self._last_hash = GENESIS_HASH
         if self.path is not None:
-            last = read_last_line(self.path)
-            if last:
-                try:
-                    tail = json.loads(last)
-                    self._seq = int(tail["seq"])
-                    self._last_hash = str(tail["hash"])
-                except (ValueError, KeyError, TypeError) as exc:
-                    raise AuditLogError(f"audit log tail is corrupt in {self.path}: {exc}") from exc
+            self._seq, self._last_hash = self._read_tail()
+
+    def _read_tail(self) -> tuple[int, str]:
+        assert self.path is not None
+        last = read_last_line(self.path)
+        if not last:
+            return 0, GENESIS_HASH
+        try:
+            tail = json.loads(last)
+            return int(tail["seq"]), str(tail["hash"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise AuditLogError(f"audit log tail is corrupt in {self.path}: {exc}") from exc
+
+    @property
+    def last_seq(self) -> int:
+        if self.path is None:
+            return self._seq
+        return self._read_tail()[0]
 
     def append(self, event: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
-            record: dict[str, Any] = {
-                "seq": self._seq + 1,
-                "ts": self._clock().isoformat(),
-                "event": event,
-                "prev_hash": self._last_hash,
-                **to_jsonable(payload),
-            }
-            record["hash"] = _hash_record(record)
-            line = canonical_json(record)
-            if self.path is not None:
-                try:
-                    append_jsonl(self.path, line)
-                except OSError as exc:
-                    raise AuditLogError(f"cannot append to audit log {self.path}: {exc}") from exc
-            else:
-                self._memory.append(record)
-            self._seq = record["seq"]
-            self._last_hash = record["hash"]
-            return record
+            if self.path is None:
+                return self._append_locked(event, payload)
+            try:
+                with file_lock(f"{self.path}.lock"):
+                    # Another process (e.g. the CLI) may have appended since our last write.
+                    self._seq, self._last_hash = self._read_tail()
+                    return self._append_locked(event, payload)
+            except LockTimeout as exc:
+                raise AuditLogError(str(exc)) from exc
+
+    def _append_locked(self, event: str, payload: dict[str, Any]) -> dict[str, Any]:
+        record: dict[str, Any] = {
+            "seq": self._seq + 1,
+            "ts": self._clock().isoformat(),
+            "event": event,
+            "prev_hash": self._last_hash,
+            **to_jsonable(payload),
+        }
+        record["hash"] = _hash_record(record)
+        line = canonical_json(record)
+        if self.path is not None:
+            try:
+                append_jsonl(self.path, line)
+            except OSError as exc:
+                raise AuditLogError(f"cannot append to audit log {self.path}: {exc}") from exc
+        else:
+            self._memory.append(record)
+        self._seq = record["seq"]
+        self._last_hash = record["hash"]
+        return record
 
     def records(self) -> list[dict[str, Any]]:
         if self.path is None:

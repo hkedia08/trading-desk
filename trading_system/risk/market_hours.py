@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -40,6 +40,10 @@ class MarketClock:
         if self._trading_day is not None:
             return bool(self._trading_day(self.market, d))
         return True
+
+    def has_calendar_for(self, d: date) -> bool:
+        """True when holidays are knowable for ``d``: a calendar hook, or configured holidays that year."""
+        return self._trading_day is not None or any(h.year == d.year for h in self.config.holidays)
 
     def session(self, d: date) -> tuple[datetime, datetime]:
         return (datetime.combine(d, self.config.session_open, self.tz),
@@ -82,7 +86,8 @@ class MarketClock:
         nxt = self.next_open(now)
         if nxt is None:
             return f"market hours: no {self.market.value} trading session within {MAX_CALENDAR_SCAN_DAYS} days"
-        lead = nxt - local
+        # Subtract in UTC: same-zone aware subtraction is wall-clock and is off by an hour across DST.
+        lead = nxt.astimezone(timezone.utc) - now.astimezone(timezone.utc)
         if lead < timedelta(minutes=self.config.moo_cutoff_minutes):
             return (f"market hours: MOO cutoff passed ({self.config.moo_cutoff_minutes} min before "
                     f"{nxt:%Y-%m-%d %H:%M %Z})")
