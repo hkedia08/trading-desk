@@ -1,0 +1,7 @@
+{
+  "flat_market_no_false_entries": true,
+  "round_trip_fees_reconciled": true,
+  "price_scale_invariance_indexes": 25,
+  "gapped_oscillating_market_engine_checks": 4,
+  "all_25_sources_complete": true
+}

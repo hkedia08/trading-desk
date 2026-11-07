@@ -1,0 +1,419 @@
+{
+  "sessions": [
+    "2026-09-01",
+    "2026-09-02",
+    "2026-09-03",
+    "2026-09-04",
+    "2026-09-07",
+    "2026-09-08",
+    "2026-09-09",
+    "2026-09-10",
+    "2026-09-11",
+    "2026-09-15",
+    "2026-09-16",
+    "2026-09-17",
+    "2026-09-18",
+    "2026-09-21",
+    "2026-09-22",
+    "2026-09-23",
+    "2026-09-24",
+    "2026-09-25",
+    "2026-09-28",
+    "2026-09-29",
+    "2026-09-30",
+    "2026-10-01",
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
+    "2026-10-08",
+    "2026-10-09",
+    "2026-10-12",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-15",
+    "2026-10-16",
+    "2026-10-19",
+    "2026-10-21",
+    "2026-10-22",
+    "2026-10-23",
+    "2026-10-26",
+    "2026-10-27",
+    "2026-10-28",
+    "2026-10-29",
+    "2026-10-30",
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-04",
+    "2026-11-05"
+  ],
+  "sources": [
+    {
+      "provider": "NSE",
+      "date": "2026-09-01",
+      "path": "all-index-month\\source\\nse_indices_2026-09-01.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_01092026.csv",
+      "sha256": "ca8c18abec5b57992c9d0d6a04ab57718b108039f963664e82bc610601f1be26",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-02",
+      "path": "all-index-month\\source\\nse_indices_2026-09-02.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_02092026.csv",
+      "sha256": "4a6ce2a43d1a25c930855283303fd2f2ae1f242831e7e40d225717640b30b983",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-03",
+      "path": "all-index-month\\source\\nse_indices_2026-09-03.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_03092026.csv",
+      "sha256": "6bbcc674556e9240dfb006f0baf950dbb4d3ce03a659af0a1ae96fbcef054514",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-04",
+      "path": "all-index-month\\source\\nse_indices_2026-09-04.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_04092026.csv",
+      "sha256": "5d1d7c9b2d9c804dd31a892a714824b30bf26d5a2e19c3128685acd0f18981b2",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-07",
+      "path": "all-index-month\\source\\nse_indices_2026-09-07.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_07092026.csv",
+      "sha256": "a1bdc3b99faf9abd73c63bff3dc9dfdcb12312aab06e159e09497fe247bfb890",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-08",
+      "path": "all-index-month\\source\\nse_indices_2026-09-08.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_08092026.csv",
+      "sha256": "1f76a8e854e49c5432e9fbaff3cd76001ef9a7a207d080cbb043fbd932b61bce",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-09",
+      "path": "all-index-month\\source\\nse_indices_2026-09-09.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_09092026.csv",
+      "sha256": "3a79b97b63977d511a2c670dbb84dde354d76df2aff41e8b9f1b6e4c2e521d3b",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-10",
+      "path": "all-index-month\\source\\nse_indices_2026-09-10.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_10092026.csv",
+      "sha256": "131d6d88a85cc814b4ee3b75cad52ddc6af649eb4a84490b3d05131e4a01a35b",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-11",
+      "path": "all-index-month\\source\\nse_indices_2026-09-11.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_11092026.csv",
+      "sha256": "f06ff0c1f6208e4fae755f9ae4b8bb510d62db2fdf2f27a81f1f8f5fabdca02f",
+      "rows": 165
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-15",
+      "path": "all-index-month\\source\\nse_indices_2026-09-15.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_15092026.csv",
+      "sha256": "9aa2793896f66f80c62ddbbfaa2219b421df37533f5003d1fa52d9974df39883",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-16",
+      "path": "all-index-month\\source\\nse_indices_2026-09-16.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_16092026.csv",
+      "sha256": "de0300a9cc81bb4f18e7ed013637f8a95134acef5f5ce644632657d5c3636611",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-17",
+      "path": "all-index-month\\source\\nse_indices_2026-09-17.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_17092026.csv",
+      "sha256": "5adbffd5e9372256df0d5be5a5db4da5b12ec389d79909ff2aefdaf050cc30d5",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-18",
+      "path": "all-index-month\\source\\nse_indices_2026-09-18.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_18092026.csv",
+      "sha256": "16e77c60ff230e92573f887d6bb78a6823dfc4f620e45d7ef664772635db8047",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-21",
+      "path": "all-index-month\\source\\nse_indices_2026-09-21.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_21092026.csv",
+      "sha256": "4e173caf37edb1a0c681d5c3bf9bb9e330e90a27d1ac2cadfcf40d80996e4314",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-22",
+      "path": "all-index-month\\source\\nse_indices_2026-09-22.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_22092026.csv",
+      "sha256": "40226efad34cb149a6a4b6bce14dd8442c9399f414c3048c23a38148293f9836",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-23",
+      "path": "all-index-month\\source\\nse_indices_2026-09-23.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_23092026.csv",
+      "sha256": "de1aa34349bcc2fafc2ff46992da9268c9d727e8c59fc46080941093a1cbd4ee",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-24",
+      "path": "all-index-month\\source\\nse_indices_2026-09-24.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_24092026.csv",
+      "sha256": "1294af772ccb9331c6a10fd7578171fca151344032e481eefe805bbb768474a2",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-25",
+      "path": "all-index-month\\source\\nse_indices_2026-09-25.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_25092026.csv",
+      "sha256": "a8d84e9836956bb152b7b49652b790ae746b6a5bf1ce406e19e9c1e699dae3d1",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-28",
+      "path": "all-index-month\\source\\nse_indices_2026-09-28.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_28092026.csv",
+      "sha256": "7828f79772a28c3fb9ec02bd5a3ce2b3103f3b9a24f2fcedc4525ef1d93e21b9",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-29",
+      "path": "all-index-month\\source\\nse_indices_2026-09-29.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_29092026.csv",
+      "sha256": "55f008e185097633d260df33469a5ddd52582b7788f63e9f0b09765eb5952c9a",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-09-30",
+      "path": "all-index-month\\source\\nse_indices_2026-09-30.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_30092026.csv",
+      "sha256": "7b3d0e049ca855bbe51f9e0a8afce106bfd0fef927122b60db46a5572183dcae",
+      "rows": 166
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-01",
+      "path": "all-index-month\\source\\nse_indices_2026-10-01.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_01102026.csv",
+      "sha256": "b79b5e5c401578b41b44f7bad032e4865a3cd9aa7475a527766c06d134d3b85d",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-05",
+      "path": "all-index-month\\source\\nse_indices_2026-10-05.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_05102026.csv",
+      "sha256": "f0b8004e9bc79b11cff3c939cb42cdeb4a31b71ebd03942b98b57f44fa3bc9ba",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-06",
+      "path": "nse_indices_2026-10-06.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_06102026.csv",
+      "sha256": "aa9e81cd713d8a949700009b131c87c2e5752d59e01797d39989799d6256bbf7",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-07",
+      "path": "all-index-month\\source\\nse_indices_2026-10-07.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_07102026.csv",
+      "sha256": "fb867de164347563318faa077c2f1cf059a21d1a43fd42a136ec1bdf08128e98",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-08",
+      "path": "all-index-month\\source\\nse_indices_2026-10-08.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_08102026.csv",
+      "sha256": "c3b14c2d31bc95afca4af696dc871430f6349797e0dedfded154aeabf35e3512",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-09",
+      "path": "all-index-month\\source\\nse_indices_2026-10-09.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_09102026.csv",
+      "sha256": "7b2b7c2ea5385e66fe87376b61ccb3492f94f300e4daaca9a972dd96d3211b01",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-12",
+      "path": "all-index-month\\source\\nse_indices_2026-10-12.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_12102026.csv",
+      "sha256": "e8e8f6ec16018d437c97aa302c17aae033d262b1a030101ecdf887d1be4ee621",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-13",
+      "path": "all-index-month\\source\\nse_indices_2026-10-13.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_13102026.csv",
+      "sha256": "875c9cf4c4c23780de2047eae5cd28f5afc78a83750be13c699815d6c3aa8696",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-14",
+      "path": "all-index-month\\source\\nse_indices_2026-10-14.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_14102026.csv",
+      "sha256": "75601d5a604849664a236b4ac789297c5c8ed77c3f7b869bde9a5c19f3202240",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-15",
+      "path": "all-index-month\\source\\nse_indices_2026-10-15.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_15102026.csv",
+      "sha256": "7f4e0c34d170a971bb5f5c1f7bb1192153c91e5a58122763910340d19eea5a60",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-16",
+      "path": "all-index-month\\source\\nse_indices_2026-10-16.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_16102026.csv",
+      "sha256": "0ec4b642fc4d13ce901c0ae8ada4f262f0363d2ac1382a2ab1ed292f2c506728",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-19",
+      "path": "nse_indices_2026-10-19.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_19102026.csv",
+      "sha256": "ebff93c77dc6cdf82f1536a92c36a611a644fa6f87e267aa7c2ed5edfcf46502",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-21",
+      "path": "nse_indices_2026-10-21.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_21102026.csv",
+      "sha256": "ccaff4c523834856afae73d2072d45b62bd766ed6766057534eaaf3f9e7d420c",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-22",
+      "path": "all-index-month\\source\\nse_indices_2026-10-22.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_22102026.csv",
+      "sha256": "869e842e64deacb77ab47733367a1b77c4acfed5a91616dff9310f03fc4ddb51",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-23",
+      "path": "all-index-month\\source\\nse_indices_2026-10-23.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_23102026.csv",
+      "sha256": "ab72ff5e441a84057dd8ccb44232d168616a4deeca7266d1c762583beeb0e635",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-26",
+      "path": "all-index-month\\source\\nse_indices_2026-10-26.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_26102026.csv",
+      "sha256": "c6fa323044a861901e3b8e26720e5604975c87dcebec3deee09f30d76bc7812f",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-27",
+      "path": "all-index-month\\source\\nse_indices_2026-10-27.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_27102026.csv",
+      "sha256": "213b5effa2736a650d29ec327f6934a6554ca3ed5020a2ec30d9cd8cd6bce105",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-28",
+      "path": "all-index-month\\source\\nse_indices_2026-10-28.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_28102026.csv",
+      "sha256": "e64ebfc83994d73a83e409e74933bb3cccb29646a15d2772ef0f07afc230dd71",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-29",
+      "path": "all-index-month\\source\\nse_indices_2026-10-29.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_29102026.csv",
+      "sha256": "134719430e96ceb51cc13f2efaa7dc3cc89cbbca3b694f03ac368411953028d1",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-10-30",
+      "path": "nse_indices_2026-10-30.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_30102026.csv",
+      "sha256": "4ff51addaf0f98c751119aca212c359620ca042b61a28a12d5a540a1be267e6a",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-11-02",
+      "path": "nse_indices_2026-11-02.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_02112026.csv",
+      "sha256": "030b797a2022f2dfcf49ab4ae4e9a50435a8f70fe0176f8015a5238cebd1253b",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-11-03",
+      "path": "nse_indices_2026-11-03.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_03112026.csv",
+      "sha256": "510b52ed9562b6d1d071ae81719c0af07d8a698ea8bd4bd61254ed0ec688425c",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-11-04",
+      "path": "nse_indices_2026-11-04.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_04112026.csv",
+      "sha256": "131f28a1758583ac784ccb64d5fc2ea8e5134f66b0b516efb2f43fa776ba1b37",
+      "rows": 167
+    },
+    {
+      "provider": "NSE",
+      "date": "2026-11-05",
+      "path": "nse_indices_2026-11-05.csv",
+      "url": "https://archives.nseindia.com/content/indices/ind_close_all_05112026.csv",
+      "sha256": "480ed7d2619b7b5bfaa094657afd1308860aec7a345d9a5b627efa14b715c0b3",
+      "rows": 167
+    },
+    {
+      "provider": "BSE",
+      "date": "2026-09-01 through 2026-11-05",
+      "path": "all-index-month\\source\\sensex_bse_2026-09-01_to_2026-11-05.csv",
+      "url": "https://api.bseindia.com/BseIndiaAPI/api/ProduceCSVForDate/w?strIndex=SENSEX&dtFromDate=01%2F09%2F2026&dtToDate=05%2F11%2F2026&period=D",
+      "sha256": "f836ae1531b728b953ede976ac42dbb4630a714a72c2638d49f71e2e7426ff55",
+      "rows": 45
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "generated_at_utc": "2026-11-07T02:51:39.763363+00:00",
+  "frozen_evaluation_end": "2026-11-05",
+  "symbols_checked": 5464,
+  "symbols_fetched_for_events": 1465,
+  "raw_jump_count": 4899,
+  "raw_jump_symbols": 1460,
+  "split_corrections": {
+    "IPDN": [
+      {
+        "date": "2026-09-14",
+        "price_factor": 30.0,
+        "observed_open_ratio": 27.749999984477956
+      }
+    ],
+    "JL": [
+      {
+        "date": "2024-12-10",
+        "price_factor": 10.0,
+        "observed_open_ratio": 10.977917983445138
+      }
+    ],
+    "NUWE": [
+      {
+        "date": "2026-10-27",
+        "price_factor": 9.0,
+        "observed_open_ratio": 9.96875040163287
+      }
+    ],
+    "YAAS": [
+      {
+        "date": "2026-07-30",
+        "price_factor": 5.0,
+        "observed_open_ratio": 5.202702506778015
+      }
+    ]
+  },
+  "corrected_symbol_count": 4,
+  "unresolved_jump_count": 4896,
+  "unresolved_jump_symbols": 1460,
+  "fetch_failure_count": 0,
+  "controls": {
+    "AAPL": {
+      "splits": {},
+      "corrections": [],
+      "residual_jump_count": 0,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0
+    },
+    "AMTD": {
+      "splits": {
+        "1669127400": {
+          "date": 1669127400,
+          "numerator": 1.0,
+          "denominator": 2.0,
+          "splitRatio": "1:2"
+        },
+        "1700231400": {
+          "date": 1700231400,
+          "numerator": 1.0,
+          "denominator": 3.0,
+          "splitRatio": "1:3"
+        },
+        "1792416600": {
+          "date": 1792416600,
+          "numerator": 1.0,
+          "denominator": 60.0,
+          "splitRatio": "1:60"
+        }
+      },
+      "corrections": [],
+      "residual_jump_count": 5,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0
+    },
+    "GE": {
+      "splits": {
+        "1672842600": {
+          "date": 1672842600,
+          "numerator": 1281.0,
+          "denominator": 1000.0,
+          "splitRatio": "1281:1000"
+        },
+        "1712064600": {
+          "date": 1712064600,
+          "numerator": 1253.0,
+          "denominator": 1000.0,
+          "splitRatio": "1253:1000"
+        }
+      },
+      "corrections": [],
+      "residual_jump_count": 0,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0
+    },
+    "NVDA": {
+      "splits": {
+        "1718026200": {
+          "date": 1718026200,
+          "numerator": 10.0,
+          "denominator": 1.0,
+          "splitRatio": "10:1"
+        }
+      },
+      "corrections": [],
+      "residual_jump_count": 0,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0
+    },
+    "SPY": {
+      "splits": {},
+      "corrections": [],
+      "residual_jump_count": 0,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0,
+      "price_return_with_entry_fee_percent": 79.22883353697398,
+      "dividend_adjusted_proxy_return_percent": 88.77014082840226,
+      "proxy_note": "Yahoo adjusted-close ratio applied to entry open; sensitivity only, not audited total-return cash accounting."
+    },
+    "WMT": {
+      "splits": {
+        "1708957800": {
+          "date": 1708957800,
+          "numerator": 3.0,
+          "denominator": 1.0,
+          "splitRatio": "3:1"
+        }
+      },
+      "corrections": [],
+      "residual_jump_count": 0,
+      "common_completed_bars": 1254,
+      "max_relative_historical_close_revision": 0.0
+    }
+  },
+  "policy": "Only a dated provider split event and matching cached open/previous-close ratio authorize correction. Apply the split ratio to earlier Open/Close and inverse ratio to Volume, preserving dollar volume. Do not apply adjclose dividend factors or a second adjustment to already split-adjusted prices. Unresolved jumps are reported, not guessed, removed, or claimed to be legitimate. Original cache preserved.",
+  "limitations": "Same-provider checks are not independent exchange verification. This audit detects large discontinuities, not every bad candle; residual jumps invalidate strong performance claims. Historical absolute-price eligibility is on today's adjusted share basis, not reconstructed point-in-time share prices. Dividends/spinoffs are not a verified total-return series; survivor bias remains.",
+  "runtime_seconds": 92.89
+}

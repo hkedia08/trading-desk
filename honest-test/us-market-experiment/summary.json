@@ -1,0 +1,126 @@
+{
+  "full": {
+    "200-day SMA regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 152.1237286643199,
+      "median_cagr_percent": 6.372270178968553,
+      "median_max_drawdown_percent": -27.784100000321065,
+      "beat_buy_and_hold_count": 1,
+      "median_fees": 10632.066002975867,
+      "median_average_exposure_percent": 78.78215718668869,
+      "median_entries": 68.0
+    },
+    "252-session momentum regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 238.7343898736903,
+      "median_cagr_percent": 8.016317234747072,
+      "median_max_drawdown_percent": -32.49869115445492,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 8101.698154638285,
+      "median_average_exposure_percent": 86.49988199197546,
+      "median_entries": 46.0
+    },
+    "5/20 SMA crossover": {
+      "indexes_tested": 15,
+      "median_return_percent": 102.10943864485395,
+      "median_cagr_percent": 4.813925807986208,
+      "median_max_drawdown_percent": -26.921700574464392,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 17737.02898803286,
+      "median_average_exposure_percent": 62.803870663205096,
+      "median_entries": 130.0
+    },
+    "50-day SMA regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 112.81649071472076,
+      "median_cagr_percent": 4.733033345213755,
+      "median_max_drawdown_percent": -26.00692286161972,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 21880.52017322287,
+      "median_average_exposure_percent": 68.04956896551724,
+      "median_entries": 155.0
+    },
+    "50/200 SMA crossover": {
+      "indexes_tested": 15,
+      "median_return_percent": 203.65915420678692,
+      "median_cagr_percent": 6.898427498035131,
+      "median_max_drawdown_percent": -33.35640003352102,
+      "beat_buy_and_hold_count": 1,
+      "median_fees": 2014.991128785829,
+      "median_average_exposure_percent": 75.92636299268351,
+      "median_entries": 10.0
+    },
+    "Buy and hold": {
+      "indexes_tested": 15,
+      "median_return_percent": 582.2396276340239,
+      "median_cagr_percent": 12.128600555532065,
+      "median_max_drawdown_percent": -36.69304745111363,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 391.26547154028833,
+      "median_average_exposure_percent": 99.97639839509087,
+      "median_entries": 1.0
+    }
+  },
+  "later": {
+    "200-day SMA regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 37.41752435241954,
+      "median_cagr_percent": 8.664002951615268,
+      "median_max_drawdown_percent": -16.72740707938586,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 1860.1042584965578,
+      "median_average_exposure_percent": 77.92746113989637,
+      "median_entries": 17.0
+    },
+    "252-session momentum regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 34.74018603331292,
+      "median_cagr_percent": 8.106535613144272,
+      "median_max_drawdown_percent": -20.03954272532188,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 1145.595378860894,
+      "median_average_exposure_percent": 84.66321243523316,
+      "median_entries": 11.0
+    },
+    "5/20 SMA crossover": {
+      "indexes_tested": 15,
+      "median_return_percent": 33.23144518123189,
+      "median_cagr_percent": 7.788777369529809,
+      "median_max_drawdown_percent": -17.547648757559763,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 3463.493116011867,
+      "median_average_exposure_percent": 59.27461139896373,
+      "median_entries": 30.0
+    },
+    "50-day SMA regime": {
+      "indexes_tested": 15,
+      "median_return_percent": 32.70846575253887,
+      "median_cagr_percent": 7.678011628980941,
+      "median_max_drawdown_percent": -16.708919415205237,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 4333.652383745126,
+      "median_average_exposure_percent": 66.94300518134715,
+      "median_entries": 35.0
+    },
+    "50/200 SMA crossover": {
+      "indexes_tested": 15,
+      "median_return_percent": 35.457619018398326,
+      "median_cagr_percent": 8.256714014448917,
+      "median_max_drawdown_percent": -19.523117485463025,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 316.74912850577,
+      "median_average_exposure_percent": 83.10880829015545,
+      "median_entries": 3.0
+    },
+    "Buy and hold": {
+      "indexes_tested": 15,
+      "median_return_percent": 71.58398802668013,
+      "median_cagr_percent": 15.158169806778531,
+      "median_max_drawdown_percent": -19.819025791882538,
+      "beat_buy_and_hold_count": 0,
+      "median_fees": 135.80992396282772,
+      "median_average_exposure_percent": 99.89637305699482,
+      "median_entries": 1.0
+    }
+  }
+}

@@ -1,0 +1,3 @@
+action,cost_brokerage,cost_dp,cost_exchange,cost_gst,cost_ipft,cost_sebi,cost_slippage,cost_stamp,cost_stt,cost_total,date,estimated_fee,fee,fill_price,liquidity_note,notional,quantity,signal_date,symbol,turnover
+BUY,0.0,0.0,30.66358986579351,5.69925067488063,9.988140021431112e-05,0.998814002143111,998.8140021431111,149.82210032146665,0.0,1185.9978568887952,2023-07-03,1185.9978568887952,,213.4499969482422,,998814.0021431111,4679.381665136803,2023-06-30,NIFTYBEES,
+REBALANCE,,,,,,,,,,,2023-07-03,,1185.9978568887952,,,,,2023-06-30,,0.9988140021431111

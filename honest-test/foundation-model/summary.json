@@ -1,0 +1,15 @@
+{
+  "model": "amazon/chronos-bolt-small (zero-shot)",
+  "indexes": 25,
+  "median_accuracy_%": 52.16,
+  "median_always_up_accuracy_%": 53.94,
+  "beats_always_up_count": 0,
+  "median_pred_up_share_%": 66.88,
+  "median_model_cagr_%": 1.69,
+  "median_buyhold_cagr_%": 10.72,
+  "median_model_sharpe": 0.19,
+  "median_buyhold_sharpe": 0.74,
+  "median_model_maxdd_%": -24.66,
+  "median_annual_turnover_x": 45.59,
+  "beats_buyhold_sharpe_count": 0
+}

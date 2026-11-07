@@ -1,0 +1,664 @@
+{
+  "annual_walk_forward": {
+    "12-1 momentum top decile, inverse volatility": [
+      {
+        "max_drawdown_percent": -7.466251719341943,
+        "return_percent": -5.698218653152665,
+        "sessions": 21,
+        "sharpe_ratio": -3.532541012983887,
+        "year": 2022
+      },
+      {
+        "max_drawdown_percent": -12.679673475900444,
+        "return_percent": -3.1658542248817922,
+        "sessions": 250,
+        "sharpe_ratio": -0.24460981371831092,
+        "year": 2023
+      },
+      {
+        "max_drawdown_percent": -16.821004234984393,
+        "return_percent": -2.3233397997070915,
+        "sessions": 252,
+        "sharpe_ratio": -0.05671237399761099,
+        "year": 2024
+      },
+      {
+        "max_drawdown_percent": -14.957526498308415,
+        "return_percent": 3.831614772748426,
+        "sessions": 250,
+        "sharpe_ratio": 0.2984826749770906,
+        "year": 2025
+      },
+      {
+        "max_drawdown_percent": -15.219468687586046,
+        "return_percent": 0.3053855004667039,
+        "sessions": 213,
+        "sharpe_ratio": 0.1165062735398273,
+        "year": 2026
+      }
+    ],
+    "Monthly equal-weight liquid current universe": [
+      {
+        "max_drawdown_percent": -8.602969524507698,
+        "return_percent": -6.052858181480769,
+        "sessions": 21,
+        "sharpe_ratio": -3.5042254166353413,
+        "year": 2022
+      },
+      {
+        "max_drawdown_percent": -21.039848057898357,
+        "return_percent": 9.908126821006347,
+        "sessions": 250,
+        "sharpe_ratio": 0.6085684201437953,
+        "year": 2023
+      },
+      {
+        "max_drawdown_percent": -9.92271401992677,
+        "return_percent": 3.0684973206395183,
+        "sessions": 252,
+        "sharpe_ratio": 0.2602457148850898,
+        "year": 2024
+      },
+      {
+        "max_drawdown_percent": -23.90038225914557,
+        "return_percent": 2.461109457116195,
+        "sessions": 250,
+        "sharpe_ratio": 0.22064901980531698,
+        "year": 2025
+      },
+      {
+        "max_drawdown_percent": -11.821217255804338,
+        "return_percent": 0.9264426082049138,
+        "sessions": 213,
+        "sharpe_ratio": 0.14791830639428816,
+        "year": 2026
+      }
+    ],
+    "SPY buy and hold": [
+      {
+        "max_drawdown_percent": -7.901319104512671,
+        "return_percent": -6.4904754477028925,
+        "sessions": 21,
+        "sharpe_ratio": -4.29720140974061,
+        "year": 2022
+      },
+      {
+        "max_drawdown_percent": -10.29074793896858,
+        "return_percent": 24.28679932579316,
+        "sessions": 250,
+        "sharpe_ratio": 1.7280808812938397,
+        "year": 2023
+      },
+      {
+        "max_drawdown_percent": -8.405619392423247,
+        "return_percent": 23.30479478660552,
+        "sessions": 252,
+        "sharpe_ratio": 1.7279357455809898,
+        "year": 2024
+      },
+      {
+        "max_drawdown_percent": -18.9989041295049,
+        "return_percent": 16.35271004396328,
+        "sessions": 250,
+        "sharpe_ratio": 0.8798144367916277,
+        "year": 2025
+      },
+      {
+        "max_drawdown_percent": -9.133132097249053,
+        "return_percent": 7.490617428727497,
+        "sessions": 213,
+        "sharpe_ratio": 0.6848212505049807,
+        "year": 2026
+      }
+    ],
+    "Same momentum, no drawdown breaker": [
+      {
+        "max_drawdown_percent": -7.466251719341943,
+        "return_percent": -5.698218653152665,
+        "sessions": 21,
+        "sharpe_ratio": -3.532541012983887,
+        "year": 2022
+      },
+      {
+        "max_drawdown_percent": -16.788670590187138,
+        "return_percent": 1.8362570471275763,
+        "sessions": 250,
+        "sharpe_ratio": 0.1946648880100514,
+        "year": 2023
+      },
+      {
+        "max_drawdown_percent": -11.092881768921202,
+        "return_percent": 15.201217641986918,
+        "sessions": 252,
+        "sharpe_ratio": 0.8494899928692357,
+        "year": 2024
+      },
+      {
+        "max_drawdown_percent": -16.81282382141307,
+        "return_percent": 9.854822445734147,
+        "sessions": 250,
+        "sharpe_ratio": 0.5638846212217453,
+        "year": 2025
+      },
+      {
+        "max_drawdown_percent": -20.905326970823744,
+        "return_percent": -6.636815742078572,
+        "sessions": 213,
+        "sharpe_ratio": -0.2530752899384805,
+        "year": 2026
+      }
+    ]
+  },
+  "benchmark_audit": {
+    "accounting_findings": [
+      "Equal-weight fees formerly used liquidity accumulated from future rebalances; now use only the signal date, including exits.",
+      "Missing-open holdings formerly shrank with post-fee equity and could incur fictitious sells; now units are frozen and their capital reserved.",
+      "Performance formerly omitted the initial next-open-to-close return from Sharpe/DSR; it is included now.",
+      "Cached unfinished candles are excluded according to fetch timestamp, not today's clock."
+    ],
+    "attribution_net_pnl_sum": 10053.369130689414,
+    "missing_held_close_sessions": 1,
+    "original_prices_with_accounting_fixes": {
+      "annualized_volatility_percent": 18.69914138011811,
+      "average_annual_one_way_turnover": 2.303544792057333,
+      "cagr_percent": 2.4837165152133522,
+      "cumulative_one_way_turnover": 9.013076051462422,
+      "cumulative_return_percent": 10.075148271762258,
+      "dsr": {
+        "daily_sharpe_annualized": 0.22452599645996724,
+        "deflated_sharpe_probability": 0.6715880410598852,
+        "expected_max_sharpe_threshold": 0.0,
+        "kurtosis_pearson": 7.046349012767809,
+        "skew": 0.14962856620718576,
+        "trial_sharpe_std_daily": null,
+        "trials_tested": 1
+      },
+      "end_date": "2026-11-05",
+      "ending_equity": 110075.14827176226,
+      "estimated_transaction_costs": 2837.498003189731,
+      "max_drawdown_percent": -26.1973104593223,
+      "sessions": 986,
+      "sharpe_ratio": 0.22452599645996724,
+      "start_date": "2022-12-01"
+    },
+    "price_basis": "Split-corrected price return where dated events verify a raw jump; dividends and spinoff proceeds omitted for all portfolios.",
+    "validation_status": "Residual provider jumps remain unresolved; not independently validated market performance."
+  },
+  "chronological_splits": {
+    "early": {
+      "equal_weight": {
+        "annualized_volatility_percent": 17.928403966146586,
+        "average_annual_one_way_turnover": 2.003234502089564,
+        "cagr_percent": 6.459826790018042,
+        "cumulative_one_way_turnover": 3.9905703176546083,
+        "cumulative_return_percent": 13.280654747674037,
+        "dsr": {
+          "daily_sharpe_annualized": 0.4386539566896023,
+          "deflated_sharpe_probability": 0.7318068494931433,
+          "expected_max_sharpe_threshold": 0.0,
+          "kurtosis_pearson": 3.5913056462612403,
+          "skew": -0.007217538123828552,
+          "trial_sharpe_std_daily": null,
+          "trials_tested": 1
+        },
+        "end_date": "2024-12-31",
+        "ending_equity": 106423.93736874446,
+        "estimated_transaction_costs": 1336.0595016041357,
+        "max_drawdown_percent": -21.039848057898357,
+        "sessions": 502,
+        "sharpe_ratio": 0.4386539566896023,
+        "start_date": "2023-01-03"
+      },
+      "no_breaker": {
+        "annualized_volatility_percent": 17.37078537397769,
+        "average_annual_one_way_turnover": 8.821951472234968,
+        "cagr_percent": 8.347255628004667,
+        "cumulative_one_way_turnover": 17.573887456595056,
+        "cumulative_return_percent": 17.31660811931468,
+        "dsr": {
+          "daily_sharpe_annualized": 0.5484233189154152,
+          "deflated_sharpe_probability": 0.5831617985473357,
+          "expected_max_sharpe_threshold": 0.025121956200483013,
+          "kurtosis_pearson": 3.230106301328621,
+          "skew": -0.25200284902175596,
+          "trial_sharpe_std_daily": 0.029458048490452422,
+          "trials_tested": 3
+        },
+        "end_date": "2024-12-31",
+        "ending_equity": 110631.65127221387,
+        "estimated_transaction_costs": 3577.938630300318,
+        "max_drawdown_percent": -16.788670590187138,
+        "sessions": 502,
+        "sharpe_ratio": 0.5484233189154152,
+        "start_date": "2023-01-03"
+      },
+      "spy": {
+        "annualized_volatility_percent": 12.876983500181389,
+        "average_annual_one_way_turnover": 0.0,
+        "cagr_percent": 23.900145680240172,
+        "cumulative_one_way_turnover": 0.0,
+        "cumulative_return_percent": 53.25158285550948,
+        "dsr": {
+          "daily_sharpe_annualized": 1.7292592084935674,
+          "deflated_sharpe_probability": 0.9916900716771498,
+          "expected_max_sharpe_threshold": 0.0,
+          "kurtosis_pearson": 3.697487128804234,
+          "skew": -0.2610144278313298,
+          "trial_sharpe_std_daily": null,
+          "trials_tested": 1
+        },
+        "end_date": "2024-12-31",
+        "ending_equity": 143304.82649705658,
+        "estimated_transaction_costs": 0.0,
+        "max_drawdown_percent": -10.29074793896858,
+        "sessions": 502,
+        "sharpe_ratio": 1.7292592084935674,
+        "start_date": "2023-01-03"
+      },
+      "strategy": {
+        "annualized_volatility_percent": 14.10726678151771,
+        "average_annual_one_way_turnover": 9.59858426016203,
+        "cagr_percent": -2.756295481396487,
+        "cumulative_one_way_turnover": 19.120989280164043,
+        "cumulative_return_percent": -5.4156404733814885,
+        "dsr": {
+          "daily_sharpe_annualized": -0.1274996990634528,
+          "deflated_sharpe_probability": 0.22859071844974577,
+          "expected_max_sharpe_threshold": 0.025121956200483013,
+          "kurtosis_pearson": 5.039678555321199,
+          "skew": -0.48196393708095353,
+          "trial_sharpe_std_daily": 0.029458048490452422,
+          "trials_tested": 3
+        },
+        "end_date": "2024-12-31",
+        "ending_equity": 89194.73590910775,
+        "estimated_transaction_costs": 3604.7879972091087,
+        "max_drawdown_percent": -16.821004234984393,
+        "sessions": 502,
+        "sharpe_ratio": -0.1274996990634528,
+        "start_date": "2023-01-03"
+      }
+    },
+    "later": {
+      "equal_weight": {
+        "annualized_volatility_percent": 19.422663380255752,
+        "average_annual_one_way_turnover": 2.191589730674053,
+        "cagr_percent": 1.8419844430177967,
+        "cumulative_one_way_turnover": 4.026611290881295,
+        "cumulative_return_percent": 3.410352831966401,
+        "dsr": {
+          "daily_sharpe_annualized": 0.19070790114792333,
+          "deflated_sharpe_probability": 0.6020367440596014,
+          "expected_max_sharpe_threshold": 0.0,
+          "kurtosis_pearson": 9.996497777385478,
+          "skew": 0.28610293224706207,
+          "trial_sharpe_std_daily": null,
+          "trials_tested": 1
+        },
+        "end_date": "2026-11-05",
+        "ending_equity": 110053.36913068958,
+        "estimated_transaction_costs": 1288.221149162688,
+        "max_drawdown_percent": -23.90038225914557,
+        "sessions": 463,
+        "sharpe_ratio": 0.19070790114792333,
+        "start_date": "2025-01-02"
+      },
+      "no_breaker": {
+        "annualized_volatility_percent": 21.3505489465959,
+        "average_annual_one_way_turnover": 8.203007299023277,
+        "cagr_percent": 1.3874501649996818,
+        "cumulative_one_way_turnover": 15.071398331141971,
+        "cumulative_return_percent": 2.563960296223211,
+        "dsr": {
+          "daily_sharpe_annualized": 0.17133356419131537,
+          "deflated_sharpe_probability": 0.3792185959119062,
+          "expected_max_sharpe_threshold": 0.025121956200483013,
+          "kurtosis_pearson": 4.06617444381229,
+          "skew": -0.26642820975531917,
+          "trial_sharpe_std_daily": 0.029458048490452422,
+          "trials_tested": 3
+        },
+        "end_date": "2026-11-05",
+        "ending_equity": 113468.20288588955,
+        "estimated_transaction_costs": 3477.7117960559945,
+        "max_drawdown_percent": -20.905326970823744,
+        "sessions": 463,
+        "sharpe_ratio": 0.17133356419131537,
+        "start_date": "2025-01-02"
+      },
+      "spy": {
+        "annualized_volatility_percent": 17.120385149909744,
+        "average_annual_one_way_turnover": 0.0,
+        "cagr_percent": 12.947041093909807,
+        "cumulative_one_way_turnover": 0.0,
+        "cumulative_return_percent": 25.068246421313155,
+        "dsr": {
+          "daily_sharpe_annualized": 0.7961327162918378,
+          "deflated_sharpe_probability": 0.864235691240756,
+          "expected_max_sharpe_threshold": 0.0,
+          "kurtosis_pearson": 25.12018396166063,
+          "skew": 1.0774233852250954,
+          "trial_sharpe_std_daily": null,
+          "trials_tested": 1
+        },
+        "end_date": "2026-11-05",
+        "ending_equity": 179228.83353697398,
+        "estimated_transaction_costs": 0.0,
+        "max_drawdown_percent": -18.9989041295049,
+        "sessions": 463,
+        "sharpe_ratio": 0.7961327162918378,
+        "start_date": "2025-01-02"
+      },
+      "strategy": {
+        "annualized_volatility_percent": 18.92151190843335,
+        "average_annual_one_way_turnover": 7.61274274779132,
+        "cagr_percent": 2.2371136744251396,
+        "cumulative_one_way_turnover": 13.98690433423564,
+        "cumulative_return_percent": 4.148701469164839,
+        "dsr": {
+          "daily_sharpe_annualized": 0.21148749576498616,
+          "deflated_sharpe_probability": 0.40002325041433673,
+          "expected_max_sharpe_threshold": 0.025121956200483013,
+          "kurtosis_pearson": 4.581470974545734,
+          "skew": -0.18594620851059038,
+          "trial_sharpe_std_daily": 0.029458048490452422,
+          "trials_tested": 3
+        },
+        "end_date": "2026-11-05",
+        "ending_equity": 92895.1592281866,
+        "estimated_transaction_costs": 2475.1958031131157,
+        "max_drawdown_percent": -15.219468687586046,
+        "sessions": 463,
+        "sharpe_ratio": 0.21148749576498616,
+        "start_date": "2025-01-02"
+      }
+    }
+  },
+  "common_evaluation_dates": [
+    "2022-12-01",
+    "2026-11-05"
+  ],
+  "current_symbols_loaded": 4967,
+  "data_audit": {
+    "controls": {
+      "AAPL": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "max_relative_historical_close_revision": 0.0,
+        "residual_jump_count": 0,
+        "splits": {}
+      },
+      "AMTD": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "max_relative_historical_close_revision": 0.0,
+        "residual_jump_count": 5,
+        "splits": {
+          "1669127400": {
+            "date": 1669127400,
+            "denominator": 2.0,
+            "numerator": 1.0,
+            "splitRatio": "1:2"
+          },
+          "1700231400": {
+            "date": 1700231400,
+            "denominator": 3.0,
+            "numerator": 1.0,
+            "splitRatio": "1:3"
+          },
+          "1792416600": {
+            "date": 1792416600,
+            "denominator": 60.0,
+            "numerator": 1.0,
+            "splitRatio": "1:60"
+          }
+        }
+      },
+      "GE": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "max_relative_historical_close_revision": 0.0,
+        "residual_jump_count": 0,
+        "splits": {
+          "1672842600": {
+            "date": 1672842600,
+            "denominator": 1000.0,
+            "numerator": 1281.0,
+            "splitRatio": "1281:1000"
+          },
+          "1712064600": {
+            "date": 1712064600,
+            "denominator": 1000.0,
+            "numerator": 1253.0,
+            "splitRatio": "1253:1000"
+          }
+        }
+      },
+      "NVDA": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "max_relative_historical_close_revision": 0.0,
+        "residual_jump_count": 0,
+        "splits": {
+          "1718026200": {
+            "date": 1718026200,
+            "denominator": 1.0,
+            "numerator": 10.0,
+            "splitRatio": "10:1"
+          }
+        }
+      },
+      "SPY": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "dividend_adjusted_proxy_return_percent": 88.77014082840226,
+        "max_relative_historical_close_revision": 0.0,
+        "price_return_with_entry_fee_percent": 79.22883353697398,
+        "proxy_note": "Yahoo adjusted-close ratio applied to entry open; sensitivity only, not audited total-return cash accounting.",
+        "residual_jump_count": 0,
+        "splits": {}
+      },
+      "WMT": {
+        "common_completed_bars": 1254,
+        "corrections": [],
+        "max_relative_historical_close_revision": 0.0,
+        "residual_jump_count": 0,
+        "splits": {
+          "1708957800": {
+            "date": 1708957800,
+            "denominator": 1.0,
+            "numerator": 3.0,
+            "splitRatio": "3:1"
+          }
+        }
+      }
+    },
+    "corrected_symbol_count": 4,
+    "fetch_failure_count": 0,
+    "frozen_evaluation_end": "2026-11-05",
+    "generated_at_utc": "2026-11-07T02:51:39.763363+00:00",
+    "limitations": "Same-provider checks are not independent exchange verification. This audit detects large discontinuities, not every bad candle; residual jumps invalidate strong performance claims. Historical absolute-price eligibility is on today's adjusted share basis, not reconstructed point-in-time share prices. Dividends/spinoffs are not a verified total-return series; survivor bias remains.",
+    "policy": "Only a dated provider split event and matching cached open/previous-close ratio authorize correction. Apply the split ratio to earlier Open/Close and inverse ratio to Volume, preserving dollar volume. Do not apply adjclose dividend factors or a second adjustment to already split-adjusted prices. Unresolved jumps are reported, not guessed, removed, or claimed to be legitimate. Original cache preserved.",
+    "raw_jump_count": 4899,
+    "raw_jump_symbols": 1460,
+    "runtime_seconds": 92.89,
+    "split_corrections": {
+      "IPDN": [
+        {
+          "date": "2026-09-14",
+          "observed_open_ratio": 27.749999984477956,
+          "price_factor": 30.0
+        }
+      ],
+      "JL": [
+        {
+          "date": "2024-12-10",
+          "observed_open_ratio": 10.977917983445138,
+          "price_factor": 10.0
+        }
+      ],
+      "NUWE": [
+        {
+          "date": "2026-10-27",
+          "observed_open_ratio": 9.96875040163287,
+          "price_factor": 9.0
+        }
+      ],
+      "YAAS": [
+        {
+          "date": "2026-07-30",
+          "observed_open_ratio": 5.202702506778015,
+          "price_factor": 5.0
+        }
+      ]
+    },
+    "symbols_checked": 5464,
+    "symbols_fetched_for_events": 1465,
+    "unresolved_jump_count": 4896,
+    "unresolved_jump_symbols": 1460
+  },
+  "fundamentals": "Skipped: no free point-in-time profitability/fundamentals panel is available in this data set.",
+  "generated_at_utc": "2026-11-07T02:57:37.388613+00:00",
+  "latest_completed_close_ist": "2026-11-06 02:30 AM IST",
+  "limitations": [
+    "The historical evaluation sample is short and uses a survivorship-biased current universe.",
+    "Yahoo Finance daily OHLCV is free, unofficial, can be corrected, and is not dividend-adjusted total return.",
+    "Equal-weight benchmark reconstitutes the same current survivor universe and has the same survivorship bias.",
+    "The 12-1 rule and risk controls are a fixed research hypothesis, not a proven edge or recommendation.",
+    "DSR counts three inspected strategy variants but does not adjust serial correlation, undocumented researcher choices or survivor bias. Trial Sharpe dispersion includes a legacy flawed-accounting result.",
+    "No ML, paid data, broker connection, real orders, or security-level forward holdings are used."
+  ],
+  "missing_or_short_history_symbols": 497,
+  "missing_symbol_file": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\data_failures.csv",
+  "ml": "Not used; two fixed current variants, no parameter tuning.",
+  "output_files": {
+    "annual_walk_forward": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\annual_walk_forward.csv",
+    "data_audit": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\data_audit.json",
+    "data_failures": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\data_failures.csv",
+    "equal_weight_attribution": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\equal_weight_attribution.csv",
+    "equal_weight_daily": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\equal_weight_daily.csv",
+    "latest_ranked_portfolio": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\latest_ranked_portfolio.csv",
+    "no_breaker_daily": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\no_breaker_daily.csv",
+    "no_breaker_rebalances": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\no_breaker_rebalances.csv",
+    "paper_ledger": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\paper_portfolio_ledger.csv",
+    "spy_buy_and_hold_daily": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\spy_buy_hold_daily.csv",
+    "strategy_daily": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\strategy_daily.csv",
+    "strategy_rebalances": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\momentum-portfolio\\strategy_rebalances.csv"
+  },
+  "performance": {
+    "12-1 momentum top decile, inverse volatility": {
+      "annualized_volatility_percent": 16.649924815600624,
+      "average_annual_one_way_turnover": 8.71677769833296,
+      "cagr_percent": -1.8659475777757506,
+      "cumulative_one_way_turnover": 34.106122264112294,
+      "cumulative_return_percent": -7.104840771813392,
+      "dsr": {
+        "daily_sharpe_annualized": -0.02977726589151734,
+        "deflated_sharpe_probability": 0.19834894277043968,
+        "expected_max_sharpe_threshold": 0.025121956200483013,
+        "kurtosis_pearson": 4.972324674122888,
+        "skew": -0.2747139086736082,
+        "trial_sharpe_std_daily": 0.029458048490452422,
+        "trials_tested": 3
+      },
+      "end_date": "2026-11-05",
+      "ending_equity": 92895.1592281866,
+      "estimated_transaction_costs": 6257.1188290609525,
+      "max_drawdown_percent": -21.589832190559477,
+      "sessions": 986,
+      "sharpe_ratio": -0.02977726589151734,
+      "start_date": "2022-12-01"
+    },
+    "Monthly equal-weight liquid current universe": {
+      "annualized_volatility_percent": 18.70050615148412,
+      "average_annual_one_way_turnover": 2.304046820480191,
+      "cagr_percent": 2.4785337450832667,
+      "cumulative_one_way_turnover": 9.015040337275668,
+      "cumulative_return_percent": 10.053369130689571,
+      "dsr": {
+        "daily_sharpe_annualized": 0.22425280110718057,
+        "deflated_sharpe_probability": 0.671392432186121,
+        "expected_max_sharpe_threshold": 0.0,
+        "kurtosis_pearson": 7.044566929442105,
+        "skew": 0.14959116505796782,
+        "trial_sharpe_std_daily": null,
+        "trials_tested": 1
+      },
+      "end_date": "2026-11-05",
+      "ending_equity": 110053.36913068958,
+      "estimated_transaction_costs": 2838.4077767902922,
+      "max_drawdown_percent": -26.1973104593223,
+      "sessions": 986,
+      "sharpe_ratio": 0.22425280110718057,
+      "start_date": "2022-12-01"
+    },
+    "SPY buy and hold": {
+      "annualized_volatility_percent": 15.149066156244597,
+      "average_annual_one_way_turnover": 0.25557809330628806,
+      "cagr_percent": 16.082165806391302,
+      "cumulative_one_way_turnover": 1.0,
+      "cumulative_return_percent": 79.22883353697398,
+      "dsr": {
+        "daily_sharpe_annualized": 1.0600796758796023,
+        "deflated_sharpe_probability": 0.9828950183217833,
+        "expected_max_sharpe_threshold": 0.0,
+        "kurtosis_pearson": 20.150896303101433,
+        "skew": 0.6258485077118713,
+        "trial_sharpe_std_daily": null,
+        "trials_tested": 1
+      },
+      "end_date": "2026-11-05",
+      "ending_equity": 179228.83353697398,
+      "estimated_transaction_costs": 49.97501249375313,
+      "max_drawdown_percent": -18.9989041295049,
+      "sessions": 986,
+      "sharpe_ratio": 1.0600796758796023,
+      "start_date": "2022-12-01"
+    },
+    "Same momentum, no drawdown breaker": {
+      "annualized_volatility_percent": 19.375825999482487,
+      "average_annual_one_way_turnover": 8.598545272045953,
+      "cagr_percent": 3.28199957084081,
+      "cumulative_one_way_turnover": 33.64351443744964,
+      "cumulative_return_percent": 13.468202885889546,
+      "dsr": {
+        "daily_sharpe_annualized": 0.263671261699268,
+        "deflated_sharpe_probability": 0.39491179611859073,
+        "expected_max_sharpe_threshold": 0.025121956200483013,
+        "kurtosis_pearson": 3.9082976048482383,
+        "skew": -0.2656708832549882,
+        "trial_sharpe_std_daily": 0.029458048490452422,
+        "trials_tested": 3
+      },
+      "end_date": "2026-11-05",
+      "ending_equity": 113468.20288588955,
+      "estimated_transaction_costs": 7232.785455095041,
+      "max_drawdown_percent": -20.905326970823744,
+      "sessions": 986,
+      "sharpe_ratio": 0.263671261699268,
+      "start_date": "2022-12-01"
+    }
+  },
+  "runtime_seconds": 107.33,
+  "session_end": "2026-11-05",
+  "session_start": "2022-12-01",
+  "source_universe_csv": "C:\\Users\\harshkedia\\Downloads\\paper-trading-demo\\honest-test\\us-market-scan\\ranked_stocks_2026-11-06.csv",
+  "strategy": {
+    "drawdown_circuit_breaker": "At episode drawdown -10% halve, at -15% exit next open. Re-enter at monthly signal after >=21 sessions in cash AND SPY close above SMA200; reset risk-episode HWM only. Restore half to full only monthly when episode drawdown is <10%.",
+    "dsr_method": "Daily-return nonnormal PSR denominator; expected-max benchmark uses empirical daily Sharpe dispersion of inspected variants, counted as three despite correlation. Legacy sample/broken-data differences limit interpretation.",
+    "initial_cash_usd": 100000.0,
+    "market_regime": "SPY close above 200-session SMA: 1.0 risk scale; otherwise 0.5.",
+    "parameter_variants_tested": 3,
+    "quality_factor": "Skipped; no verified free point-in-time fundamentals.",
+    "second_variant": "Same strategy with drawdown breaker disabled.",
+    "selection": "Monthly rebalance at the next open; top 10% of the date's liquid common-stock universe.",
+    "signal": "12-1 month momentum: close[t-21] / close[t-252] - 1; skip most recent 21 sessions.",
+    "transaction_cost_model": "Per-side rate by 20-session average dollar volume: 5bp >= $100m, 10bp >= $25m, 25bp >= $5m, otherwise 50bp; includes sells/buys, excludes actual spread/tax calibration.",
+    "trial_count_note": "Three inspected specifications: legacy permanent lock, recoverable stop, no stop. Repeated bug-fix runs are not parameter searches.",
+    "volatility_target_method": "Scale monthly portfolio exposure down to target using prior 21 daily portfolio returns; never lever above 100%.",
+    "volatility_target_percent": 15.0,
+    "weights": "Inverse trailing 63-session volatility, capped at 2% per stock."
+  },
+  "survivorship_bias": "Material. Yahoo histories are available only for securities that survive to today's listing universe; delisted securities are not included. Historical returns are not point-in-time-universe or investable evidence.",
+  "universe": "Current Nasdaq, NYSE, and NYSE American common-stock listings, filtered at each historical rebalance using point-in-time prices/liquidity."
+}
