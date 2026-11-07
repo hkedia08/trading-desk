@@ -1,7 +1,9 @@
 """Statutory/regulatory transaction cost models for Indian delivery equity and U.S. equities.
 
 Rates are dated, sourced and overridable; they are *current-rate* estimates, not contract-note
-reconstructions. Re-verify sources before relying on them.
+reconstructions. Default values come from the single dated registry
+``trading_system/reference/rates.toml`` (see docs/reference-rates.md); a monthly maintenance job
+alerts when they are due for re-verification or a source page changed.
 """
 
 from __future__ import annotations
@@ -14,9 +16,52 @@ from enum import Enum
 from typing import Protocol
 
 from trading_system.core.models import Instrument, Market, Side
+from trading_system.reference import RateRegistry, load_rates
 
 CENT = Decimal("0.01")
 RUPEE = Decimal("1")
+
+RATES: RateRegistry = load_rates()
+
+# Registry ids behind the IndiaRates / USRates defaults (and their cost-model slippage defaults).
+INDIA_RATE_IDS: tuple[str, ...] = (
+    "india.brokerage.delivery", "india.stt.stock", "india.stt.equity_etf_sell", "india.stamp_duty.buy",
+    "india.exchange_txn", "india.sebi_fee", "india.ipft", "india.gst", "india.dp_charge",
+    "india.dp_charge.liquidbees",
+)
+US_RATE_IDS: tuple[str, ...] = ("us.commission", "us.sec_section31_fee", "us.finra_taf")
+
+
+def _as_of(ids: tuple[str, ...]) -> date:
+    return min(RATES[i].verified_on for i in ids)
+
+
+def _sources(ids: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(url for i in ids for url in RATES[i].urls))
+
+
+# Module-level defaults read once from the registry (dataclass/argument defaults must be constants).
+_IN_AS_OF = _as_of(INDIA_RATE_IDS)
+_IN_BROKERAGE = RATES.value("india.brokerage.delivery")
+_IN_STT_STOCK = RATES.value("india.stt.stock")
+_IN_STT_EQUITY_ETF_SELL = RATES.value("india.stt.equity_etf_sell")
+_IN_STAMP_DUTY_BUY = RATES.value("india.stamp_duty.buy")
+_IN_EXCHANGE_TXN = dict(RATES["india.exchange_txn"].values)
+_IN_SEBI_FEE = RATES.value("india.sebi_fee")
+_IN_IPFT = RATES.value("india.ipft")
+_IN_GST = RATES.value("india.gst")
+_IN_DP_CHARGE = RATES.value("india.dp_charge")
+_IN_DP_OVERRIDES = {"LIQUIDBEES": RATES.value("india.dp_charge.liquidbees")}
+_IN_SOURCES = _sources(INDIA_RATE_IDS)
+_IN_STOCK_SLIPPAGE_BPS = RATES.value("slippage.india", "stock_bps")
+_IN_ETF_SLIPPAGE_BPS = RATES.value("slippage.india", "etf_bps")
+_US_AS_OF = _as_of(US_RATE_IDS)
+_US_COMMISSION = RATES.value("us.commission")
+_US_SEC_FEE_PER_MILLION = RATES.value("us.sec_section31_fee")
+_US_FINRA_TAF_PER_SHARE = RATES.value("us.finra_taf", "per_share")
+_US_FINRA_TAF_MAX = RATES.value("us.finra_taf", "max_per_trade")
+_US_SOURCES = _sources(US_RATE_IDS)
+_US_SLIPPAGE_BPS = RATES.value("slippage.us", "default_bps")
 
 
 @dataclass(frozen=True)
@@ -53,26 +98,24 @@ DEFAULT_INDIA_KINDS: Mapping[str, IndiaSecurityKind] = {
 
 @dataclass(frozen=True)
 class IndiaRates:
-    """Zerodha equity-delivery (CNC) schedule, mirroring honest-test/india_momentum.trade_cost."""
+    """Zerodha equity-delivery (CNC) schedule, mirroring honest-test/india_momentum.trade_cost.
 
-    as_of: date = date(2026, 11, 7)
-    brokerage: Decimal = Decimal("0")
-    stt_stock: Decimal = Decimal("0.001")            # 0.1% buy and sell
-    stt_equity_etf_sell: Decimal = Decimal("0.00001")  # 0.001% sell only
-    stamp_duty_buy: Decimal = Decimal("0.00015")     # 0.015% buy
-    exchange_txn: Mapping[str, Decimal] = field(default_factory=lambda: {
-        "NSE": Decimal("0.0000307"), "BSE": Decimal("0.0000375")})
-    sebi_fee: Decimal = Decimal("0.000001")          # INR10 per crore
-    ipft: Decimal = Decimal("0.0000000001")          # INR0.01 per crore (NSE)
-    gst: Decimal = Decimal("0.18")
-    dp_charge: Decimal = Decimal("13")               # per scrip per day on sell
-    dp_overrides: Mapping[str, Decimal] = field(default_factory=lambda: {"LIQUIDBEES": Decimal("9.50")})
-    sources: tuple[str, ...] = (
-        "https://www.nse.in/static/invest/first-time-investor-sebi-turnover-fees-stt-other-levies",
-        "https://zerodha.com/charges/",
-        "https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/stt-etfs",
-        "honest-test/README.md (cost sensitivity, checked 2026-11-07)",
-    )
+    Defaults come from the rate registry (``trading_system/reference/rates.toml``); pass explicit
+    values to override. ``as_of`` is the oldest ``verified_on`` among the registry entries used.
+    """
+
+    as_of: date = _IN_AS_OF
+    brokerage: Decimal = _IN_BROKERAGE
+    stt_stock: Decimal = _IN_STT_STOCK                       # 0.1% buy and sell
+    stt_equity_etf_sell: Decimal = _IN_STT_EQUITY_ETF_SELL   # 0.001% sell only
+    stamp_duty_buy: Decimal = _IN_STAMP_DUTY_BUY             # 0.015% buy
+    exchange_txn: Mapping[str, Decimal] = field(default_factory=lambda: dict(_IN_EXCHANGE_TXN))  # NSE / BSE
+    sebi_fee: Decimal = _IN_SEBI_FEE                         # INR10 per crore
+    ipft: Decimal = _IN_IPFT                                 # INR0.01 per crore (NSE)
+    gst: Decimal = _IN_GST
+    dp_charge: Decimal = _IN_DP_CHARGE                       # per scrip per day on sell
+    dp_overrides: Mapping[str, Decimal] = field(default_factory=lambda: dict(_IN_DP_OVERRIDES))
+    sources: tuple[str, ...] = _IN_SOURCES
 
 
 class IndiaCostModel:
@@ -81,8 +124,8 @@ class IndiaCostModel:
     def __init__(self, rates: IndiaRates | None = None, *,
                  security_kinds: Mapping[str, IndiaSecurityKind] | None = None,
                  default_kind: IndiaSecurityKind = IndiaSecurityKind.STOCK,
-                 stock_slippage_bps: Decimal = Decimal("25"),
-                 etf_slippage_bps: Decimal = Decimal("10"),
+                 stock_slippage_bps: Decimal = _IN_STOCK_SLIPPAGE_BPS,
+                 etf_slippage_bps: Decimal = _IN_ETF_SLIPPAGE_BPS,
                  slippage_overrides: Mapping[str, Decimal] | None = None) -> None:
         self.rates = rates or IndiaRates()
         self.security_kinds = dict(DEFAULT_INDIA_KINDS if security_kinds is None else security_kinds)
@@ -143,24 +186,24 @@ class IndiaCostModel:
 
 @dataclass(frozen=True)
 class USRates:
-    """Commission-free retail broker plus pass-through SEC Section 31 and FINRA TAF on sells."""
+    """Commission-free retail broker plus pass-through SEC Section 31 and FINRA TAF on sells.
 
-    as_of: date = date(2026, 11, 7)
-    commission_per_order: Decimal = Decimal("0")
-    sec_fee_per_million: Decimal = Decimal("20.60")   # effective 2026-04-04 (FY2026 order)
-    finra_taf_per_share: Decimal = Decimal("0.000195")  # 2026 schedule
-    finra_taf_max: Decimal = Decimal("9.79")
-    sources: tuple[str, ...] = (
-        "https://www.finra.org/rules-guidance/notices/information-notice-20260317",
-        "SEC Order Making FY2026 Annual Adjustments to Transaction Fee Rates, 91 FR 10643 (FR Doc 2026-04233)",
-        "https://www.finra.org/rules-guidance/rule-filings/sr-finra-2024-019/fee-adjustment-schedule",
-    )
+    Defaults come from the rate registry (``trading_system/reference/rates.toml``); overridable.
+    """
+
+    as_of: date = _US_AS_OF
+    commission_per_order: Decimal = _US_COMMISSION
+    sec_fee_per_million: Decimal = _US_SEC_FEE_PER_MILLION   # FY2026 order, from 2026-04-04
+    finra_taf_per_share: Decimal = _US_FINRA_TAF_PER_SHARE   # 2026 schedule
+    finra_taf_max: Decimal = _US_FINRA_TAF_MAX
+    sources: tuple[str, ...] = _US_SOURCES
 
 
 class USCostModel:
     currency = "USD"
 
-    def __init__(self, rates: USRates | None = None, *, slippage_bps_default: Decimal = Decimal("5"),
+    def __init__(self, rates: USRates | None = None, *,
+                 slippage_bps_default: Decimal = _US_SLIPPAGE_BPS,
                  slippage_overrides: Mapping[str, Decimal] | None = None) -> None:
         self.rates = rates or USRates()
         self.slippage_bps_default = slippage_bps_default
