@@ -1,0 +1,7 @@
+# Runtime dependencies (paper-trading system). Python >= 3.12.
+pandas>=2.2
+numpy>=1.26
+requests>=2.31
+
+# Tests
+pytest>=8
