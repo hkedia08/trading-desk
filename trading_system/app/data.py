@@ -222,7 +222,8 @@ class DataRefresher:
         start = session_date - timedelta(days=self.lookback_days)
         for inst in self.required():
             try:
-                fetch = getattr(self.provider, "evaluate", None) if getattr(self.provider, "can_evaluate", True) else None
+                can = getattr(self.provider, "can_evaluate", True)
+                fetch = getattr(self.provider, "evaluate", None) if can else None
                 if fetch is not None:
                     fetch(inst, start, session_date)
                 else:
@@ -336,7 +337,11 @@ class DataStack:
 
 
 def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = None) -> DataStack:
-    """Production free-data stack (no credentials): Yahoo primary, NSE bhavcopy / Nasdaq references."""
+    """Production free-data stack (no credentials): Yahoo primary, NSE bhavcopy / Nasdaq references.
+
+    Calendars are the bundled ones overlaid with the automatically synced official snapshots under
+    ``<state_dir>/calendars`` (``store_path`` is ``<state_dir>/market_data.sqlite``).
+    """
     from trading_system.data import (
         BarStore,
         FallbackProvider,
@@ -346,14 +351,14 @@ def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = N
         QualityGatedProvider,
         StoreBackedProvider,
         YahooProvider,
-        default_calendars,
     )
+    from trading_system.data.calendar_sync import load_calendars
     from trading_system.data.http import utc_now
     from trading_system.data.providers.nasdaq import nasdaq_http
     from trading_system.data.providers.nse import nse_http
 
     now = now_fn or utc_now
-    calendars = default_calendars()
+    calendars = load_calendars(Path(store_path).parent)
     store = BarStore(store_path)
     common: dict[str, Any] = {"calendars": calendars, "now_fn": now}
     n_http, q_http = nse_http(), nasdaq_http()
