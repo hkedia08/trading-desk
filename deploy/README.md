@@ -1,26 +1,37 @@
 # Deployment
 
-Three supported ways to run the trading-system ops layer unattended. **Pick exactly one per
-data directory** — they all use the same idempotent SQLite run locks, but running two schedulers
-against the same `var/` only produces skipped duplicates and confusing logs.
+**One command, then hands-off**: `scripts\install.ps1` (Windows, default) or `scripts/install.sh`
+(Linux) creates the venv, installs, validates the config, registers the scheduler, runs one tick as
+a smoke test and prints `status`. Paper by default; the installers cannot enable live trading.
+
+There is a single, idempotent scheduler **tick** — `python -m trading_system scheduler --once` —
+that the OS runs every 15 minutes (plus at logon/boot/resume). Each tick decides from the exchange
+calendars what is due, runs those market sessions, then runs the due maintenance jobs (missed-run
+alerts, backups with rotation, disk space, calendar/rate refresh, daily heartbeat). Trigger times
+and the machine's time zone do not matter; U.S. DST needs nothing.
 
 | Option | Best for | Scheduling |
 | --- | --- | --- |
-| [Windows Task Scheduler](#1-windows-task-scheduler) | the current dev/paper machine (IST) | `run-daily --if-due` tasks |
+| [Windows Task Scheduler](#1-windows-task-scheduler) | the laptop/desktop (default) | task `\TradingSystem\Tick` every 15 min + logon/resume |
 | [Docker Compose](#2-docker-compose) | any Docker host | long-running `scheduler` loop |
-| [systemd](#3-systemd-linux) | Linux VM/server | timers (or the `scheduler` loop) |
+| [systemd](#3-systemd-linux) | Linux VM/server | `trading-system-tick.timer` every 15 min (or the loop) |
 
-Schedules (exchange-local, DST handled by the tz database inside the app):
+**Pick exactly one per data directory** — all use the same SQLite run locks, so a second scheduler
+only produces skipped duplicates and noisy logs.
 
-* **India (NSE)** – 16:15 Asia/Kolkata, Mon–Fri.
-* **US** – 16:30 America/New_York, Mon–Fri = 02:00 IST Tue–Sat during EDT, 03:00 IST during EST.
+Default run times (from `trading_system/ops/defaults.toml`; see [docs/ops.md](../docs/ops.md#scheduling)):
 
-`run-daily --if-due` is a no-op (exit 0) unless the market's post-close time has passed for the
-latest session and it has not already succeeded, so extra/catch-up triggers are always safe.
-Exit codes: `0` succeeded/skipped, `1` failed, `2` blocked (e.g. data-quality gate), `3` config error.
+* **India (NSE)** – 19:00 IST after the 15:30 close (bhavcopy published; Muhurat closes by 16:15);
+  catch-up until 08:00 IST.
+* **US** – 09:00 IST the morning after the session (close 01:30 IST in EDT / 02:30 IST in EST);
+  catch-up until 18:00 IST, before the next open (19:00 / 20:00 IST).
 
-State: `var/<env>/state` (ops.sqlite, KILL_SWITCH.json, heartbeat.json), logs: `var/<env>/logs`,
-reports: `var/<env>/reports`, backups: `var/backups` — all relative to `TS_HOME`.
+A tick inside a session's catch-up window runs it exactly once; after the window it is not traded
+and `missed_runs` alerts once. Failed attempts without submitted orders retry with backoff; sessions
+with submitted orders are never retried automatically.
+
+State: `var/<env>/state` (ops.sqlite, KILL_SWITCH.json, heartbeat.json, maintenance.json), logs:
+`var/<env>/logs`, reports: `var/<env>/reports`, backups: `var/backups` — relative to `TS_HOME`.
 
 ## Secrets
 
@@ -44,66 +55,58 @@ Windows Credential Manager (preferred on Windows, Interactive logon type only):
 
 ## 1. Windows Task Scheduler
 
-Prerequisites: Python 3.12 venv at `<repo>\.venv` with the package installed, machine time zone
-**India Standard Time** (trigger times are local wall-clock).
-
 ```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install ".[keyring]"
-Copy-Item .env.example .env                  # optional; fill in or use the keyring instead
-.\deploy\windows\install-tasks.ps1 -WhatIf  # preview
-.\deploy\windows\install-tasks.ps1          # registers in \TradingSystem\ for the current user
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1           # everything, paper
+# options: -NoDev (runtime deps only), -Environment sandbox|backtest, -WakeToRun, -SkipSmokeTest
 ```
 
-`install-tasks.ps1` validates that python exists and that `python -m trading_system config validate`
-passes, then registers (re-running is idempotent; existing tasks are replaced):
-
-| Task | Command | Triggers (IST) |
-| --- | --- | --- |
-| `TradingSystem-IN-Daily` | `run-daily --market IN --if-due` | Mon–Fri 16:20, catch-up 18:30, at logon (+3 min) |
-| `TradingSystem-US-Daily` | `run-daily --market US --if-due` | Tue–Sat 02:05 **and** 03:05, at logon (+8 min) |
-| `TradingSystem-Backup` | `backup` (via `backup.ps1`) | daily 06:00 |
-| `TradingSystem-Health` | `health --max-age-minutes 4320` | every 30 min (`-IncludeHealthTask`) |
-
-The US task fires at both 02:05 and 03:05 because Windows triggers cannot follow US DST; whichever
-trigger is before the actual US post-close time is a no-op. All tasks: `MultipleInstances=IgnoreNew`,
-`StartWhenAvailable` (missed runs start when the PC wakes/boots), execution limit 2 h (backup 1 h),
-restart ×2 every 10 min if the task fails to start.
-
-Useful parameters: `-Environment paper|sandbox|live|backtest`, `-RepoRoot`, `-PythonExe`,
-`-TaskFolder`, `-LogonType S4U` (run while logged off; needs an elevated shell, adds an at-startup
-trigger, and cannot read Credential Manager — use `.env`), `-WakeToRun`, `-BackupKeepLast`,
-`-BackupMaxAgeDays`, `-SkipValidation`, `-PowerShellExe` (default: Windows PowerShell 5.1
-`powershell.exe`, whose path is stable; pass a `pwsh.exe` path for PowerShell 7).
-
-Every task runs [`windows/run-task.ps1`](windows/run-task.ps1), which loads `<repo>\.env` (existing
-process variables win, blank values are ignored), sets `TS_ENV`/`TS_HOME`, appends output to
-`var\<env>\logs\task-<TaskName>.log` (rotated at 10 MB) and exits with python's exit code
-(Task Scheduler "Last Run Result"). Run it by hand to reproduce a task:
+Only the task (venv already set up):
 
 ```powershell
-.\deploy\windows\run-task.ps1 -TaskName manual -Environment paper run-daily --market IN --if-due --dry-run
-.\deploy\windows\backup.ps1 -KeepLast 30 -MaxAgeDays 180
-Start-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'TradingSystem-IN-Daily'
+.\deploy\windows\install-tasks.ps1 -WhatIf     # preview
+.\deploy\windows\install-tasks.ps1             # registers \TradingSystem\Tick for the current user
 ```
 
-### Importing the XML definitions instead
+`install-tasks.ps1` validates the config, renders [`TradingSystem-Tick.xml`](windows/TradingSystem-Tick.xml)
+and registers it (re-running replaces it; legacy per-market tasks from older versions —
+`TradingSystem-IN-Daily`, `-US-Daily`, `-Backup`, `-Health` — are removed):
 
-[`TradingSystem-IN-Daily.xml`](windows/TradingSystem-IN-Daily.xml) and
-[`TradingSystem-US-Daily.xml`](windows/TradingSystem-US-Daily.xml) are equivalent to what the
-script registers (Interactive logon, `paper`). Replace the placeholders first:
-`C:\path\to\paper-trading-demo` → your checkout and `DOMAIN\username` → `whoami` output. Then:
+| Trigger | Why |
+| --- | --- |
+| every 15 minutes, indefinitely | normal ticks (runs at 09:00 / 19:00 IST land on a tick) |
+| at logon (+2 min) | first tick after boot/login |
+| on resume from sleep (+1 min) | System log, `Microsoft-Windows-Power-Troubleshooter`, EventID 1 |
+| at startup (+3 min) | only when installed from an elevated shell (Windows restriction) |
+
+Settings: `MultipleInstancesPolicy=IgnoreNew`, `StartWhenAvailable`, `ExecutionTimeLimit` 2 h, runs on
+battery, interactive token of the current user (no password stored). The action is wrapped in
+`conhost.exe --headless` so no console window flashes every 15 minutes (`-ShowConsole` to disable).
+
+Parameters: `-Environment`, `-RepoRoot`, `-PythonExe`, `-TaskFolder`, `-TaskName`, `-IntervalMinutes`,
+`-LogonType S4U` (runs while logged off; elevated shell; cannot read Credential Manager — use `.env`),
+`-WakeToRun`, `-ShowConsole`, `-SkipValidation`, `-KeepLegacyTasks`, `-PowerShellExe`,
+`-OutXml <file>` (write the rendered XML, register nothing).
+
+The task runs [`windows/run-task.ps1`](windows/run-task.ps1), which loads `<repo>\.env` (existing
+process variables win, blank values are ignored), sets `TS_ENV`/`TS_HOME` and appends output to
+`var\<env>\logs\task-Tick.log` (rotated at 10 MB). Run a tick by hand or reproduce one:
 
 ```powershell
-# PowerShell (accepts the UTF-8 files as-is):
-Register-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'TradingSystem-IN-Daily' `
-    -Xml (Get-Content -Raw deploy\windows\TradingSystem-IN-Daily.xml)
+Start-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'Tick'
+.\deploy\windows\run-task.ps1 -TaskName manual -Environment paper scheduler --once
+.\deploy\windows\run-task.ps1 -TaskName manual -Environment paper run-daily --market IN --dry-run
+.\deploy\windows\backup.ps1 -KeepLast 30 -MaxAgeDays 180      # ad-hoc backup (daily one is automatic)
+```
 
-# schtasks.exe: the files carry no encoding declaration, so they are valid as UTF-8 and as UTF-16.
-# schtasks accepts them directly on current Windows; if an older build reports "task XML is
-# malformed", save a UTF-16 copy first:
-Get-Content -Raw deploy\windows\TradingSystem-US-Daily.xml | Set-Content -Encoding Unicode us-task.xml
-schtasks /Create /TN "\TradingSystem\TradingSystem-US-Daily" /XML us-task.xml
+### Importing the XML instead
+
+Replace `C:\path\to\paper-trading-demo` (checkout) and `DOMAIN\username` (`whoami`) in
+[`TradingSystem-Tick.xml`](windows/TradingSystem-Tick.xml); delete the `<BootTrigger>` unless
+importing from an elevated shell. Then:
+
+```powershell
+Register-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'Tick' -Xml (Get-Content -Raw deploy\windows\TradingSystem-Tick.xml)
+# or render it for schtasks (UTF-16):  .\deploy\windows\install-tasks.ps1 -OutXml tick.xml; schtasks /Create /TN "\TradingSystem\Tick" /XML tick.xml
 ```
 
 ### Uninstall
@@ -130,16 +133,17 @@ docker compose ps                      # scheduler health = `python -m trading_s
   (allow-list: `pyproject.toml`, `README.md`, `trading_system/`), so `.git`, `.venv`, `var/`,
   `honest-test/`, research CSV/JSON files and `.env` never enter the build. Requires BuildKit
   (default in current Docker).
-* **`scheduler`** – long-running loop, `restart: unless-stopped`, read-only root fs + tmpfs `/tmp`,
-  all capabilities dropped, data in the named volume `ts-data`.
+* **`scheduler`** – long-running loop (same tick logic: due market runs + maintenance jobs),
+  `restart: unless-stopped`, read-only root fs + tmpfs `/tmp`, all capabilities dropped, data in the
+  named volume `ts-data`.
 * **`dashboard`** – mounts `ts-data` **read-only**; every 5 min it snapshots the state into tmpfs,
   runs `python -m trading_system report` on the snapshot and serves it with the stdlib
   `http.server` at <http://127.0.0.1:8080/> (localhost only).
 * **`dashboard-streamlit`** (profile `streamlit`) – optional Streamlit UI at <http://127.0.0.1:8501/>,
   image built with the `dashboard` extra: `docker compose --profile streamlit up -d dashboard-streamlit`.
-* **`backup`** (profile `tools`) – one-shot; schedule it from the host, e.g. cron
-  `0 6 * * * cd /path/to/deploy/docker && docker compose --profile tools run --rm backup`.
-  Archives go to the separate `ts-backups` volume; copy them off-host.
+* **`backup`** (profile `tools`) – optional one-shot backup into the separate `ts-backups` volume
+  (the `scheduler` loop already makes a daily rotated backup as a maintenance job, under `var/backups` in `ts-data`);
+  copy archives off-host.
 
 Operate via `docker compose exec scheduler python -m trading_system <command>`, e.g.
 `status`, `kill-switch on --reason "maintenance"`.
@@ -148,55 +152,63 @@ Uninstall: `docker compose down` (keeps volumes) or `docker compose down -v` (**
 
 ## 3. systemd (Linux)
 
+Per-user (no root; like the Windows task):
+
+```bash
+scripts/install.sh                       # venv, deps, validate, ~/.config/systemd/user tick timer, smoke tick
+loginctl enable-linger "$USER"           # once: keep ticking while logged out
+```
+
+System-wide, hardened (service user `trading`):
+
 ```bash
 sudo git clone <repo> /opt/paper-trading-demo
 sudo python3.12 -m venv /opt/paper-trading-demo/.venv
 sudo /opt/paper-trading-demo/.venv/bin/pip install '/opt/paper-trading-demo[keyring]'
 sudo /opt/paper-trading-demo/deploy/systemd/install.sh --dry-run   # preview
-sudo /opt/paper-trading-demo/deploy/systemd/install.sh             # timers mode (default)
+sudo /opt/paper-trading-demo/deploy/systemd/install.sh             # tick mode (default)
 sudoedit /etc/trading-system/env                                    # secrets, mode 0640 root:trading
 ```
 
-`install.sh` creates the `trading` system user, `var/` (the only writable path for the units),
-`/etc/trading-system/env` from the template, copies the units to `/etc/systemd/system`
-(rewriting paths for `--app-dir`), runs `daemon-reload`, validates the config as the service user,
-and enables the timers. Options: `--mode timers|scheduler`, `--app-dir`, `--user`,
-`--skip-validate`, `--no-start`, `--dry-run`.
+(`scripts/install.sh --system` does the venv/deps steps and then calls `deploy/systemd/install.sh`.)
+`deploy/systemd/install.sh` creates the `trading` user, `var/` (the only writable path),
+`/etc/trading-system/env` from the template, installs the units (rewriting paths for `--app-dir`),
+removes legacy per-market/backup units, validates the config as the service user and enables the
+timer. Options: `--mode tick|scheduler`, `--app-dir`, `--user`, `--skip-validate`, `--no-start`,
+`--dry-run`.
 
 | Unit | Schedule / role |
 | --- | --- |
-| `trading-system-in.timer` → `.service` | `Mon..Fri 16:15 Asia/Kolkata`, `Persistent=true` |
-| `trading-system-us.timer` → `.service` | `Mon..Fri 16:30 America/New_York`, `Persistent=true` (DST-correct, one trigger) |
-| `trading-system-backup.timer` → `.service` | `06:00 Asia/Kolkata` daily |
+| `trading-system-tick.timer` → `.service` | `OnCalendar=*:0/15`, `OnBootSec=2min`, `Persistent=true` (catches up after suspend/off) → `scheduler --once` |
 | `trading-system-scheduler.service` | alternative long-running loop (`--mode scheduler`) |
 
-**Use either the market timers or the scheduler service, not both** — the units declare
-`Conflicts=` so starting one stops the other. Services are `Type=oneshot` with
-`TimeoutStartSec=2h`, `--if-due`, and hardening (`NoNewPrivileges`, `ProtectSystem=strict`,
-`ReadWritePaths=<app>/var`, `ProtectHome`, `PrivateTmp`, …). Time-zone suffixes in `OnCalendar`
-need systemd ≥ 235. Ad-hoc backups: `deploy/linux/backup.sh --keep-last 30`.
+**Use either the tick timer or the scheduler service, not both** (`Conflicts=`). The tick service is
+`Type=oneshot`, `TimeoutStartSec=2h`, hardened (`NoNewPrivileges`, `ProtectSystem=strict`,
+`ReadWritePaths=<app>/var`, `ProtectHome`, `PrivateTmp`, …). Backups are a maintenance job (no
+backup timer); ad-hoc: `deploy/linux/backup.sh --keep-last 30`.
 
 Uninstall:
 
 ```bash
-sudo systemctl disable --now trading-system-{in,us,backup}.timer trading-system-scheduler.service
+sudo systemctl disable --now trading-system-tick.timer trading-system-scheduler.service
 sudo rm /etc/systemd/system/trading-system-*.{service,timer} && sudo systemctl daemon-reload
+# per-user: systemctl --user disable --now trading-system-tick.timer; rm ~/.config/systemd/user/trading-system-tick.*
 ```
 
 ## Verifying any deployment
 
 ```text
-python -m trading_system schedule          # next due run per market (exchange + local time)
-python -m trading_system status --json     # last runs, locks, kill switch
-python -m trading_system health            # exit 0 if the heartbeat is fresh
+python -m trading_system status            # kill switch, health, last tick, last/next run, maintenance jobs
+python -m trading_system schedule          # run zone, close, catch-up, next due run per market (IST)
+python -m trading_system maintenance --list
+python -m trading_system health            # exit 0 if the heartbeat (last tick) is < 30 min old
 python -m trading_system config validate   # effective config incl. env overrides (secrets redacted: config show)
 python -m trading_system report            # var/<env>/reports/dashboard.html
 python -m trading_system run-daily --market IN --dry-run --demo   # end-to-end smoke test
 ```
 
-With Task Scheduler the heartbeat is only refreshed by runs, so `health` needs a threshold that spans
-weekends (the optional health task uses 72 h); with Docker/systemd `scheduler` it is refreshed every
-poll (5 min).
+Every tick refreshes the heartbeat, so `health` works with the default 30-minute threshold on all
+three options (the old 72-hour Task Scheduler workaround is gone).
 
 Emergency stop on any option: `python -m trading_system kill-switch on --reason "<why>"`.
 Restore: `python -m trading_system restore var/backups/<archive> --target <dir>`.

@@ -7,7 +7,8 @@ Everything here is **paper-first**: live trading needs two explicit opt-ins.
 
 ```mermaid
 flowchart LR
-    T[Task Scheduler / systemd timer / scheduler loop] -->|run-daily --if-due| O[Orchestrator]
+    T[Tick task every 15 min / systemd timer / scheduler loop] -->|scheduler --once| O[Orchestrator]
+    O --> MJ[maintenance jobs]
     O -->|run lock| S[(ops.sqlite)]
     O --> P[Pipeline]
     P --> D[data_refresh] --> Q[quality_gate] --> ST[strategy_targets] --> OP[order_planning]
@@ -16,6 +17,24 @@ flowchart LR
     P --> A[AlertManager] --> N[console / file / email / webhook]
     RP --> H[dashboard.html]
 ```
+
+## Install (one command, then hands-off)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1      # Windows (default)
+```
+```bash
+scripts/install.sh                                                # Linux (per-user systemd timer)
+```
+
+The installer creates `.venv`, installs the package, validates the config,
+creates `var/<env>/`, registers the single **Tick** task (every 15 minutes, at
+logon and on resume from sleep; systemd: a 15-minute timer), runs one tick as a
+smoke test and prints `status`. It is idempotent (re-run after `git pull`) and
+can only select `paper` (default), `sandbox` or `backtest`: it never enables
+live trading. Afterwards nothing has to be changed by hand: run times follow
+the exchange calendars and U.S. DST automatically, missed runs are caught up or
+alerted, backups rotate, and failures alert.
 
 ## Quick start (paper smoke test)
 
@@ -38,7 +57,7 @@ Layers, lowest to highest precedence:
 2. `trading_system/ops/environments/<env>.toml` (`backtest`, `paper`, `sandbox`, `live`)
 3. User file `--config FILE` or `TS_CONFIG_FILE`, then `<stem>.<env>.toml` beside it
 4. Environment variables `TS__SECTION__KEY=value` (e.g. `TS__LOGGING__LEVEL=DEBUG`,
-   `TS__SCHEDULE__IN__RUN_TIME=16:30`, lists as `a,b` or JSON)
+   `TS__SCHEDULE__IN__RUN_TIME=19:30`, lists as `a,b` or JSON)
 5. CLI overrides (`--log-level`)
 
 Validation runs at startup and fails closed (exit code 3): unknown keys (typo
@@ -81,12 +100,13 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | Command | Purpose |
 |---|---|
 | `run-daily --market IN\|US [--date D] [--if-due] [--force] [--dry-run] [--demo]` | Run the pipeline |
-| `scheduler [--once] [--demo]` | Long-running loop: runs each market when due (containers) |
-| `status [--json]` | Kill switch, health, last run and next run per market |
+| `scheduler [--once] [--demo]` | One tick (`--once`, what the 15-minute OS timer runs) or a long-running loop (containers): every due market session, then the due maintenance jobs |
+| `maintenance [--list] [--job NAME] [--force]` | Run due maintenance jobs now (`--job` implies `--force`); exit 1 if any failed |
+| `status [--json]` | Kill switch, health, last tick, last/next run per market, maintenance job state |
 | `kill-switch on\|off\|status --reason TEXT` | Halt / resume order sending |
 | `reconcile --market M [--date D]` | Reconcile with the broker and snapshot positions |
 | `report [--output PATH] [--refresh MARKET]` | Write the static HTML dashboard |
-| `schedule` | Due status and next run times (exchange time and IST) |
+| `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
 | `backup [--dest D] [--keep-last N] [--max-age-days N]` | Verified zip of state + logs + `paths.backup_extra` |
@@ -133,19 +153,77 @@ Safety invariants enforced by the pipeline regardless of components:
 
 ## Scheduling
 
-Run times are exchange-local so U.S. DST is automatic:
+One periodic, idempotent **tick** (`python -m trading_system scheduler --once`)
+is the only thing the OS runs: Windows Task Scheduler task `\TradingSystem\Tick`
+(every 15 min + at logon + on resume from sleep + at startup when installed
+elevated), a systemd timer (`*:0/15`, `OnBootSec`, `Persistent=true`), or the
+long-running `scheduler` loop in Docker. Each tick asks the exchange calendars
+what is due, runs those market sessions, then runs the due maintenance jobs.
+Trigger times therefore do not matter and the machine may be in any time zone.
 
-| Market | Run time | IST |
+Each session runs at the first `run_time` (wall clock in `run_timezone`) at or
+after the session's close (the configured `session_close` in the exchange zone,
+or the calendar's actual close if later). Defaults:
+
+| Market | Session close | Run (IST) | Catch-up until (IST) | Next open (IST) |
+|---|---|---|---|---|
+| IN (NSE) | 15:30 IST (Muhurat 2026: 16:15) | 19:00 same day (after bhavcopy) | 08:00 next day (`max_catchup_hours = 13`) | 09:15 |
+| US (NYSE) | 16:00 ET = 01:30 IST (EDT, Mar-Nov) / 02:30 IST (EST, Nov-Mar); 13:00 ET early closes | 09:00 the next morning | 18:00 (`max_catchup_hours = 9`) | 19:00 (EDT) / 20:00 (EST) |
+
+**DST**: close times are exchange-local and converted with the tz database
+(`zoneinfo`; `tzdata` on Windows), so when the U.S. switches (2nd Sunday of March,
+1st Sunday of November) the close moves between 01:30 and 02:30 IST while the
+run stays at 09:00 IST, always after the close and well before the next open.
+Nothing is hard-coded as an IST offset; nothing needs changing twice a year.
+`tests/ops/test_schedule_dst.py` checks every U.S. session 2026-2028 and every NSE
+session 2026 (incl. early closes, Muhurat and Budget-day sessions);
+`tests/ops/test_scheduler_sleep.py` simulates 15-minute ticks through the
+2027-03-14 switch.
+
+**Calendars**: sessions come from `trading_system.data.calendars` (official NSE
+holiday list + special sessions, rule-based NYSE holidays/early closes). Years
+not yet covered (e.g. the next NSE year before the calendar-sync job fetches it)
+fall back to weekdays with a warning. `schedule.<M>.holidays_file` adds extra
+closed dates; `Components.calendar` is re-checked at run time.
+
+**Due rule** (`scheduler --once`, `run-daily --if-due`): the latest session whose
+run time has passed, still inside its catch-up window, not yet succeeded and
+without submitted orders. Consequences:
+
+* Laptop asleep across a run time: the first tick inside the window (resume
+  trigger, 15-minute repetition, logon) runs it exactly once.
+* Woken after the window: the session is **not** traded (stale data, too close to
+  the next open); the `missed_runs` job alerts once and the next session
+  rebalances per the strategy cadence.
+* Failed/blocked attempts that sent no orders (data source outage, data-quality
+  gate, kill switch) are retried automatically with backoff 15, 30, 60, 120 min
+  inside the window; sessions with submitted orders are never retried
+  automatically.
+* Overlapping ticks (resume + timer, or two processes) cannot both run a session:
+  the SQLite run lock (`in_progress`) refuses the second; the Windows task also
+  uses `MultipleInstancesPolicy=IgnoreNew`.
+
+## Maintenance jobs (self-health)
+
+Every tick runs the due jobs registered in `trading_system/app/jobs/*`
+(auto-discovered). State (last success/error, failure streak) is kept in
+`var/<env>/state/maintenance.json`, so cadences survive restarts and catch up
+after sleep. Jobs never place or modify orders. A failing job is retried every
+tick but alerted once per failure streak (then at most daily) and once on
+recovery. Inspect with `maintenance --list` or `status`; run one now with
+`maintenance --job NAME`; disable with `[maintenance] skip_jobs = ["name"]` (or
+`enabled = false` to run none from the scheduler).
+
+| Job | Cadence | What it does |
 |---|---|---|
-| IN (NSE) | 16:15 Asia/Kolkata, Mon-Fri | 16:15 |
-| US (NYSE) | 16:30 America/New_York, Mon-Fri | 02:00 next day (EDT, Mar-Nov) / 03:00 (EST, Nov-Mar) |
+| `missed_runs` | hourly | For each market, any session (since the first check) whose whole run window passed with no recorded run -> one WARNING "missed run for <market> <session> (machine asleep/off?) - not traded; next session will rebalance per schedule". Never trades. |
+| `backup` | daily | Verified backup of state/logs/`paths.backup_extra` with retention (`[backup] keep_last`, `max_age_days`); failure alerts. |
+| `disk_space` | daily | WARNING when the `var/` volume has less than `[health] min_free_gb` (2) free. |
+| `daily_heartbeat` | daily | INFO "still alive" summary: last/next run per market, kill switch, free disk. |
+| calendar / rate jobs | per module | Calendar sync and rate-staleness checks owned by the data/reference packages. |
 
-`--if-due` runs only when the latest session's run time has passed, it is
-within `max_catchup_hours` (default 16h; stale sessions are never traded) and it
-has not already succeeded. OS schedulers therefore trigger generously (Windows:
-US at 02:05 and 03:05 IST, IN at 16:20 and 18:30 IST and at logon) and duplicates
-are no-ops. Holidays: `schedule.<M>.holidays_file` (one ISO date per line) and/or
-`Components.calendar` from the data package.
+The tick also writes `heartbeat.json` (`last_tick`, outcomes, jobs run, next
+runs); `health` fails when it is older than `[health] stale_after_minutes` (30).
 
 ## Run locks, history and health
 
@@ -169,7 +247,7 @@ are no-ops. Holidays: `schedule.<M>.holidays_file` (one ISO date per line) and/o
   (flagging if orders had already been sent); a manual `run-daily` on a session
   with submitted orders is refused with exit code 2 and an alert.
 * Every step is recorded (`steps` table) with timings, output and traceback.
-* `heartbeat.json` is updated at each step and by the scheduler loop.
+* `heartbeat.json` is updated at each step and by every scheduler tick (`last_tick`).
 * Logs: JSON lines in `var/<env>/logs/trading-system.jsonl` (rotating) with
   `run_id`, `market`, `step`, `session_date`, `mode` on every record.
 
@@ -184,6 +262,9 @@ are no-ops. Holidays: `schedule.<M>.holidays_file` (one ISO date per line) and/o
 | Data-quality gate failed | ERROR | all |
 | Reconciliation breaks | ERROR | all |
 | Daily summary | INFO (WARNING if not succeeded) | console/file; email/webhook from WARNING |
+| Missed run (window passed with no run), low disk space | WARNING | all |
+| Maintenance job failed (once per streak, then daily) | ERROR | all |
+| Maintenance job recovered, daily heartbeat | INFO | console/file |
 
 Channels fail independently; if every channel fails the alert is written to
 stderr. All alerts are also stored as events (dashboard) and in `alerts.jsonl`.
@@ -201,12 +282,12 @@ risk/kill-switch/reconcile events and run history. It is static, script-free
 
 ### Start / stop
 
-* **Windows**: `deploy\windows\install-tasks.ps1` registers tasks; stop with
-  `Disable-ScheduledTask -TaskPath \TradingSystem\ -TaskName *` (re-enable with
-  `Enable-ScheduledTask`); remove with `uninstall-tasks.ps1`.
+* **Windows**: `scripts\install.ps1` (or `deploy\windows\install-tasks.ps1`) registers
+  `\TradingSystem\Tick`; pause with `Disable-ScheduledTask -TaskPath \TradingSystem\ -TaskName Tick`
+  (resume with `Enable-ScheduledTask`); remove with `deploy\windows\uninstall-tasks.ps1`.
 * **Docker**: `docker compose -f deploy/docker/docker-compose.yml up -d` / `down`.
-* **systemd**: `systemctl enable --now trading-system-in.timer trading-system-us.timer`;
-  stop with `systemctl stop <timer>`.
+* **systemd**: `scripts/install.sh` (per-user) or `sudo deploy/systemd/install.sh`
+  (system-wide); pause with `systemctl [--user] stop trading-system-tick.timer`.
 * Verify: `python -m trading_system status` and `schedule`.
 
 Stopping the scheduler does not cancel broker orders already sent; use the
@@ -240,7 +321,8 @@ to the other read-only commands (`status`, `schedule`, `health`, `report`,
 | `blocked` by data quality | Inspect issues in alert/dashboard; refresh data; re-run. Do not `--force` past bad data. |
 | `in_progress` but the process died | Wait for `locks.stale_after_minutes` or confirm the PID is gone; the next trigger marks it `abandoned`. |
 | Reconciliation breaks | Engage kill switch; compare broker statement with positions; fix ledger via OMS tools; `reconcile --market M` until clean; release. |
-| Missed run (machine off) | Within the catch-up window the next trigger runs it; after that, decide manually: `run-daily --market M --date YYYY-MM-DD --force` (consider `--dry-run` first). |
+| Missed run (machine off) | Within the catch-up window the next tick runs it automatically. After the window you get one "missed run" alert and nothing is traded; usually do nothing (the next session rebalances). To trade it anyway: `run-daily --market M --date YYYY-MM-DD --force` (consider `--dry-run` first). |
+| Maintenance job failing | `maintenance --list` / `status` show the error; fix, then `maintenance --job NAME`. |
 | Corrupted/lost state | Stop schedulers, engage kill switch, `restore <archive> --target <staging dir>`, inspect, then copy into `var/<env>/state`; `reconcile`; release. |
 | Alerts not arriving | `config validate`; check `alerts.jsonl` (always written when `file` channel is on) and stderr for `ALL NOTIFIERS FAILED`. |
 
@@ -265,8 +347,9 @@ run reports `blocked` instead of failing mid-way.
 copied via the online backup API, a SHA-256 manifest verified on creation, and
 retention (`backup.keep_last` newest always kept; older than
 `backup.max_age_days` pruned). Add research/forward ledgers through
-`paths.backup_extra`. Scheduled daily by the deployment scripts. Copy archives
-off-machine (OneDrive/S3) for disaster recovery.
+`paths.backup_extra`. Runs daily as the `backup` maintenance job of the tick
+(no separate task/timer); `backup` / `maintenance --job backup` run it now. Copy
+archives off-machine (OneDrive/S3) for disaster recovery.
 
 ## Development
 
@@ -277,11 +360,13 @@ pre-commit install            # optional hooks (.pre-commit-config.yaml)
 
 ## Known limitations
 
-* No exchange calendar ships with ops: holidays come from `holidays_file` or the
-  data package's `Components.calendar`; the weekday fallback trades nothing on
-  weekends only.
+* Exchange calendars come from the data package; a year it does not cover yet
+  (e.g. next year's NSE list before calendar sync fetches it) falls back to
+  weekdays (warning logged); `Components.calendar` still skips holidays at run time.
+* A session whose catch-up window passed while the machine was off is not traded
+  automatically (alerted instead).
 * SQLite state assumes a single host; use one scheduler per environment.
-* The scheduler loop and OS timers are alternatives; running both is safe
+* The scheduler loop and the OS tick timer are alternatives; running both is safe
   (locks) but noisy.
 * The static dashboard is regenerated after runs, not live; use Streamlit for ad-hoc views.
 * Email/webhook delivery is best-effort with retries; there is no paging escalation.
