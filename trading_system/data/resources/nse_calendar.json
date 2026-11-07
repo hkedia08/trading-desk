@@ -1,0 +1,140 @@
+{
+  "exchange": "NSE",
+  "segment": "CM",
+  "timezone": "Asia/Kolkata",
+  "regular_hours": {
+    "open": "09:15",
+    "close": "15:30"
+  },
+  "years": {
+    "2024": {
+      "source": "NSE cash-market holiday circulars (curated)",
+      "verification": "Cross-checked 2026-11-07: every 2024-01-01..2026-11-06 sec_bhavdata_full archive file was fetched and its embedded DATE1 compared with the requested date; weekday non-sessions and weekend sessions match this resource exactly.",
+      "holidays": {
+        "2024-01-22": "Special holiday (Shri Ram Lalla Pran Pratishtha)",
+        "2024-01-26": "Republic Day",
+        "2024-03-08": "Mahashivratri",
+        "2024-03-25": "Holi",
+        "2024-03-29": "Good Friday",
+        "2024-04-11": "Id-Ul-Fitr (Ramadan Eid)",
+        "2024-04-17": "Shri Ram Navami",
+        "2024-05-01": "Maharashtra Day",
+        "2024-05-20": "General Parliamentary Elections (Mumbai)",
+        "2024-06-17": "Bakri Id",
+        "2024-07-17": "Muharram",
+        "2024-08-15": "Independence Day",
+        "2024-10-02": "Mahatma Gandhi Jayanti",
+        "2024-11-01": "Diwali Laxmi Pujan (Muhurat session only)",
+        "2024-11-15": "Gurunanak Jayanti",
+        "2024-11-20": "Maharashtra Legislative Assembly Elections",
+        "2024-12-25": "Christmas"
+      }
+    },
+    "2025": {
+      "source": "NSE cash-market holiday circulars (curated)",
+      "verification": "Cross-checked 2026-11-07: every 2024-01-01..2026-11-06 sec_bhavdata_full archive file was fetched and its embedded DATE1 compared with the requested date; weekday non-sessions and weekend sessions match this resource exactly.",
+      "holidays": {
+        "2025-02-26": "Mahashivratri",
+        "2025-03-14": "Holi",
+        "2025-03-31": "Id-Ul-Fitr (Ramadan Eid)",
+        "2025-04-10": "Shri Mahavir Jayanti",
+        "2025-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+        "2025-04-18": "Good Friday",
+        "2025-05-01": "Maharashtra Day",
+        "2025-08-15": "Independence Day",
+        "2025-08-27": "Ganesh Chaturthi",
+        "2025-10-02": "Mahatma Gandhi Jayanti / Dussehra",
+        "2025-10-21": "Diwali Laxmi Pujan (Muhurat session only)",
+        "2025-10-22": "Diwali Balipratipada",
+        "2025-11-05": "Prakash Gurpurb Sri Guru Nanak Dev",
+        "2025-12-25": "Christmas"
+      }
+    },
+    "2026": {
+      "source": "https://www.nseindia.com/api/holiday-master?type=trading",
+      "fetched_at_ist": "2026-11-07T15:11:02.838912+05:30",
+      "payload_sha256": "4fefdac0a8664e5f7c0f56179209a6e6a59f1eadd9eb6eab3083445d28bbb111",
+      "verification": "Cross-checked 2026-11-07: every 2024-01-01..2026-11-06 sec_bhavdata_full archive file was fetched and its embedded DATE1 compared with the requested date; weekday non-sessions and weekend sessions match this resource exactly. Future 2026 dates are from the official list only.",
+      "holidays": {
+        "2026-01-15": "Municipal Corporation Election - Maharashtra",
+        "2026-01-26": "Republic Day",
+        "2026-02-15": "Mahashivratri",
+        "2026-03-03": "Holi",
+        "2026-03-21": "Id-Ul-Fitr (Ramadan Eid)",
+        "2026-03-26": "Shri Ram Navami",
+        "2026-03-31": "Shri Mahavir Jayanti",
+        "2026-04-03": "Good Friday",
+        "2026-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+        "2026-05-01": "Maharashtra Day",
+        "2026-05-28": "Bakri Id",
+        "2026-06-26": "Muharram",
+        "2026-08-15": "Independence Day",
+        "2026-09-14": "Ganesh Chaturthi",
+        "2026-10-02": "Mahatma Gandhi Jayanti",
+        "2026-10-20": "Dussehra",
+        "2026-11-08": "Diwali Laxmi Pujan*",
+        "2026-11-10": "Diwali-Balipratipada",
+        "2026-11-24": "Prakash Gurpurb Sri Guru Nanak Dev",
+        "2026-12-25": "Christmas"
+      }
+    }
+  },
+  "special_sessions": [
+    {
+      "date": "2024-01-20",
+      "open": "09:15",
+      "close": "15:30",
+      "description": "Saturday full trading session",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2024-03-02",
+      "open": "09:15",
+      "close": "12:30",
+      "description": "Saturday special live session (primary 09:15-10:00, DR site 11:30-12:30)",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2024-05-18",
+      "open": "09:15",
+      "close": "12:30",
+      "description": "Saturday special live session (primary 09:15-10:00, DR site 11:30-12:30)",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2024-11-01",
+      "open": "18:00",
+      "close": "19:00",
+      "description": "Muhurat trading",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2025-02-01",
+      "open": "09:15",
+      "close": "15:30",
+      "description": "Saturday Union Budget session",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2025-10-21",
+      "open": "13:45",
+      "close": "14:45",
+      "description": "Muhurat trading",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2026-02-01",
+      "open": "09:15",
+      "close": "15:30",
+      "description": "Sunday Union Budget session",
+      "source": "NSE circular; bhavcopy DATE1 verified"
+    },
+    {
+      "date": "2026-11-08",
+      "open": "14:20",
+      "close": "16:15",
+      "description": "Muhurat trading",
+      "source": "https://nsearchives.nseindia.com/content/circulars/CMTR76941.pdf"
+    }
+  ]
+}
