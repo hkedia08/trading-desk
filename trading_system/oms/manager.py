@@ -14,7 +14,7 @@ from trading_system.core.models import (
 )
 
 from ..broker.audit import AuditLog
-from ..broker.errors import BrokerError, OrderRejectedError, TransientBrokerError, UnknownOrderError
+from ..broker.errors import BrokerError, TransientBrokerError, UnknownOrderError
 from ..broker.ratelimit import RateLimiter
 from ..broker.rounding import floor_to_lot
 from ..broker.serialization import order_to_dict
@@ -137,6 +137,8 @@ class OrderManager:
         if record.attempts == 0:
             self._transition(cid, absent_status, detail, reasons=reasons)
             return self.store.require(cid)
+        # Persist the intent first so resume_pending() can never resend this order.
+        self.store.request_withdrawal(cid, absent_status, detail)
         try:
             self.broker.cancel(cid)
             self._log("broker_cancel_ok", cid, detail=detail)
@@ -195,6 +197,11 @@ class OrderManager:
             self._log("order_created", order.client_order_id, order=order_to_dict(order))
         else:
             order = existing.order  # resume a NEW order exactly as persisted
+            pending = self.store.withdrawal(order.client_order_id)
+            if pending is not None:
+                target, detail = pending
+                self._log("submit_blocked_withdrawal_pending", order.client_order_id, detail=detail)
+                return self._withdraw(order.client_order_id, target, detail)
         cid = order.client_order_id
 
         if self.risk.kill_switch_active():
@@ -237,8 +244,9 @@ class OrderManager:
             except BrokerError as exc:
                 self.store.record_attempt(cid, str(exc))
                 sent_before = attempt > 1 or (existing is not None and existing.attempts > 0)
-                if sent_before and not isinstance(exc, OrderRejectedError):
-                    # An earlier attempt may have placed the order; never assume it is absent.
+                if sent_before:
+                    # An earlier attempt may have placed the order (e.g. Alpaca 422 duplicate whose
+                    # lookup failed); never mark it REJECTED unless the broker confirms it is absent.
                     status = self._probe_broker(cid)
                     if status is None:
                         self._log("submit_ambiguous", cid, attempt=attempt, error=str(exc))

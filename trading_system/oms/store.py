@@ -135,6 +135,12 @@ CREATE TABLE IF NOT EXISTS reconciliations (
     ok INTEGER NOT NULL,
     report_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS withdrawals (
+    client_order_id TEXT PRIMARY KEY,
+    target_status TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    requested_at TEXT NOT NULL
+);
 """
 
 
@@ -259,6 +265,17 @@ class OmsStore:
     def set_error(self, client_order_id: str, error: str | None) -> None:
         with self.transaction() as conn:
             conn.execute("UPDATE orders SET last_error=? WHERE client_order_id=?", (error, client_order_id))
+
+    def request_withdrawal(self, client_order_id: str, target: OrderStatus, detail: str) -> None:
+        """Durably record that a NEW order must never be (re)sent; first request wins."""
+        with self.transaction() as conn:
+            conn.execute("INSERT OR IGNORE INTO withdrawals VALUES (?,?,?,?)",
+                         (client_order_id, target.value, detail, self._clock().isoformat()))
+
+    def withdrawal(self, client_order_id: str) -> tuple[OrderStatus, str] | None:
+        row = self._conn.execute("SELECT target_status, detail FROM withdrawals WHERE client_order_id=?",
+                                 (client_order_id,)).fetchone()
+        return None if row is None else (OrderStatus(row[0]), str(row[1]))
 
     def events(self, client_order_id: str | None = None) -> list[OrderEvent]:
         query = "SELECT client_order_id, from_status, to_status, at, detail FROM order_events"
