@@ -8,6 +8,7 @@ Exit code is non-zero if any gate fails. Runs every gate even after a failure.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import subprocess
 import sys
 import time
@@ -42,6 +43,13 @@ def main() -> int:
         if args.cov:
             cmd += ["--cov=trading_system", "--cov-report=term-missing:skip-covered"]
         results["pytest"] = run("pytest", cmd)
+        research = sorted(p.name for p in (ROOT / "honest-test").glob("test_*.py"))
+        if research and importlib.util.find_spec("backtesting") is not None:
+            results["research"] = run("research tests", [py, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                                                         "--rootdir", "honest-test",
+                                                         *[f"honest-test/{n}" for n in research]])
+        elif research:
+            print("\n=== research tests: SKIPPED (pip install backtesting to run honest-test/test_*.py)")
     print("\nSummary: " + ", ".join(f"{k}={'ok' if v else 'FAILED'}" for k, v in results.items()))
     return 0 if all(results.values()) else 1
 
