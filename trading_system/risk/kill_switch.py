@@ -1,0 +1,163 @@
+"""Latching kill switch that survives restarts and needs a reasoned manual reset.
+
+Activation sources:
+* programmatic: :meth:`KillSwitch.activate` (also used by portfolio breaches);
+* operator flag file: creating ``kill_switch_flag_path`` (e.g. ``echo why > KILL``).
+
+Once observed, activation is latched into the JSON state file, so deleting the
+flag file does not re-enable trading. Only :meth:`KillSwitch.reset` with a
+non-empty reason and actor clears it. An unreadable state file is treated as
+active (fail closed).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from ._io import atomic_write_json
+from .audit import RiskAuditLog
+
+MIN_RESET_REASON_LENGTH = 5
+
+
+class KillSwitchError(RuntimeError):
+    """Raised for invalid kill switch operations, e.g. a reset without a reason."""
+
+
+@dataclass(frozen=True)
+class KillSwitchStatus:
+    active: bool
+    reason: str | None = None
+    source: str | None = None
+    activated_at: str | None = None
+    activated_by: str | None = None
+    last_reset_at: str | None = None
+    last_reset_by: str | None = None
+    last_reset_reason: str | None = None
+
+
+class KillSwitch:
+    def __init__(self, state_path: str | os.PathLike[str] | None = None,
+                 flag_path: str | os.PathLike[str] | None = None,
+                 audit: RiskAuditLog | None = None,
+                 clock: Callable[[], datetime] | None = None) -> None:
+        self.state_path = Path(state_path) if state_path is not None else None
+        self.flag_path = Path(flag_path) if flag_path is not None else None
+        self._audit = audit
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._lock = threading.RLock()
+        self._memory: dict[str, Any] = {"active": False}
+
+    def _read(self) -> dict[str, Any]:
+        if self.state_path is None:
+            return dict(self._memory)
+        if not self.state_path.exists():
+            return {"active": False}
+        try:
+            data = json.loads(self.state_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("active"), bool):
+                raise ValueError("missing boolean 'active'")
+            return data
+        except (OSError, ValueError) as exc:
+            return {"active": True, "reason": f"kill switch state unreadable ({exc}); failing closed",
+                    "source": "corrupt_state", "_corrupt": True}
+
+    def _write(self, data: dict[str, Any]) -> None:
+        if self.state_path is None:
+            self._memory = dict(data)
+        else:
+            atomic_write_json(self.state_path, data)
+
+    def _flag_reason(self) -> str | None:
+        if self.flag_path is None or not self.flag_path.exists():
+            return None
+        try:
+            text = self.flag_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            text = ""
+        return text or f"flag file present: {self.flag_path}"
+
+    def status(self) -> KillSwitchStatus:
+        with self._lock:
+            data = self._read()
+            flag = self._flag_reason()
+            if flag is not None and not data.get("active"):
+                self.activate(flag, actor="flag_file", source="flag_file")
+                data = self._read()
+            return KillSwitchStatus(
+                active=bool(data.get("active")),
+                reason=data.get("reason"),
+                source=data.get("source"),
+                activated_at=data.get("activated_at"),
+                activated_by=data.get("activated_by"),
+                last_reset_at=data.get("last_reset_at"),
+                last_reset_by=data.get("last_reset_by"),
+                last_reset_reason=data.get("last_reset_reason"),
+            )
+
+    def is_active(self) -> bool:
+        return self.status().active
+
+    def activate(self, reason: str, actor: str = "system", source: str = "programmatic") -> KillSwitchStatus:
+        if not reason or not reason.strip():
+            raise KillSwitchError("kill switch activation requires a reason")
+        with self._lock:
+            current = self._read()
+            if current.get("active") and not current.get("_corrupt"):
+                return self._status_from(current)
+            data = {k: v for k, v in current.items() if k.startswith("last_reset")}
+            data.update({
+                "active": True, "reason": reason.strip(), "source": source,
+                "activated_at": self._clock().isoformat(), "activated_by": actor,
+            })
+            self._write(data)
+            if self._audit is not None:
+                self._audit.append("kill_switch_activated",
+                                   {"reason": reason.strip(), "actor": actor, "source": source})
+            return self._status_from(data)
+
+    def reset(self, reason: str, actor: str) -> KillSwitchStatus:
+        reason = (reason or "").strip()
+        actor = (actor or "").strip()
+        if len(reason) < MIN_RESET_REASON_LENGTH:
+            raise KillSwitchError(f"reset requires an explicit reason of at least {MIN_RESET_REASON_LENGTH} characters")
+        if not actor:
+            raise KillSwitchError("reset requires the operator name (actor)")
+        with self._lock:
+            previous = self._read()
+            if self.flag_path is not None and self.flag_path.exists():
+                try:
+                    self.flag_path.unlink()
+                except OSError as exc:
+                    raise KillSwitchError(f"cannot remove flag file {self.flag_path}: {exc}") from exc
+            data = {
+                "active": False,
+                "last_reset_at": self._clock().isoformat(),
+                "last_reset_by": actor,
+                "last_reset_reason": reason,
+            }
+            self._write(data)
+            if self._audit is not None:
+                self._audit.append("kill_switch_reset", {
+                    "reason": reason, "actor": actor,
+                    "was_active": bool(previous.get("active")),
+                    "previous_reason": previous.get("reason"),
+                    "previous_source": previous.get("source"),
+                })
+            return self._status_from(data)
+
+    @staticmethod
+    def _status_from(data: dict[str, Any]) -> KillSwitchStatus:
+        return KillSwitchStatus(
+            active=bool(data.get("active")), reason=data.get("reason"), source=data.get("source"),
+            activated_at=data.get("activated_at"), activated_by=data.get("activated_by"),
+            last_reset_at=data.get("last_reset_at"), last_reset_by=data.get("last_reset_by"),
+            last_reset_reason=data.get("last_reset_reason"),
+        )
