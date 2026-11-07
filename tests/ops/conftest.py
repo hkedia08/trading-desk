@@ -42,7 +42,9 @@ class Clock:
 
 
 def base_env(home: Path, **extra: str) -> dict[str, str]:
-    env = {"TS_HOME": str(home), "TS__SECRETS__USE_KEYRING": "false", "TS__LOGGING__CONSOLE": "false"}
+    # Ops tests are hermetic: never reach the production factory (network data) by default.
+    env = {"TS_HOME": str(home), "TS__SECRETS__USE_KEYRING": "false", "TS__LOGGING__CONSOLE": "false",
+           "TS__PIPELINE__COMPONENTS_FACTORY": ""}
     env.update(extra)
     return env
 

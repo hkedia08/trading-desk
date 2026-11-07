@@ -1,0 +1,91 @@
+# Risk limits for the U.S. paper/sandbox account. Paths are injected by the application factory.
+# Long-only cash; RBI LRS does not permit overseas margin, so leverage is impossible by config.
+version = 1
+allowed_modes = ["BACKTEST", "PAPER", "SANDBOX"]   # LIVE intentionally absent
+
+[limits]
+max_position_weight = "0.10"        # any single stock <= 10% (satellite names ~0.2%)
+max_gross_exposure = "1.0"
+max_order_pct_equity = "0.60"
+max_orders_per_day = 120            # initial build ~54 orders; month-end rebalance more
+max_turnover_pct_per_day = "2.0"
+price_collar_pct = "0.05"
+market_order_price_buffer_pct = "0.01"   # MOO buys sized at last close + 1%
+cash_buffer_pct = "0"               # the planner already keeps 2% of equity in cash
+duplicate_window_seconds = 300
+max_positions = 60                  # 50 stocks + SPY + up to 3 ETFs
+max_order_age_seconds = 300
+max_account_age_seconds = 300
+max_clock_skew_seconds = 60
+allow_downsize = true
+
+[limits.position_weight_overrides]
+# Sector/asset ETFs: <= 40% each. SPY is also the 80/20 core (0.8 x 0.5 = 40%) and may be picked
+# by the dual-momentum sleeve (+ up to 16.7%), so the broad-market core is capped at 60%.
+# BIL (T-bill ETF) is the cash-equivalent defensive fallback.
+"US:SPY" = "0.60"
+"US:QQQ" = "0.40"
+"US:IWM" = "0.40"
+"US:RSP" = "0.40"
+"US:XLB" = "0.40"
+"US:XLC" = "0.40"
+"US:XLE" = "0.40"
+"US:XLF" = "0.40"
+"US:XLI" = "0.40"
+"US:XLK" = "0.40"
+"US:XLP" = "0.40"
+"US:XLRE" = "0.40"
+"US:XLU" = "0.40"
+"US:XLV" = "0.40"
+"US:XLY" = "0.40"
+"US:IEF" = "0.40"
+"US:TLT" = "0.40"
+"US:BIL" = "1.0"
+
+[restricted]
+blocked = []
+allow_reducing_sells = true
+
+[markets.US]
+timezone = "America/New_York"
+session_open = "09:30"
+session_close = "16:00"
+moo_cutoff_minutes = 2              # NYSE MOO entry cutoff 09:28 ET
+moo_max_lead_hours = "120"
+max_order_notional = "60000"        # USD
+min_order_notional = "10"
+
+[markets.US.fees]
+buy_bps = "5"
+sell_bps = "5"
+min_per_order = "0"
+
+[strategies]
+require_known_strategy = false
+
+[portfolio]
+timezone = "Asia/Kolkata"
+day_boundary = "06:00"              # the U.S. session (19:00-01:30/02:30 IST) is not split
+daily_loss_limit_pct = "0.03"
+daily_loss_action = "block_buys"
+allow_inferred_start_of_day = false
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.10"
+max_gross_exposure = "0.70"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.15"
+max_gross_exposure = "0.40"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.25"
+max_gross_exposure = "0"
+kill_switch = true
+
+[portfolio.vol_target]
+enabled = false
+
+[paths]
+stale_order_hours = 120
+verify_audit_on_start = true

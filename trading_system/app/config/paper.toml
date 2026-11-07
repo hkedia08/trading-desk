@@ -1,0 +1,74 @@
+# Packaged PAPER (and BACKTEST) application wiring. Override any key with a user TOML file
+# referenced by `pipeline.app_config` in the ops config (or TS__PIPELINE__APP_CONFIG).
+# Paper accounts are SEPARATE from the frozen research forward ledgers in honest-test/.
+#
+# Each market runs ONE paper account whose target portfolio is the allocation-weighted sum of
+# its sleeves (trading_system.strategies.SleeveAllocator). Rebalance: last session of each month
+# (and an initial build when the account holds nothing); signal at the close, MOO next open.
+
+[IN]
+strategy_id = "IN-core"
+account_id = "paper-in"
+broker = "paper"                 # local SQLite simulator; nothing leaves the machine
+initial_cash = "1000000"         # INR
+currency = "INR"
+order_type = "MOO"
+benchmark = "NIFTYBEES"
+risk_config = "risk_in.toml"
+cash_tolerance = "1.00"
+data_lookback_days = 450         # calendar days of bars fetched for signals (>= 253 sessions)
+
+[IN.planner]
+cash_buffer = "0.02"             # never allocate the last 2% of equity
+min_notional = "2000"            # skip trades below INR 2,000 (except full exits)
+cost_reserve_bps = "50"
+
+[IN.universe]
+# Candidate pool for the momentum sleeve: official NSE EQ/BE listings, ranked by mean traded
+# value over the last `sessions` official bhavcopies (price >= min_price); the strategy then applies
+# the frozen research rules (top-200 ADV63, quality filters, buffered top-30) inside the pool.
+kind = "nse_liquidity"
+pool_size = 300
+sessions = 63
+min_price = 50
+
+[[IN.sleeves]]
+strategy = "in_momentum"         # buffered top-30 momentum, equal weight
+allocation = "0.5"
+
+[[IN.sleeves]]
+strategy = "in_etf_dual_momentum" # top-3 ETFs above the LIQUIDBEES hurdle, else LIQUIDBEES
+allocation = "0.5"
+
+[US]
+strategy_id = "US-core"
+account_id = "paper-us"
+broker = "paper"
+initial_cash = "100000"          # USD
+currency = "USD"
+order_type = "MOO"
+benchmark = "SPY"
+risk_config = "risk_us.toml"
+cash_tolerance = "0.50"
+data_lookback_days = 450
+
+[US.planner]
+cash_buffer = "0.02"
+min_notional = "50"
+cost_reserve_bps = "25"
+
+[US.universe]
+# Candidate pool for the satellite: Nasdaq screener (NYSE/Nasdaq/AMEX common stocks), top
+# `pool_size` by market cap with last price >= min_price; the strategy then applies the research
+# rules (top-500 ADV63 among candidates, quality filters, buffered top-50).
+kind = "nasdaq_screener"
+pool_size = 700
+min_price = 10
+
+[[US.sleeves]]
+strategy = "us_core_satellite"   # 80% SPY + 50 momentum stocks x 0.4%
+allocation = "0.5"
+
+[[US.sleeves]]
+strategy = "us_etf_dual_momentum" # top-3 ETFs above the BIL hurdle, else BIL
+allocation = "0.5"

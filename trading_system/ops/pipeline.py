@@ -203,6 +203,30 @@ def step_quality_gate(ctx: RunContext) -> dict[str, Any]:
     return {"passed": True, "issues": list(result.issues)}
 
 
+def step_settle(ctx: RunContext) -> dict[str, Any]:
+    settler = ctx.components.settler
+    if settler is None:
+        return {"skipped": "no settler configured"}
+    out = dict(settler.settle(ctx.market, ctx.session_date) or {})
+    ctx.artifacts["settle"] = out
+    for key in ("fills", "expired", "cancelled"):
+        if key in out:
+            ctx.summary[f"settled_{key}"] = out[key]
+    return out
+
+
+def step_enforce_kill_switch(ctx: RunContext) -> dict[str, Any]:
+    """While the kill switch is active, cancel every open order (runs even after failures)."""
+    enforcer = ctx.components.kill_switch_enforcer
+    if enforcer is None:
+        return {"skipped": "no kill_switch_enforcer configured"}
+    if not ctx.check_kill_switch():
+        return {"skipped": "kill switch not active"}
+    out = dict(enforcer.enforce_kill_switch() or {})
+    ctx.summary["kill_switch_cancelled"] = out.get("cancelled", 0)
+    return out
+
+
 def step_strategy_targets(ctx: RunContext) -> dict[str, Any]:
     if not ctx.components.strategies:
         ctx.artifacts["targets"] = []
@@ -364,11 +388,13 @@ def default_steps() -> list[Step]:
     return [
         Step("data_refresh", step_data_refresh),
         Step("quality_gate", step_quality_gate),
+        Step("settle", step_settle),
         Step("strategy_targets", step_strategy_targets),
         Step("order_planning", step_order_planning),
         Step("risk", step_risk),
         Step("execute", step_execute),
         Step("reconcile", step_reconcile),
+        Step("enforce_kill_switch", step_enforce_kill_switch, critical=False, always_run=True),
         Step("report", step_report, critical=False, always_run=True),
     ]
 

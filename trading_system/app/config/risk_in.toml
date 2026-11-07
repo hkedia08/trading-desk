@@ -1,0 +1,82 @@
+# Risk limits for the India (NSE) paper/sandbox account. Paths are injected by the application
+# factory (var/<env>/state/risk/IN/...; the kill switch is the single system switch).
+# Long-only cash, no leverage, delivery (CNC) only.
+version = 1
+allowed_modes = ["BACKTEST", "PAPER", "SANDBOX"]   # LIVE intentionally absent
+
+[limits]
+max_position_weight = "0.10"        # any single stock <= 10% of equity (momentum names ~1.6%)
+max_gross_exposure = "1.0"          # no leverage (hard ceiling 1.0)
+max_order_pct_equity = "0.55"       # largest single order (defensive ETF fallback ~49%)
+max_orders_per_day = 80             # initial build ~33 orders; month-end rebalance up to ~70
+max_turnover_pct_per_day = "2.0"    # sells + buys on a full rebalance
+price_collar_pct = "0.05"
+market_order_price_buffer_pct = "0.01"   # MOO buys sized at last close + 1%
+cash_buffer_pct = "0"               # the planner already keeps 2% of equity in cash
+duplicate_window_seconds = 300
+max_positions = 40                  # 30 stocks + up to 4 ETFs
+max_order_age_seconds = 300
+max_account_age_seconds = 300
+max_clock_skew_seconds = 60
+allow_downsize = true               # trim (never enlarge) orders that would breach a sizing limit
+
+[limits.position_weight_overrides]
+# Diversified ETFs: <= 40% each. Cash-equivalent fallback (overnight/liquid fund) may hold the
+# whole defensive sleeve.
+"IN:NIFTYBEES" = "0.40"
+"IN:BANKBEES" = "0.40"
+"IN:JUNIORBEES" = "0.40"
+"IN:ITBEES" = "0.40"
+"IN:PSUBNKBEES" = "0.40"
+"IN:PHARMABEES" = "0.40"
+"IN:MON100" = "0.40"
+"IN:GOLDBEES" = "0.40"
+"IN:LIQUIDBEES" = "1.0"
+
+[restricted]
+blocked = []
+allow_reducing_sells = true
+
+[markets.IN]
+timezone = "Asia/Kolkata"
+session_open = "09:15"
+session_close = "15:30"
+moo_cutoff_minutes = 7              # NSE pre-open order entry closes 09:08
+moo_max_lead_hours = "120"          # covers long weekends (signal Friday close -> Tuesday open)
+max_order_notional = "600000"       # INR
+min_order_notional = "1000"
+
+[markets.IN.fees]                   # conservative delivery estimates; verify with the broker
+buy_bps = "12"
+sell_bps = "11"
+sell_fixed = "20"
+
+[strategies]
+require_known_strategy = false
+
+[portfolio]
+timezone = "Asia/Kolkata"
+day_boundary = "06:00"
+daily_loss_limit_pct = "0.03"       # -3% on the day: no new buys for the rest of the risk day
+daily_loss_action = "block_buys"
+allow_inferred_start_of_day = false # the factory pins the broker's prior close every risk day
+
+[[portfolio.drawdown_levels]]       # de-risk on drawdown from the high-water mark
+drawdown = "0.10"
+max_gross_exposure = "0.70"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.15"
+max_gross_exposure = "0.40"
+
+[[portfolio.drawdown_levels]]
+drawdown = "0.25"
+max_gross_exposure = "0"
+kill_switch = true
+
+[portfolio.vol_target]
+enabled = false                     # research strategies are not volatility targeted
+
+[paths]
+stale_order_hours = 120             # an MOO order unresolved after this blocks new orders
+verify_audit_on_start = true

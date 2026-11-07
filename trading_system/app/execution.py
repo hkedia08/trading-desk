@@ -1,0 +1,241 @@
+"""Execution-side pipeline components built on the OMS: planner, executor, settler, reconciler."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from trading_system.broker.paper import PaperBroker, PriceBar
+from trading_system.core.models import (
+    AccountSnapshot,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    RiskDecision,
+    TargetWeight,
+    TradingMode,
+)
+from trading_system.oms import OrderManager, PlannerConfig, plan_rebalance
+from trading_system.ops.components import ExecutionReport, ReconcileResult
+
+log = logging.getLogger("trading_system.app.execution")
+OPEN = frozenset({OrderStatus.NEW, OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED})
+
+
+class PlanningError(RuntimeError):
+    """Planning refused (fail closed)."""
+
+
+class OmsPlanner:
+    """``ops`` OrderPlanner: target weights -> deterministic MOO orders via the OMS planner.
+
+    * One combined strategy per market (the sleeve allocator), so one plan per session.
+    * Orders already known to the OMS (same deterministic ``client_order_id``) are not planned again:
+      an idempotent re-run of a session sends nothing new.
+    * Fails closed if open orders exist that are not part of this plan (e.g. a re-run after data
+      changed): a second, different plan on top of pending orders could double-trade.
+    """
+
+    def __init__(self, oms: OrderManager, config: PlannerConfig, *, order_type: OrderType = OrderType.MOO) -> None:
+        self.oms, self.config, self.order_type = oms, config, order_type
+        self.last: dict[str, Any] = {}
+
+    def plan(self, targets: Sequence[TargetWeight], account: AccountSnapshot, prices: Mapping[str, Decimal],
+             *, as_of: datetime, mode: TradingMode) -> list[Order]:
+        if mode is not self.oms.broker.mode:
+            raise PlanningError(f"run mode {mode.value} != broker mode {self.oms.broker.mode.value}")
+        plan = plan_rebalance(targets, account, prices, config=self.config)
+        orders = self.oms.orders_from_plan(plan, order_type=self.order_type)
+        planned = {o.client_order_id for o in orders}
+        stray = [r.client_order_id for r in self.oms.store.orders(OPEN) if r.client_order_id not in planned]
+        if stray:
+            raise PlanningError(f"{len(stray)} open order(s) from an earlier plan are unresolved ({stray[:3]}...); "
+                                "reconcile before planning a new rebalance")
+        fresh = [o for o in orders if self.oms.store.get(o.client_order_id) is None]
+        known = sorted(planned - {o.client_order_id for o in fresh})
+        key = plan.as_of.isoformat()
+        if self.oms.store.get_run(plan.strategy_id, key) is None:
+            self.oms.store.save_run(plan.strategy_id, key, plan.plan_hash)
+        self.oms.audit.append("rebalance_planned", strategy_id=plan.strategy_id, as_of=key,
+                              plan_hash=plan.plan_hash, mode=mode.value,
+                              intents=[(i.instrument.symbol, i.side.value, i.quantity, i.reason) for i in plan.intents],
+                              skipped=[(s.symbol, s.reason) for s in plan.skipped], already_known=known)
+        self.last = {"intents": len(plan.intents), "new_orders": len(fresh), "already_known": len(known),
+                     "skipped": [(s.symbol, s.reason) for s in plan.skipped],
+                     "estimated_cash_after": str(plan.estimated_cash_after)}
+        return fresh
+
+
+class OmsExecutor:
+    """``ops`` OrderExecutor: sends pipeline-approved orders through the OMS.
+
+    The ops ``risk`` step already ran ``RiskEngine.check`` on exactly these orders (and the engine
+    recorded the approvals), so they are passed as pre-approved; the OMS still re-checks the kill
+    switch before every send, rate-limits, persists and audits. Also resumes NEW orders left by an
+    interrupted earlier attempt (same id => broker-side idempotent).
+    """
+
+    def __init__(self, oms: OrderManager, prices: Callable[[], Mapping[str, Decimal]]) -> None:
+        self.oms, self._prices = oms, prices
+
+    def execute(self, orders: Sequence[Order]) -> list[ExecutionReport]:
+        prices = dict(self._prices())
+        reports: list[ExecutionReport] = []
+        for order in orders:
+            try:
+                record = self.oms.submit(order, prices,
+                                         pre_approved=RiskDecision(True, order, ("approved by pipeline risk step",)))
+            except Exception as exc:
+                reports.append(ExecutionReport(order.client_order_id, False, None, f"{type(exc).__name__}: {exc}"))
+                continue
+            accepted = record.status in (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED)
+            reports.append(ExecutionReport(order.client_order_id, accepted, record.broker_order_id,
+                                           record.last_error or record.status.value))
+        for record in self.oms.resume_pending(prices):
+            log.info("resumed pending order %s -> %s", record.client_order_id, record.status.value)
+        self.oms.forward_to_risk()
+        return reports
+
+
+def risk_day(now: datetime, timezone: str, boundary_hour: int, boundary_minute: int) -> date:
+    local = now.astimezone(ZoneInfo(timezone))
+    return (local - timedelta(hours=boundary_hour, minutes=boundary_minute)).date()
+
+
+class Settler:
+    """Bring broker, OMS ledger and risk state up to ``session_date`` (ops ``settle`` step).
+
+    1. Pin the risk engine's start-of-day equity with the broker's prior-close equity (once per risk day).
+    2. If the kill switch is active, cancel every open order first (as if it was engaged before the open).
+    3. Paper only: cancel orders whose intended session already passed (missed fills are never backdated),
+       simulate ``session_date``'s open with real bars (MOO fill at the open + slippage + statutory costs),
+       mark positions at the close, and expire anything unfilled (MOO is a day order).
+    4. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
+    """
+
+    def __init__(self, oms: OrderManager, risk: Any, provider: Any, *, market: Market, account_id: str,
+                 session_open: Callable[[date], datetime], previous_session: Callable[[date], date],
+                 clock: Callable[[], datetime]) -> None:
+        self.oms, self.risk, self.provider = oms, risk, provider
+        self.market, self.account_id = market, account_id
+        self._session_open, self._previous_session, self._clock = session_open, previous_session, clock
+
+    def _pin_start_of_day(self, out: dict[str, Any]) -> None:
+        cfg = self.risk.config.portfolio
+        day = risk_day(self._clock(), cfg.timezone, cfg.day_boundary.hour, cfg.day_boundary.minute)
+        acct = self.risk.state.account(self.account_id)
+        if acct.sod_day == day and acct.sod_source == "pinned":
+            out["start_of_day"] = {"day": str(day), "equity": str(acct.sod_equity), "pinned_earlier": True}
+            return
+        equity = self.oms.broker.get_account().equity
+        self.risk.set_start_of_day_equity(self.account_id, equity, day)
+        out["start_of_day"] = {"day": str(day), "equity": str(equity)}
+
+    def _bars(self, symbols: set[str], session_date: date) -> dict[str, PriceBar]:
+        bars: dict[str, PriceBar] = {}
+        instruments: dict[str, Instrument] = {r.order.instrument.symbol: r.order.instrument
+                                              for r in self.oms.store.orders(OPEN)}
+        for pos in self.oms.broker.get_account().positions:
+            instruments.setdefault(pos.instrument.symbol, pos.instrument)
+        for symbol in sorted(symbols):
+            inst = instruments.get(symbol)
+            if inst is None:
+                continue
+            try:
+                frame = self.provider.get_daily_bars(inst, session_date - timedelta(days=10), session_date)
+            except Exception as exc:
+                log.warning("no settlement bar for %s: %s", symbol, exc)
+                continue
+            if len(frame) == 0 or frame.index[-1].date() != session_date:
+                continue
+            row = frame.iloc[-1]
+
+            def dec(v: Any) -> Decimal | None:
+                try:
+                    f = float(v)
+                except (TypeError, ValueError):
+                    return None
+                return Decimal(str(round(f, 6))) if f == f and f > 0 else None
+
+            open_ = dec(row["open"])
+            if open_ is None:
+                continue
+            vol = row.get("volume")
+            bars[symbol] = PriceBar(open_, dec(row["high"]), dec(row["low"]), dec(row["close"]),
+                                    int(vol) if vol == vol and vol is not None else None)
+        return bars
+
+    def settle(self, market: Market, session_date: date) -> dict[str, Any]:
+        out: dict[str, Any] = {"fills": 0, "expired": 0, "cancelled": 0}
+        self.oms.initialize_ledger()
+        self.oms.sync()  # adopt anything that happened at the broker since the last run
+        self._pin_start_of_day(out)
+        if self.risk.kill_switch_active():
+            cancelled = self.oms.enforce_kill_switch()
+            out["cancelled"] += len(cancelled)
+            out["kill_switch"] = "active: open orders cancelled before the session"
+        broker = self.oms.broker
+        if isinstance(broker, PaperBroker):
+            open_at = self._session_open(session_date)
+            for record in self.oms.store.orders(OPEN):
+                if record.order.created_at < self._session_open(self._previous_session(session_date)):
+                    self.oms.cancel(record.client_order_id, f"missed its intended session (before {session_date})")
+                    out["cancelled"] += 1
+            symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
+            symbols |= {p.instrument.symbol for p in broker.get_account().positions}
+            bars = self._bars(symbols, session_date)
+            missing = sorted(s for s in symbols if s not in bars)
+            if missing:
+                out["missing_bars"] = missing
+            fills = broker.process_session(open_at, bars)
+            out["fills"] = len(fills)
+            expired = broker.expire_open_orders(f"MOO not filled at the {session_date} open",
+                                                created_before=open_at)
+            out["expired"] = len(expired)
+        sync = self.oms.sync()
+        if sync.errors:
+            out["sync_errors"] = list(sync.errors)
+        if sync.unknown_fills:
+            out["unknown_fills"] = [f.client_order_id for f in sync.unknown_fills]
+        return out
+
+
+class KillSwitchEnforcer:
+    def __init__(self, oms: OrderManager) -> None:
+        self.oms = oms
+
+    def enforce_kill_switch(self) -> dict[str, Any]:
+        cancelled = self.oms.enforce_kill_switch()
+        return {"cancelled": len(cancelled), "orders": [r.client_order_id for r in cancelled]}
+
+
+class OmsReconciler:
+    """Broker vs OMS ledger reconciliation plus the end-of-day statement (JSON + Markdown)."""
+
+    def __init__(self, oms: OrderManager, prices: Callable[[date], Mapping[str, Decimal]], statement_dir: Path,
+                 tz: ZoneInfo) -> None:
+        self.oms, self._prices, self.statement_dir, self.tz = oms, prices, statement_dir, tz
+        self.last_paths: tuple[Path, Path] | None = None
+
+    def reconcile(self, market: Market, session_date: date) -> ReconcileResult:
+        self.oms.sync()
+        marks = dict(self._prices(session_date))
+        statement = self.oms.end_of_day_statement(session_date, tz=self.tz, marks=marks)
+        self.last_paths = statement.write(self.statement_dir)
+        report = statement.reconciliation
+        breaks: list[str] = []
+        if report is not None:
+            if not report.cash_ok:
+                breaks.append(f"cash: broker {report.broker_cash} vs ledger {report.ledger_cash} "
+                              f"(tolerance {report.cash_tolerance})")
+            breaks.extend(f"{d.symbol}: broker {d.broker_quantity} vs ledger {d.ledger_quantity}"
+                          for d in report.position_discrepancies)
+        account = self.oms.broker.get_account()
+        return ReconcileResult(not breaks, tuple(breaks), account, marks)
