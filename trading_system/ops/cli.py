@@ -23,9 +23,10 @@ from .config import ENVIRONMENTS, ConfigError, Settings, ensure_dirs, load_setti
 from .dashboard import write_dashboard
 from .killswitch import FileKillSwitch, Heartbeat
 from .logging_setup import configure_logging
+from .maintenance import discover_jobs, job_status, run_maintenance
 from .notify import AlertManager, build_notifier
 from .orchestrator import ComponentsFactory, Orchestrator, RunOutcome, Scheduler, load_factory
-from .schedule import WeekdayCalendar, due_decision
+from .schedule import due_decision, trading_calendar
 from .state import StateStore
 
 EXIT_CONFIG = 3
@@ -68,7 +69,7 @@ def build_runtime(settings: Settings, *, demo: bool = False, factory: Components
             write_dashboard(settings, store)
 
     orch = Orchestrator(settings, store=store, alerts=alerts, kill_switch=kill_switch, components_factory=factory,
-                        heartbeat=heartbeat, calendar=WeekdayCalendar.from_schedules(settings.schedules),
+                        heartbeat=heartbeat, calendar=trading_calendar(settings),
                         on_finished=on_finished, clock=clock or _utcnow)
     return Runtime(settings, store, kill_switch, heartbeat, alerts, orch)
 
@@ -111,9 +112,15 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--dry-run", action="store_true", help="do everything except sending orders")
     rd.add_argument("--demo", action="store_true", help="use in-memory demo components (paper/backtest only)")
 
-    sc = sub.add_parser("scheduler", help="long-running loop that runs each market when due")
-    sc.add_argument("--once", action="store_true", help="single tick then exit")
+    sc = sub.add_parser("scheduler", help="run every due market session and maintenance job (loop or one tick)")
+    sc.add_argument("--once", action="store_true",
+                    help="one tick then exit (what the 15-minute OS timer runs; idempotent)")
     sc.add_argument("--demo", action="store_true")
+
+    mt = sub.add_parser("maintenance", help="run due housekeeping jobs (missed runs, backup, disk, data refresh)")
+    mt.add_argument("--force", action="store_true", help="run jobs even if not due")
+    mt.add_argument("--job", action="append", metavar="NAME", help="run only this job (implies --force); repeatable")
+    mt.add_argument("--list", action="store_true", help="list jobs, cadence and last result")
 
     st = sub.add_parser("status", help="kill switch, health, last runs and next schedule")
     st.add_argument("--json", action="store_true")
@@ -198,12 +205,17 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
             "next_run": None if not nxt else {"session_date": nxt[0].isoformat(), "at": nxt[1].isoformat(),
                                               "at_display": _fmt_dt(nxt[1], s)},
         }
+    hb = rt.heartbeat.read() or {}
+    data["scheduler"] = {"last_tick": hb.get("last_tick"), "status": hb.get("status")}
+    data["maintenance"] = job_status(s.paths.state_dir, discover_jobs(), now)
     if args.json:
         _print(out, json.dumps(data, indent=2, default=str))
         return 0
     _print(out, f"Environment: {s.environment} (mode {s.mode.value})")
     _print(out, f"Kill switch: {'ENGAGED - ' + str(ks.reason) if ks.active else 'off'}")
     _print(out, f"Health:      {health.message}")
+    last_tick = data["scheduler"]["last_tick"]
+    _print(out, "Last tick:   " + (_fmt_dt(datetime.fromisoformat(last_tick), s) if last_tick else "never"))
     for m, info in data["markets"].items():
         last = info["last_run"]
         _print(out, f"[{m}] last run: " + (f"{last['status']} session={last['session_date']} ({last['run_id']})"
@@ -211,6 +223,10 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
         _print(out, f"[{m}] latest session {info['latest_session']} ({info['latest_session_state']}); next: "
                     + (f"{info['next_run']['session_date']} at {info['next_run']['at_display']}"
                        if info["next_run"] else "-"))
+    for name, job in data["maintenance"].items():
+        last = job["last_success"]
+        _print(out, f"[job] {name}: last ok " + (_fmt_dt(datetime.fromisoformat(last), s) if last else "never")
+                    + (f"; FAILING ({job['failures']}x): {job['last_error']}" if job["last_error"] else ""))
     return 0
 
 
@@ -245,23 +261,38 @@ def cmd_schedule(rt: Runtime, out: TextIO) -> int:
         sched = s.schedules[m]
         d = due_decision(sched, rt.orchestrator.calendar, now)
         nxt = rt.orchestrator.next_runs()[m.value]
-        _print(out, f"[{m.value}] run at {sched.run_time:%H:%M} {sched.timezone.key}; latest session "
-                    f"{d.session_date} due={d.due} ({d.reason})")
+        run_tz = sched.run_timezone or sched.timezone
+        after = (f" after the {sched.session_close:%H:%M} {sched.timezone.key} close"
+                 if sched.session_close else "")
+        _print(out, f"[{m.value}] run at {sched.run_time:%H:%M} {run_tz.key}{after}, catch-up "
+                    f"{sched.max_catchup}; latest session {d.session_date} due={d.due} ({d.reason})")
         if nxt:
             _print(out, f"[{m.value}] next: session {nxt[0]} at {nxt[1]:%Y-%m-%d %H:%M %Z} = {_fmt_dt(nxt[1], s)}")
     return 0
 
 
-def cmd_backup(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
-    s = rt.settings
-    sources = [s.paths.state_dir, s.paths.log_dir, *s.paths.backup_extra]
-    if rt.settings.notifications.file_path.exists():
-        sources.append(rt.settings.notifications.file_path)
+def cmd_maintenance(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
+    """Exit 0 when every job that ran succeeded, 1 if any failed, 3 for an unknown job name."""
+    now = rt.orchestrator.clock()
+    jobs = discover_jobs()
+    if args.list:
+        for name, info in job_status(rt.settings.paths.state_dir, jobs, now).items():
+            _print(out, json.dumps({"job": name, **info}, default=str))
+        return 0
     try:
-        res = backup_mod.run_backup(sources, args.dest or s.paths.backup_dir,
-                                    keep_last=args.keep_last or s.backup_keep_last,
-                                    max_age_days=args.max_age_days or s.backup_max_age_days,
-                                    home=s.paths.home, label=args.label or s.environment)
+        results = run_maintenance(rt.settings, rt.alerts, now, force=args.force or bool(args.job), only=args.job,
+                                  jobs=jobs)
+    except KeyError as exc:
+        _print(out, f"configuration error: {exc.args[0]}")
+        return EXIT_CONFIG
+    _print(out, json.dumps(results, indent=2, default=str))
+    return 0 if all(r.get("ok") for r in results.values()) else 1
+
+
+def cmd_backup(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
+    try:
+        res = backup_mod.backup_settings(rt.settings, dest=args.dest, keep_last=args.keep_last,
+                                         max_age_days=args.max_age_days, label=args.label)
     except Exception as exc:
         rt.alerts.failure(market=None, run_id=None, step="backup", error=exc)
         _print(out, f"backup failed: {exc}")
@@ -355,6 +386,8 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
             return cmd_schedule(rt, out)
         if args.command == "backup":
             return cmd_backup(rt, args, out)
+        if args.command == "maintenance":
+            return cmd_maintenance(rt, args, out)
         if args.command == "scheduler":
             sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds)
             for sig in (signal.SIGINT, signal.SIGTERM):

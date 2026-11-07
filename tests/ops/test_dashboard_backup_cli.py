@@ -195,7 +195,7 @@ def run_cli(env: dict[str, str], *argv: str, clock: Any = None, factory: Any = N
 
 def test_cli_end_to_end_demo(tmp_path: Path) -> None:
     env = base_env(tmp_path)
-    clock = Clock(datetime(2026, 11, 6, 11, 0, tzinfo=UTC))
+    clock = Clock(datetime(2026, 11, 6, 14, 0, tzinfo=UTC))  # Friday 19:30 IST: IN session due
     code, out = run_cli(env, "run-daily", "--market", "IN", "--demo", clock=clock)
     payload = json.loads(out.strip().splitlines()[-1])
     assert code == 0 and payload["status"] == "succeeded" and payload["summary"]["orders_sent"] == 3
@@ -215,7 +215,8 @@ def test_cli_end_to_end_demo(tmp_path: Path) -> None:
     assert "Kill switch: off" in out and "[US] last run: none" in out
 
     code, out = run_cli(env, "schedule", clock=clock)
-    assert "[US] run at 16:30 America/New_York" in out and "IST" in out
+    assert "[IN] run at 19:00 Asia/Kolkata after the 15:30 Asia/Kolkata close" in out
+    assert "[US] run at 09:00 Asia/Kolkata after the 16:00 America/New_York close" in out and "IST" in out
 
     dash = tmp_path / "var/paper/reports/dashboard.html"
     assert dash.exists() and "portfolio:paper" in dash.read_text(encoding="utf-8")
@@ -313,10 +314,17 @@ def test_cli_configured_factory_and_live_guard(tmp_path: Path) -> None:
 
 def test_cli_scheduler_once(tmp_path: Path) -> None:
     env = base_env(tmp_path)
-    clock = Clock(datetime(2026, 11, 6, 21, 35, tzinfo=UTC))
+    clock = Clock(datetime(2026, 11, 6, 14, 0, tzinfo=UTC))  # Fri 19:30 IST: IN Friday due, US not yet
     assert run_cli(env, "scheduler", "--once", "--demo", clock=clock)[0] == 0
     store = StateStore(tmp_path / "var/paper/state/ops.sqlite")
-    assert {(r.market, r.status) for r in store.recent_runs()} == {("IN", "succeeded"), ("US", "succeeded")}
+    assert {(r.market, r.status) for r in store.recent_runs()} == {("IN", "succeeded")}
+    clock.now = datetime(2026, 11, 7, 3, 35, tzinfo=UTC)  # Sat 09:05 IST: US Friday due (closed 02:30 IST)
+    assert run_cli(env, "scheduler", "--once", "--demo", clock=clock)[0] == 0
+    assert run_cli(env, "scheduler", "--once", "--demo", clock=clock)[0] == 0  # idempotent
+    assert sorted((r.market, r.session_date, r.status) for r in store.recent_runs()) == [
+        ("IN", "2026-11-06", "succeeded"), ("US", "2026-11-06", "succeeded")]
+    code, out = run_cli(env, "status", "--json", clock=clock)
+    assert code == 0 and json.loads(out)["scheduler"]["last_tick"] == clock.now.isoformat()
 
 
 def test_python_dash_m_entrypoint(tmp_path: Path) -> None:

@@ -18,6 +18,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 log = logging.getLogger("trading_system.ops.backup")
 
@@ -185,3 +186,21 @@ def run_backup(sources: Sequence[Path], dest_dir: Path, *, keep_last: int, max_a
     pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
     return BackupResult(archive, len(dict(manifest["files"])), archive.stat().st_size,  # type: ignore[call-overload]
                         tuple(pruned))
+
+
+def backup_sources(settings: Any) -> list[Path]:
+    """What a configured backup contains: state, logs, ``paths.backup_extra`` and the alert log."""
+    sources = [settings.paths.state_dir, settings.paths.log_dir, *settings.paths.backup_extra]
+    if settings.notifications.file_path.exists():
+        sources.append(settings.notifications.file_path)
+    return sources
+
+
+def backup_settings(settings: Any, *, dest: Path | None = None, keep_last: int | None = None,
+                    max_age_days: int | None = None, label: str = "", now: datetime | None = None
+                    ) -> BackupResult:
+    """Back up per configuration (``[paths]``/``[backup]``) with retention; used by CLI and the backup job."""
+    return run_backup(backup_sources(settings), dest or settings.paths.backup_dir,
+                      keep_last=keep_last or settings.backup_keep_last,
+                      max_age_days=max_age_days or settings.backup_max_age_days,
+                      home=settings.paths.home, label=label or settings.environment, now=now)

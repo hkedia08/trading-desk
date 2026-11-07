@@ -383,6 +383,13 @@ class StateStore:
             return "orders_submitted"
         return None
 
+    def session_attempts(self, kind: str, market: str, session_date: date, mode: str) -> list[RunRecord]:
+        """Every recorded run (any status) for this session key, oldest first."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM runs WHERE run_key = ? ORDER BY started_at, rowid",
+                                (run_key(kind, market, session_date, mode),)).fetchall()
+        return [self._run(r) for r in rows]
+
     def steps(self, run_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM steps WHERE run_id = ? ORDER BY seq", (run_id,)).fetchall()

@@ -7,7 +7,7 @@ import inspect
 import logging
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -21,13 +21,15 @@ from .logging_setup import log_context
 from .notify import AlertManager
 from .pipeline import Pipeline, RunContext, Step, default_steps, reconcile_steps, report_steps
 from .schedule import TradingCalendar, WeekdayCalendar, due_decision, latest_session, next_run
-from .state import BLOCKED, FAILED, SKIPPED, SUCCEEDED, StateStore
+from .state import ABANDONED, BLOCKED, FAILED, SKIPPED, SUCCEEDED, StateStore
 
 log = logging.getLogger("trading_system.ops.orchestrator")
 
 ComponentsFactory = Callable[[Settings, Market], Components]
 
 EXIT_CODES = {SUCCEEDED: 0, SKIPPED: 0, FAILED: 1, BLOCKED: 2}
+RETRY_BASE = timedelta(minutes=15)   # one scheduler tick
+RETRY_MAX = timedelta(hours=2)
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,9 @@ class Orchestrator:
                 if settled == "orders_submitted":
                     return None, (f"session {decision.session_date}: orders already submitted by an earlier "
                                   f"attempt; automatic retry disabled (reconcile, then --force if needed)")
+                wait = self._retry_wait(market, decision.session_date, now)
+                if wait is not None:
+                    return None, wait
             return decision.session_date, "due"
         session = latest_session(sched, self.calendar, now)
         return session, "latest completed session" if session else "no recent trading session"
@@ -154,6 +159,23 @@ class Orchestrator:
         return {m.value: next_run(self._schedule(m), self.calendar, now) for m in self.settings.markets}
 
     # ------------------------------------------------------------------ internals
+
+    def _retry_wait(self, market: Market, session_date: date, now: datetime) -> str | None:
+        """Backoff for automatic retries of failed/blocked attempts (data outages, quality gate, kill switch).
+
+        Only attempts that never submitted orders reach here (those are never retried automatically).
+        Waits RETRY_BASE, 2x, 4x ... capped at RETRY_MAX after the latest unsuccessful attempt.
+        """
+        failed = [r for r in self.store.session_attempts("daily", market.value, session_date, self.mode.value)
+                  if r.status in (FAILED, BLOCKED, ABANDONED)]
+        if not failed:
+            return None
+        last = max((r.finished_at or r.heartbeat_at) for r in failed)
+        wait = min(RETRY_BASE * 2 ** (len(failed) - 1), RETRY_MAX)
+        if now - last >= wait:
+            return None
+        return (f"session {session_date}: attempt {len(failed)} was {failed[-1].status}; automatic retry "
+                f"after {(last + wait).isoformat(timespec='minutes')}")
 
     def _build_components(self, market: Market, session_date: date) -> Components:
         """Call the factory; pass ``session_date`` only if the factory accepts it."""
@@ -294,19 +316,46 @@ class Orchestrator:
 
 
 class Scheduler:
-    """Long-running loop (containers/systemd alternative to OS timers). ``stop()`` interrupts the sleep."""
+    """The single scheduler: ``tick()`` runs every due market session, then the due maintenance jobs.
+
+    ``scheduler --once`` (one tick) is what the OS timer runs every 15 minutes (Windows Task Scheduler,
+    systemd timer); ``run_forever`` is the long-running alternative (containers). Ticks are idempotent:
+    a session runs at most once (SQLite run lock), catches up after sleep within its catch-up window and
+    is never re-submitted automatically once orders went out. ``stop()`` interrupts the sleep.
+    """
 
     def __init__(self, orchestrator: Orchestrator, *, poll_seconds: int,
-                 sleep: Callable[[float], None] | None = None) -> None:
+                 sleep: Callable[[float], None] | None = None, maintenance: bool | None = None,
+                 maintenance_runner: Callable[[datetime], Mapping[str, Any]] | None = None) -> None:
         self.orchestrator = orchestrator
         self.poll_seconds = poll_seconds
         self._wake = threading.Event()
         self._sleep = sleep or (lambda seconds: self._wake.wait(seconds) and None)
         self.stopped = False
+        settings = orchestrator.settings
+        self.maintenance = settings.maintenance_enabled if maintenance is None else maintenance
+        self._maintenance_runner = maintenance_runner
+        self.last_maintenance: dict[str, Any] = {}
 
     def stop(self, *_: Any) -> None:
         self.stopped = True
         self._wake.set()
+
+    def _run_maintenance(self, now: datetime) -> dict[str, Any]:
+        orch = self.orchestrator
+        try:
+            if self._maintenance_runner is not None:
+                return dict(self._maintenance_runner(now))
+            from .maintenance import run_maintenance
+
+            return run_maintenance(orch.settings, orch.alerts, now)
+        except Exception as exc:  # keep the scheduler alive
+            log.exception("maintenance failed")
+            try:
+                orch.alerts.failure(market=None, run_id=None, step="maintenance", error=exc)
+            except Exception:
+                log.exception("could not alert on maintenance failure")
+            return {"(maintenance)": {"ok": False, "error": f"{type(exc).__name__}: {exc}"}}
 
     def tick(self) -> list[RunOutcome]:
         outcomes = []
@@ -318,9 +367,17 @@ class Scheduler:
                 self.orchestrator.alerts.failure(market=market.value, run_id=None, step="scheduler", error=exc)
                 continue
             outcomes.append(outcome)
+        now = self.orchestrator.clock()
+        if self.maintenance:
+            self.last_maintenance = self._run_maintenance(now)
         if self.orchestrator.heartbeat is not None:
-            self.orchestrator.heartbeat.beat("scheduler-idle", next_runs={
-                k: (v[1].isoformat() if v else None) for k, v in self.orchestrator.next_runs().items()})
+            self.orchestrator.heartbeat.beat(
+                "scheduler-idle", last_tick=now.isoformat(),
+                runs={o.market: {"status": o.status, "session_date": o.session_date, "reason": o.reason}
+                      for o in outcomes},
+                maintenance_ran={k: bool(v.get("ok")) for k, v in self.last_maintenance.items()
+                                 if isinstance(v, Mapping)},
+                next_runs={k: (v[1].isoformat() if v else None) for k, v in self.orchestrator.next_runs().items()})
         return outcomes
 
     def seconds_until_next(self) -> float:

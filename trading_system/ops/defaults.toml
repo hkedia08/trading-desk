@@ -58,10 +58,17 @@ stale_after_minutes = 120
 
 [health]
 heartbeat_file = "heartbeat.json"   # relative to state_dir
-stale_after_minutes = 30
+stale_after_minutes = 30            # the scheduler ticks every 15 min (Task Scheduler / systemd timer)
+min_free_gb = 2.0                   # disk_space job alerts when the var/ volume has less free space
 
 [scheduler]
-poll_seconds = 300
+poll_seconds = 300                  # long-running `scheduler` loop only; `scheduler --once` is one tick
+
+[maintenance]
+# Housekeeping jobs (trading_system/app/jobs/*: missed_runs, backup, disk_space, daily_heartbeat,
+# calendar/rate refresh, ...) run after the market runs on every scheduler tick, each on its own cadence.
+enabled = true
+skip_jobs = []                      # job names to never run automatically (`maintenance --list`)
 
 [pipeline]
 # "package.module:function" returning trading_system.ops.components.Components.

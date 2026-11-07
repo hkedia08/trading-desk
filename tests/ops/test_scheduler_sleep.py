@@ -1,0 +1,195 @@
+"""Laptop sleep / restart / DST behaviour of the single scheduler tick (fake clock, in-memory components)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from trading_system.app.jobs.health import check_missed_runs
+from trading_system.core.models import Market
+from trading_system.ops.components import Components
+from trading_system.ops.config import Settings
+from trading_system.ops.maintenance import MaintenanceJob, load_state, run_maintenance
+from trading_system.ops.notify import AlertManager, MemoryNotifier
+from trading_system.ops.orchestrator import Orchestrator, RunOutcome, Scheduler
+from trading_system.ops.schedule import ExchangeTradingCalendar
+from trading_system.ops.state import BLOCKED, FAILED, SKIPPED, SUCCEEDED, StateStore
+from trading_system.ops.testing import BrokerReconciler, FakeQualityGate, RecordingExecutor
+
+from .conftest import Clock, make_components
+
+IST = ZoneInfo("Asia/Kolkata")
+CALENDAR = ExchangeTradingCalendar()
+
+
+def ist(*args: int) -> datetime:
+    return datetime(*args, tzinfo=IST)  # type: ignore[misc]
+
+
+def missed_alerts(n: MemoryNotifier) -> list[str]:
+    return [t for _, t, _ in n.messages if "missed run" in t]
+
+
+@pytest.fixture
+def executor() -> RecordingExecutor:
+    return RecordingExecutor()
+
+
+@pytest.fixture
+def scheduler(make_orchestrator: Any, settings: Settings, alerts: AlertManager,
+              executor: RecordingExecutor) -> Callable[..., Scheduler]:
+    """Scheduler on the shared store; maintenance limited to the hermetic missed_runs job."""
+    jobs = {"missed_runs": MaintenanceJob("missed_runs", timedelta(hours=1), check_missed_runs)}
+
+    def _make(factory: Any = None) -> Scheduler:
+        orch: Orchestrator = make_orchestrator(factory or (lambda s, m: make_components(m, executor=executor)),
+                                               calendar=CALENDAR)
+        return Scheduler(orch, poll_seconds=900, sleep=lambda s: None, maintenance=True,
+                         maintenance_runner=lambda now: run_maintenance(settings, alerts, now, jobs=jobs))
+    return _make
+
+
+def by_market(outcomes: list[RunOutcome]) -> dict[str, RunOutcome]:
+    return {o.market: o for o in outcomes}
+
+
+def test_wake_inside_catchup_window_runs_session_exactly_once(scheduler: Callable[..., Scheduler], clock: Clock,
+                                                               executor: RecordingExecutor, store: StateStore,
+                                                               notifier: MemoryNotifier) -> None:
+    sched = scheduler()
+    clock.now = ist(2026, 11, 6, 18, 30).astimezone(UTC)  # last tick before the lid closes (US Thu expired)
+    assert [o.status for o in sched.tick()] == [SKIPPED, SKIPPED]
+    clock.now = ist(2026, 11, 7, 7, 30).astimezone(UTC)   # wake 12.5 h after the 19:00 IST run time
+    first = by_market(sched.tick())
+    assert first["IN"].status == SUCCEEDED and first["IN"].session_date == date(2026, 11, 6)
+    assert first["US"].status == SKIPPED  # Friday's U.S. run is at 09:00 IST
+    for _ in range(4):  # Task Scheduler fires again (resume event, 15-minute repetition, logon)
+        clock.advance(minutes=5)
+        assert by_market(sched.tick())["IN"].status == SKIPPED
+    assert len([o for o in executor.orders if o.instrument.market is Market.IN]) == 3
+    assert len(store.session_attempts("daily", "IN", date(2026, 11, 6), "PAPER")) == 1
+    assert missed_alerts(notifier) == []
+
+
+def test_wake_after_window_skips_and_alerts_missed_run_once(scheduler: Callable[..., Scheduler], clock: Clock,
+                                                             executor: RecordingExecutor, store: StateStore,
+                                                             notifier: MemoryNotifier, settings: Settings) -> None:
+    sched = scheduler()
+    clock.now = ist(2026, 11, 6, 18, 30).astimezone(UTC)  # running before; missed-run baseline recorded
+    assert [o.status for o in sched.tick()] == [SKIPPED, SKIPPED]
+    clock.now = ist(2026, 11, 7, 8, 30).astimezone(UTC)   # asleep 18:30 -> 08:30 (IN window ended 08:00)
+    out = by_market(sched.tick())
+    assert out["IN"].status == SKIPPED and "expired" in out["IN"].reason
+    assert executor.orders == []  # never trades a stale session
+    alerts = missed_alerts(notifier)
+    assert len(alerts) == 1 and "IN 2026-11-06" in alerts[0] and "not traded" in alerts[0]
+    assert "US" not in alerts[0]  # US Thursday was before the baseline; Friday's window not over yet
+    clock.now = ist(2026, 11, 7, 9, 5).astimezone(UTC)
+    assert by_market(sched.tick())["US"].status == SUCCEEDED
+    for hours in (1, 2, 30):  # hourly job runs again, also after a restart: no repeat alert
+        clock.now = ist(2026, 11, 7, 9, 5).astimezone(UTC) + timedelta(hours=hours)
+        scheduler().tick()
+    assert len(missed_alerts(notifier)) == 1
+    events = store.events(category="maintenance")
+    assert any(e.details.get("sessions") == ["2026-11-06"] for e in events)
+
+
+def test_missed_runs_baseline_prevents_false_alarm_after_install(scheduler: Callable[..., Scheduler],
+                                                                 clock: Clock, notifier: MemoryNotifier) -> None:
+    clock.now = ist(2026, 11, 9, 12, 0).astimezone(UTC)  # first ever tick: Friday/Thursday windows long gone
+    scheduler().tick()
+    clock.advance(hours=2)
+    scheduler().tick()
+    assert missed_alerts(notifier) == []
+
+
+def test_overlapping_ticks_never_both_run(scheduler: Callable[..., Scheduler], clock: Clock,
+                                          executor: RecordingExecutor) -> None:
+    nested: list[list[RunOutcome]] = []
+    holder: dict[str, Scheduler] = {}
+
+    def factory(s: Settings, m: Market) -> Components:
+        if m is Market.IN and not nested:
+            nested.append(holder["other"].tick())  # a second tick (other process) while IN is running
+        return make_components(m, executor=executor)
+
+    holder["other"] = scheduler()
+    first = scheduler(factory)
+    clock.now = ist(2026, 11, 6, 19, 5).astimezone(UTC)
+    out = by_market(first.tick())
+    assert out["IN"].status == SUCCEEDED
+    inner = by_market(nested[0])
+    assert inner["IN"].status == SKIPPED and "in_progress" in inner["IN"].reason
+    assert len(executor.orders) == 3
+
+
+def test_session_with_submitted_orders_is_never_retried_after_restart(scheduler: Callable[..., Scheduler],
+                                                                      clock: Clock, executor: RecordingExecutor,
+                                                                      notifier: MemoryNotifier) -> None:
+    def factory(s: Settings, m: Market) -> Components:
+        c = make_components(m, executor=executor)
+        c.reconciler = BrokerReconciler(c.broker, breaks=["MOO orders still open"])  # type: ignore[arg-type]
+        return c
+
+    clock.now = ist(2026, 11, 6, 19, 0).astimezone(UTC)
+    first = by_market(scheduler(factory).tick())
+    assert first["IN"].status == FAILED and first["IN"].summary["orders_submitted"] is True
+    # Laptop sleeps/reboots repeatedly through the whole catch-up window: fresh scheduler every wake.
+    while clock.now < ist(2026, 11, 7, 8, 0).astimezone(UTC):
+        clock.advance(minutes=15)
+        again = by_market(scheduler(factory).tick())["IN"]
+        assert again.status == SKIPPED and again.run_id is None
+    assert len(executor.orders) == 3
+    assert any("after order submission" in t for _, t, _ in notifier.messages)
+
+
+def test_data_failures_are_retried_with_backoff_until_data_arrives(scheduler: Callable[..., Scheduler],
+                                                                   clock: Clock, executor: RecordingExecutor,
+                                                                   store: StateStore) -> None:
+    gate = FakeQualityGate(passed=False, issues=["bhavcopy not published yet"])
+    sched = scheduler(lambda s, m: make_components(m, executor=executor, quality_gate=gate))
+    start = ist(2026, 11, 6, 19, 0).astimezone(UTC)
+    attempts: list[tuple[datetime, str]] = []
+    for i in range(17):  # 4 hours of 15-minute ticks
+        clock.now = start + timedelta(minutes=15 * i)
+        o = by_market(sched.tick())["IN"]
+        if o.run_id is not None:
+            attempts.append((clock.now, o.status))
+        if i == 9:
+            gate.passed = True  # data shows up at 21:15 IST
+    offsets = [(t - start).total_seconds() / 60 for t, _ in attempts]
+    assert offsets == [0, 15, 45, 105, 225]  # backoff 15, 30, 60, 120 minutes (cap 2 h)
+    assert [s for _, s in attempts] == [BLOCKED] * 4 + [SUCCEEDED]
+    assert executor.orders and all(o.instrument.market is Market.IN for o in executor.orders)
+    assert store.session_settled("daily", "IN", date(2026, 11, 6), "PAPER") == "succeeded"
+
+
+def test_dst_week_ticks_every_15_minutes(scheduler: Callable[..., Scheduler], clock: Clock,
+                                         notifier: MemoryNotifier, settings: Settings) -> None:
+    sched = scheduler()
+    clock.now = ist(2027, 3, 12, 8, 15).astimezone(UTC)
+    end = ist(2027, 3, 16, 23, 59).astimezone(UTC)
+    runs: list[tuple[str, date | None, datetime]] = []
+    while clock.now <= end:
+        for o in sched.tick():
+            if o.status == SUCCEEDED:
+                runs.append((o.market, o.session_date, clock.now.astimezone(IST)))
+        clock.advance(minutes=15)
+    assert runs == [
+        ("US", date(2027, 3, 11), ist(2027, 3, 12, 9, 0)),   # EST: closed 02:30 IST
+        ("IN", date(2027, 3, 12), ist(2027, 3, 12, 19, 0)),
+        ("US", date(2027, 3, 12), ist(2027, 3, 13, 9, 0)),   # Sat morning IST; DST starts Sun 03-14
+        ("IN", date(2027, 3, 15), ist(2027, 3, 15, 19, 0)),
+        ("US", date(2027, 3, 15), ist(2027, 3, 16, 9, 0)),   # EDT: closed 01:30 IST
+        ("IN", date(2027, 3, 16), ist(2027, 3, 16, 19, 0)),
+    ]
+    assert missed_alerts(notifier) == []
+    hb = sched.orchestrator.heartbeat.read()  # type: ignore[union-attr]
+    assert hb is not None and hb["status"] == "scheduler-idle" and "maintenance_ran" in hb
+    state = load_state(settings.paths.state_dir)["missed_runs"]  # hourly job ran throughout the week
+    assert state["last_success"] == ist(2027, 3, 16, 23, 15).astimezone(UTC).isoformat()
+    assert state["failures"] == 0
