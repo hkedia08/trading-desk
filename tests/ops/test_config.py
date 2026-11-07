@@ -24,8 +24,16 @@ def test_defaults_and_environment_overlay(tmp_path: Path) -> None:
     assert s.paths.state_dir == tmp_path / "var/paper/state"
     assert s.paths.state_db.name == "ops.sqlite"
     assert s.markets == (Market.IN, Market.US)
-    assert s.schedules[Market.IN].run_time == time(16, 15)
+    assert s.schedules[Market.IN].run_time == time(19, 0)
+    assert s.schedules[Market.IN].run_timezone.key == "Asia/Kolkata"  # type: ignore[union-attr]
+    assert s.schedules[Market.IN].session_close == time(15, 30)
     assert s.schedules[Market.US].timezone.key == "America/New_York"
+    assert s.schedules[Market.US].run_time == time(9, 0)
+    assert s.schedules[Market.US].run_timezone.key == "Asia/Kolkata"  # type: ignore[union-attr]
+    assert s.schedules[Market.US].session_close == time(16, 0)
+    assert s.schedules[Market.IN].max_catchup.total_seconds() == 13 * 3600
+    assert s.schedules[Market.US].max_catchup.total_seconds() == 9 * 3600
+    assert s.health_min_free_gb == 2.0 and s.maintenance_skip_jobs == ()
     assert s.heartbeat_file == s.paths.state_dir / "heartbeat.json"
     assert s.notifications.channels == ("console", "file")
     assert "package:environments/paper.toml" in s.sources

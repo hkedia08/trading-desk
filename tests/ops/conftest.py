@@ -43,8 +43,9 @@ class Clock:
 
 def base_env(home: Path, **extra: str) -> dict[str, str]:
     # Ops tests are hermetic: never reach the production factory (network data) by default.
+    # Maintenance jobs (backups, calendar/rate refresh with network) are off unless a test opts in.
     env = {"TS_HOME": str(home), "TS__SECRETS__USE_KEYRING": "false", "TS__LOGGING__CONSOLE": "false",
-           "TS__PIPELINE__COMPONENTS_FACTORY": ""}
+           "TS__PIPELINE__COMPONENTS_FACTORY": "", "TS__MAINTENANCE__ENABLED": "false"}
     env.update(extra)
     return env
 
@@ -72,8 +73,9 @@ def settings(env: dict[str, str]) -> Settings:
 
 @pytest.fixture
 def clock() -> Clock:
-    # Friday 2026-11-06 17:00 IST -> IN session 2026-11-06 is due.
-    return Clock(datetime(2026, 11, 6, 11, 30, tzinfo=UTC))
+    # Friday 2026-11-06 19:30 IST -> IN session 2026-11-06 is due (run 19:00 IST); the US Friday session
+    # is still open (its run is Saturday 09:00 IST).
+    return Clock(datetime(2026, 11, 6, 14, 0, tzinfo=UTC))
 
 
 @pytest.fixture

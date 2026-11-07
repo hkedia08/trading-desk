@@ -204,6 +204,9 @@ class Settings:
     backup_max_age_days: int
     use_keyring: bool
     keyring_service: str
+    health_min_free_gb: float = 2.0
+    maintenance_enabled: bool = True
+    maintenance_skip_jobs: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -422,6 +425,12 @@ def _positive(value: Any, where: str, *, allow_zero: bool = False) -> int:
     return int(value)
 
 
+def _non_negative_float(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        raise ConfigError(f"{where}: expected a number >= 0, got {value!r}")
+    return float(value)
+
+
 def _rel(p: str, base: Path) -> Path:
     q = Path(str(p)).expanduser()
     return q if q.is_absolute() else base / q
@@ -534,6 +543,9 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             backup_max_age_days=_positive(data["backup"]["max_age_days"], "backup.max_age_days"),
             use_keyring=bool(data["secrets"]["use_keyring"]),
             keyring_service=str(data["secrets"]["keyring_service"]),
+            health_min_free_gb=_non_negative_float(data["health"].get("min_free_gb", 2), "health.min_free_gb"),
+            maintenance_enabled=bool(data.get("maintenance", {}).get("enabled", True)),
+            maintenance_skip_jobs=tuple(str(j) for j in data.get("maintenance", {}).get("skip_jobs", [])),
             sources=sources,
             raw=copy.deepcopy(dict(data)),
         )

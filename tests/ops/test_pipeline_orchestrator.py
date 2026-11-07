@@ -72,7 +72,9 @@ def test_if_due(make_orchestrator: Any, clock: Clock) -> None:
     clock.now = datetime(2026, 11, 6, 10, 0, tzinfo=UTC)  # 15:30 IST: Friday not due; Thursday window expired
     out = orch.run_daily(Market.IN, if_due=True)
     assert out.status == SKIPPED and "expired" in out.reason
-    clock.now = datetime(2026, 11, 6, 10, 50, tzinfo=UTC)  # 16:20 IST
+    clock.now = datetime(2026, 11, 6, 13, 29, tzinfo=UTC)  # 18:59 IST: still not due
+    assert orch.run_daily(Market.IN, if_due=True).status == SKIPPED
+    clock.now = datetime(2026, 11, 6, 13, 35, tzinfo=UTC)  # 19:05 IST
     assert orch.run_daily(Market.IN, if_due=True).status == SUCCEEDED
     second = orch.run_daily(Market.IN, if_due=True)
     assert second.status == SKIPPED and "already completed" in second.reason
@@ -101,7 +103,7 @@ def test_factory_receives_session_date_when_supported(make_orchestrator: Any) ->
         return make_components(market)
 
     make_orchestrator(factory).run_daily(Market.US)
-    assert seen == [date(2026, 11, 5)]  # US Friday session not closed yet at 17:00 IST
+    assert seen == [date(2026, 11, 5)]  # US Friday session still open at 19:30 IST (its run: Sat 09:00 IST)
 
 
 # --------------------------------------------------------------------------- safety gates
@@ -299,14 +301,18 @@ def test_on_finished_hook_errors_are_contained(make_orchestrator: Any) -> None:
 
 def test_scheduler_tick_and_sleep(make_orchestrator: Any, clock: Clock) -> None:
     orch = make_orchestrator()
-    clock.now = datetime(2026, 11, 6, 21, 35, tzinfo=UTC)  # 03:05 IST Sat: IN (Fri) and US (Fri) due
+    clock.now = datetime(2026, 11, 6, 13, 35, tzinfo=UTC)  # Fri 19:05 IST: IN (Fri) due; US Thursday expired
     sched = Scheduler(orch, poll_seconds=300, sleep=lambda s: None)
     outcomes = sched.tick()
-    assert [(o.market, o.status) for o in outcomes] == [("IN", SUCCEEDED), ("US", SUCCEEDED)]
+    assert [(o.market, o.status) for o in outcomes] == [("IN", SUCCEEDED), ("US", SKIPPED)]
+    clock.now = datetime(2026, 11, 7, 3, 35, tzinfo=UTC)  # Sat 09:05 IST: US (Fri) due; IN Friday window over
+    outcomes = sched.tick()
+    assert [(o.market, o.status) for o in outcomes] == [("IN", SKIPPED), ("US", SUCCEEDED)]
     assert [o.status for o in sched.tick()] == [SKIPPED, SKIPPED]
-    assert orch.heartbeat.read()["status"] == "scheduler-idle"  # type: ignore[union-attr]
+    hb = orch.heartbeat.read()
+    assert hb["status"] == "scheduler-idle" and hb["last_tick"] == clock.now.isoformat()  # type: ignore[index]
     assert sched.seconds_until_next() == 300
-    clock.now = datetime(2026, 11, 9, 10, 43, tzinfo=UTC)  # 2 minutes before Monday IN run
+    clock.now = datetime(2026, 11, 9, 13, 28, tzinfo=UTC)  # 2 minutes before Monday IN run (19:00 IST)
     assert sched.seconds_until_next() == pytest.approx(125)
     slept: list[float] = []
     loop = Scheduler(orch, poll_seconds=60, sleep=slept.append)
@@ -421,7 +427,7 @@ def test_failed_after_submission_is_never_auto_retried(make_orchestrator: Any, c
         return c
 
     orch = make_orchestrator(factory)
-    clock.now = datetime(2026, 11, 6, 11, 0, tzinfo=UTC)  # 16:30 IST
+    clock.now = datetime(2026, 11, 6, 14, 0, tzinfo=UTC)  # 19:30 IST
     sched = Scheduler(orch, poll_seconds=300, sleep=lambda s: None)
     first = next(o for o in sched.tick() if o.market == "IN")
     assert first.status == FAILED and first.summary["orders_submitted"] is True
@@ -448,9 +454,14 @@ def test_kill_switch_flag_reflects_current_state(make_orchestrator: Any) -> None
             return Flicker.calls == 1  # on at risk step, released before execute
 
     orch = make_orchestrator(lambda s, m: make_components(m, risk_engine=Flicker(), executor=executor))
+    # Fail-closed: engaged at the risk step -> every planned order is withheld, even if released before execute.
     out = orch.run_daily(Market.IN)
-    assert out.status == SUCCEEDED and out.summary["orders_sent"] == 3
-    assert "trading_halted" not in out.summary
+    assert out.status == BLOCKED and out.summary["orders_sent"] == 0 and out.summary["orders_withheld"] == 3
+    assert out.summary["trading_halted"] is True and executor.orders == []
+    # Nothing was sent, so the session stays retryable; once released the next run sends the orders.
+    again = orch.run_daily(Market.IN)
+    assert again.status == SUCCEEDED and again.summary["orders_sent"] == 3
+    assert "trading_halted" not in again.summary and len(executor.orders) == 3
     assert orch.run_daily(Market.IN).status == SKIPPED and len(executor.orders) == 3
 
 
