@@ -16,6 +16,10 @@ Fill semantics
 
 Every mutation is persisted in SQLite, so a broker re-opened on the same file resumes exactly.
 Re-processing an already processed session is a no-op; resubmitting the same order is a no-op.
+
+Corporate actions (splits/bonuses, cash dividends, symbol changes) are applied explicitly via
+``apply_split`` / ``apply_cash_dividend`` / ``rename_symbol`` (atomic, idempotent on a key, audited);
+the app's settle step drives them from the data layer before each simulated open.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 
@@ -135,6 +139,16 @@ CREATE TABLE IF NOT EXISTS marks (symbol TEXT PRIMARY KEY, price TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS sessions (session_key TEXT PRIMARY KEY, processed_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dp_charged (symbol TEXT NOT NULL, session_date TEXT NOT NULL,
                                        PRIMARY KEY (symbol, session_date));
+CREATE TABLE IF NOT EXISTS adjustments (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    new_symbol TEXT,
+    effective TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+);
 """
 
 
@@ -505,6 +519,163 @@ class PaperBroker:
         for cid in expired:
             self._audit("paper_expire", cid, reason=reason)
         return expired
+
+    # ------------------------------------------------------------------ corporate actions (paper only)
+    # Real brokers apply splits, dividends and symbol changes themselves; the paper ledger must be
+    # adjusted explicitly or a 1:2 split would look like a 50% loss. Every adjustment is atomic (one
+    # SQLite transaction), idempotent on ``key`` and audited.
+
+    def _has_adjustment(self, conn: sqlite3.Connection, key: str) -> bool:
+        return conn.execute("SELECT 1 FROM adjustments WHERE key=?", (key,)).fetchone() is not None
+
+    def _open_ids_for(self, symbol: str) -> list[str]:
+        return [str(r[0]) for r in self._conn.execute(
+            "SELECT client_order_id FROM orders WHERE symbol=? AND status IN (?,?) ORDER BY seq",
+            (symbol, *(s.value for s in OPEN_STATUSES)))]
+
+    def _record_adjustment(self, conn: sqlite3.Connection, key: str, kind: str, symbol: str, effective: date,
+                           payload: dict[str, object], new_symbol: str | None = None) -> None:
+        conn.execute("INSERT INTO adjustments (key, kind, symbol, new_symbol, effective, payload, applied_at)"
+                     " VALUES (?,?,?,?,?,?,?)", (key, kind, symbol, new_symbol, effective.isoformat(),
+                                                 canonical_json(payload), self._clock().isoformat()))
+
+    def adjustment(self, key: str) -> dict[str, object] | None:
+        row = self._conn.execute("SELECT payload FROM adjustments WHERE key=?", (key,)).fetchone()
+        return None if row is None else dict(json.loads(row[0]))
+
+    def adjustments(self) -> list[dict[str, object]]:
+        return [dict(json.loads(r[0])) for r in self._conn.execute("SELECT payload FROM adjustments ORDER BY seq")]
+
+    def apply_split(self, key: str, symbol: str, ratio: Decimal, price: Decimal, *,
+                    effective: date) -> dict[str, object] | None:
+        """Apply a split / bonus (``ratio`` = shares after / shares before) to the paper position.
+
+        Quantity becomes ``floor(quantity * ratio)``; the fractional remainder is paid out as
+        cash-in-lieu at ``price`` (the ex-date close); ``avg_cost`` and the last mark are divided by
+        ``ratio`` so equity is continuous. Open orders for ``symbol`` must be cancelled first.
+        Returns the applied adjustment, or ``None`` if ``key`` was applied before.
+        """
+        if ratio <= 0 or price <= 0:
+            raise ValueError("split ratio and cash-in-lieu price must be positive")
+        with self._tx() as conn:
+            if self._has_adjustment(conn, key):
+                return None
+            if self._open_ids_for(symbol):
+                raise ValueError(f"cancel open orders for {symbol} before applying a split")
+            row = conn.execute("SELECT instrument_json, quantity, avg_cost, realized_pnl FROM positions"
+                               " WHERE symbol=?", (symbol,)).fetchone()
+            qty, avg, realized = (0, Decimal("0"), Decimal("0")) if row is None else (
+                int(row[1]), Decimal(row[2]), Decimal(row[3]))
+            exact = Decimal(qty) * ratio
+            new_qty = int(exact.to_integral_value(rounding=ROUND_FLOOR))
+            fraction = exact - new_qty
+            new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else Decimal("0")
+            cash_in_lieu = money(fraction * price)
+            realized += cash_in_lieu - fraction * avg / ratio
+            if row is not None:
+                conn.execute("UPDATE positions SET quantity=?, avg_cost=?, realized_pnl=? WHERE symbol=?",
+                             (new_qty, str(new_avg), str(money(realized)), symbol))
+            mark = conn.execute("SELECT price FROM marks WHERE symbol=?", (symbol,)).fetchone()
+            new_mark = None if mark is None else (Decimal(mark[0]) / ratio).quantize(Decimal("0.000001"))
+            if new_mark is not None:
+                conn.execute("UPDATE marks SET price=? WHERE symbol=?", (str(new_mark), symbol))
+            cash = self._cash() + cash_in_lieu
+            self._set_cash(conn, cash)
+            payload: dict[str, object] = {
+                "key": key, "kind": "split", "symbol": symbol, "effective": effective.isoformat(),
+                "ratio": str(ratio), "old_quantity": qty, "new_quantity": new_qty, "old_avg_cost": str(avg),
+                "new_avg_cost": str(new_avg), "fraction": str(fraction), "cash_in_lieu": str(cash_in_lieu),
+                "cash_in_lieu_price": str(price), "new_mark": None if new_mark is None else str(new_mark)}
+            self._record_adjustment(conn, key, "split", symbol, effective, payload)
+        self._audit("paper_corporate_action", None, adjustment=payload)
+        return payload
+
+    def apply_cash_dividend(self, key: str, symbol: str, amount_per_share: Decimal, *,
+                            effective: date) -> dict[str, object] | None:
+        """Credit ``quantity * amount_per_share`` (gross; withholding/dividend tax not modelled)."""
+        if amount_per_share <= 0:
+            raise ValueError("dividend amount must be positive")
+        with self._tx() as conn:
+            if self._has_adjustment(conn, key):
+                return None
+            qty = self._position_qty(symbol)
+            credit = money(Decimal(qty) * amount_per_share)
+            self._set_cash(conn, self._cash() + credit)
+            payload: dict[str, object] = {
+                "key": key, "kind": "dividend", "symbol": symbol, "effective": effective.isoformat(),
+                "quantity": qty, "amount_per_share": str(amount_per_share), "credit": str(credit),
+                "note": "gross cash dividend; taxes not modelled"}
+            self._record_adjustment(conn, key, "dividend", symbol, effective, payload)
+        self._audit("paper_corporate_action", None, adjustment=payload)
+        return payload
+
+    def rename_symbol(self, key: str, old: str, new: Instrument, *, effective: date) -> dict[str, object] | None:
+        """Move the ``old`` position (quantity, cost, realized P&L) and its mark to ``new``.
+
+        Open orders for ``old`` must be cancelled first (they would never trade under the old symbol).
+        """
+        if new.market is not self.market or new.currency != self.currency:
+            raise ValueError(f"{new.symbol} is not a {self.market.value}/{self.currency} instrument")
+        with self._tx() as conn:
+            if self._has_adjustment(conn, key):
+                return None
+            if self._open_ids_for(old):
+                raise ValueError(f"cancel open orders for {old} before migrating it to {new.symbol}")
+            opened = self.position_opened_on(old)
+            row = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
+                               (old,)).fetchone()
+            qty = 0 if row is None else int(row[0])
+            if row is not None:
+                existing = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
+                                        (new.symbol,)).fetchone()
+                q2, a2, r2 = (0, Decimal("0"), Decimal("0")) if existing is None else (
+                    int(existing[0]), Decimal(existing[1]), Decimal(existing[2]))
+                total = qty + q2
+                avg = ((Decimal(row[1]) * qty + a2 * q2) / total).quantize(Decimal("0.000001")) if total else \
+                    Decimal("0")
+                conn.execute("INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
+                             (new.symbol, canonical_json(new), total, str(avg),
+                              str(money(Decimal(row[2]) + r2))))
+                conn.execute("DELETE FROM positions WHERE symbol=?", (old,))
+            mark = conn.execute("SELECT price, as_of FROM marks WHERE symbol=?", (old,)).fetchone()
+            if mark is not None:
+                conn.execute("INSERT OR IGNORE INTO marks VALUES (?,?,?)", (new.symbol, mark[0], mark[1]))
+                conn.execute("DELETE FROM marks WHERE symbol=?", (old,))
+            payload: dict[str, object] = {
+                "key": key, "kind": "rename", "symbol": old, "new_symbol": new.symbol,
+                "effective": effective.isoformat(), "quantity": qty,
+                "opened_on": None if opened is None else opened.isoformat()}
+            self._record_adjustment(conn, key, "rename", old, effective, payload, new_symbol=new.symbol)
+        self._audit("paper_corporate_action", None, adjustment=payload)
+        return payload
+
+    def position_opened_on(self, symbol: str) -> date | None:
+        """Session date the current holding streak in ``symbol`` began (fills, splits and renames)."""
+        events: list[tuple[date, int, int, int]] = []  # (day, order, seq, delta)
+        for seq, inst_json, side, qty, filled_at in self._conn.execute(
+                "SELECT seq, instrument_json, side, quantity, filled_at FROM fills ORDER BY seq"):
+            if json.loads(inst_json).get("symbol") != symbol:
+                continue
+            delta = int(qty) if side == Side.BUY.value else -int(qty)
+            events.append((datetime.fromisoformat(filled_at).date(), 1, int(seq), delta))
+        for seq, kind, old, new_symbol, effective, payload in self._conn.execute(
+                "SELECT seq, kind, symbol, new_symbol, effective, payload FROM adjustments ORDER BY seq"):
+            data = json.loads(payload)
+            day = date.fromisoformat(effective)
+            if kind == "rename" and new_symbol == symbol:  # the streak continues from the old symbol
+                started = data.get("opened_on")
+                events.append((date.fromisoformat(started) if started else day, 0, int(seq),
+                               int(data.get("quantity", 0))))
+            elif kind == "rename" and old == symbol:
+                events.append((day, 0, int(seq), -int(data.get("quantity", 0))))
+            elif kind == "split" and old == symbol:
+                events.append((day, 0, int(seq), int(data["new_quantity"]) - int(data["old_quantity"])))
+        held, opened = 0, None
+        for day, _, _, delta in sorted(events):
+            if held <= 0 < held + delta:
+                opened = day
+            held += delta
+        return opened if held > 0 else None
 
     def close(self) -> None:
         self._conn.close()

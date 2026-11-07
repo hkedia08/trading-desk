@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from trading_system.core.models import (
@@ -149,6 +149,14 @@ CREATE TABLE IF NOT EXISTS withdrawals (
     target_status TEXT NOT NULL,
     detail TEXT NOT NULL,
     requested_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ledger_adjustments (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    applied_at TEXT NOT NULL
 );
 """
 
@@ -393,6 +401,83 @@ class OmsStore:
         return [LedgerFill(r[0], Fill(r[1], r[2], instrument_from_dict(json.loads(r[3])), Side(r[4]), int(r[5]),
                                       Decimal(r[6]), Decimal(r[7]), datetime.fromisoformat(r[8])),
                            Decimal(r[9])) for r in rows]
+
+    # ------------------------------------------------------------------ corporate-action adjustments
+    # Explicit, audited ledger adjustments mirroring what a broker does for splits/bonuses, cash
+    # dividends and symbol changes. Each is one transaction, idempotent on ``key``; the
+    # ``ledger_adjustments`` row is the durable audit record.
+
+    def has_adjustment(self, key: str) -> bool:
+        return self._conn.execute("SELECT 1 FROM ledger_adjustments WHERE key=?", (key,)).fetchone() is not None
+
+    def adjustments(self) -> list[dict[str, object]]:
+        return [dict(json.loads(r[0])) for r in
+                self._conn.execute("SELECT payload_json FROM ledger_adjustments ORDER BY seq")]
+
+    def _record_adjustment(self, conn: sqlite3.Connection, key: str, kind: str, symbol: str,
+                           payload: dict[str, object]) -> None:
+        conn.execute("INSERT INTO ledger_adjustments (key, kind, symbol, payload_json, applied_at) VALUES (?,?,?,?,?)",
+                     (key, kind, symbol, canonical_json(payload), self._clock().isoformat()))
+
+    def apply_split(self, key: str, symbol: str, ratio: Decimal, price: Decimal) -> dict[str, object] | None:
+        """``quantity -> floor(quantity * ratio)``, ``avg_cost / ratio``, cash-in-lieu of the fraction at ``price``."""
+        if ratio <= 0 or price <= 0:
+            raise ValueError("split ratio and cash-in-lieu price must be positive")
+        with self.transaction() as conn:
+            if self.has_adjustment(key):
+                return None
+            row = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?", (symbol,)).fetchone()
+            qty, avg = (0, ZERO) if row is None else (int(row[0]), Decimal(row[1]))
+            exact = Decimal(qty) * ratio
+            new_qty = int(exact.to_integral_value(rounding=ROUND_FLOOR))
+            cash_in_lieu = (exact - new_qty) * price
+            cash_in_lieu = cash_in_lieu.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else ZERO
+            if row is not None:
+                conn.execute("UPDATE ledger_positions SET quantity=?, avg_cost=? WHERE symbol=?",
+                             (new_qty, str(new_avg), symbol))
+            conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)",
+                         (str(self.ledger_cash() + cash_in_lieu),))
+            payload: dict[str, object] = {"key": key, "kind": "split", "symbol": symbol, "ratio": str(ratio),
+                                          "old_quantity": qty, "new_quantity": new_qty, "old_avg_cost": str(avg),
+                                          "new_avg_cost": str(new_avg), "cash_in_lieu": str(cash_in_lieu)}
+            self._record_adjustment(conn, key, "split", symbol, payload)
+        return payload
+
+    def apply_cash_credit(self, key: str, symbol: str, amount_per_share: Decimal) -> dict[str, object] | None:
+        """Cash dividend: credit ``quantity * amount_per_share`` (gross) to the ledger cash."""
+        with self.transaction() as conn:
+            if self.has_adjustment(key):
+                return None
+            row = conn.execute("SELECT quantity FROM ledger_positions WHERE symbol=?", (symbol,)).fetchone()
+            qty = 0 if row is None else int(row[0])
+            credit = (Decimal(qty) * amount_per_share).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)", (str(self.ledger_cash() + credit),))
+            payload: dict[str, object] = {"key": key, "kind": "dividend", "symbol": symbol, "quantity": qty,
+                                          "amount_per_share": str(amount_per_share), "credit": str(credit)}
+            self._record_adjustment(conn, key, "dividend", symbol, payload)
+        return payload
+
+    def rename_position(self, key: str, old: str, new: Instrument) -> dict[str, object] | None:
+        """Move the ledger position ``old`` to ``new`` (merging if ``new`` is already held)."""
+        with self.transaction() as conn:
+            if self.has_adjustment(key):
+                return None
+            row = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?", (old,)).fetchone()
+            qty = 0 if row is None else int(row[0])
+            if row is not None:
+                existing = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?",
+                                        (new.symbol,)).fetchone()
+                q2, a2 = (0, ZERO) if existing is None else (int(existing[0]), Decimal(existing[1]))
+                total = qty + q2
+                avg = ((Decimal(row[1]) * qty + a2 * q2) / total).quantize(Decimal("0.000001")) if total else ZERO
+                conn.execute("INSERT OR REPLACE INTO ledger_positions VALUES (?,?,?,?)",
+                             (new.symbol, canonical_json(new), total, str(avg)))
+                conn.execute("DELETE FROM ledger_positions WHERE symbol=?", (old,))
+            payload: dict[str, object] = {"key": key, "kind": "rename", "symbol": old, "new_symbol": new.symbol,
+                                          "quantity": qty}
+            self._record_adjustment(conn, key, "rename", old, payload)
+        return payload
 
     # ------------------------------------------------------------------ reconciliation history
     def save_reconciliation(self, at: datetime, ok: bool, report: dict[str, object]) -> None:
