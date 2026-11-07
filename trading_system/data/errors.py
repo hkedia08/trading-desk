@@ -41,7 +41,7 @@ class DataQualityError(DataError):
 
     def __init__(self, report: QualityReport) -> None:
         self.report = report
-        failed = ", ".join(check.name for check in report.failures) or "unknown"
-        super().__init__(
-            f"Data quality FAILED for {report.market}:{report.symbol} ({report.source}): {failed}"
-        )
+        blocking = report.failures or report.warnings
+        names = ", ".join(check.name for check in blocking) or "unknown"
+        kind = "FAILED" if report.failures else "blocked on warnings"
+        super().__init__(f"Data quality {kind} for {report.market}:{report.symbol} ({report.source}): {names}")

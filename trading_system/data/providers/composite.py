@@ -14,7 +14,7 @@ from trading_system.core.models import Instrument
 from ..calendars import CalendarMixin, CalendarRegistry, default_calendars
 from ..corporate_actions import CorporateAction
 from ..errors import AccessDeniedError, DataError, DataUnavailableError, SchemaError, TransientSourceError
-from ..frames import Provenance, attach_provenance, frame_sha256, slice_dates
+from ..frames import BASIS_TOTAL_RETURN, Provenance, attach_provenance, frame_sha256, slice_dates
 from ..store import BarStore
 from .base import BaseProvider, utc_now
 
@@ -146,9 +146,8 @@ class StoreBackedProvider(CalendarMixin):
         for column in ("close", "adj_close"):
             a = stored.loc[common, column].to_numpy()
             b = fresh.loc[common, column].to_numpy()
-            with np.errstate(divide="ignore", invalid="ignore"):
-                rel = np.abs(b / a - 1)
-            if np.nanmax(np.where(np.isfinite(rel), rel, np.inf)) > self.revision_tolerance:
+            both = np.isfinite(a) & np.isfinite(b) & (a != 0)
+            if both.any() and np.max(np.abs(b[both] / a[both] - 1)) > self.revision_tolerance:
                 return True
         return False
 
@@ -206,13 +205,17 @@ class StoreBackedProvider(CalendarMixin):
             raise DataUnavailableError(f"{self.name}: no stored bars for {instrument.symbol} in [{start}, {end}].")
         frame = slice_dates(frame, start, end)
         provenance = frame.attrs.get("provenance", {})
+        basis = provenance.get("basis", "unknown")
+        actions: list[CorporateAction] | None = self.store.read_corporate_actions(
+            instrument.market, instrument.symbol)
+        if not actions and basis != BASIS_TOTAL_RETURN:
+            actions = None  # source has no corporate-action feed; don't pretend "none happened"
         attach_provenance(frame, Provenance(
             source=self.name,
             fetched_at=datetime.fromisoformat(provenance["fetched_at"]) if provenance else self.now_fn(),
-            sha256=frame_sha256(frame), url=provenance.get("url", ""), basis=provenance.get("basis", "unknown"),
+            sha256=frame_sha256(frame), url=provenance.get("url", ""), basis=basis,
             extra={**provenance.get("extra", {}), "update_log": log},
-        ), symbol=instrument.symbol, market=instrument.market.value,
-            corporate_actions=self.store.read_corporate_actions(instrument.market, instrument.symbol))
+        ), symbol=instrument.symbol, market=instrument.market.value, corporate_actions=actions)
         return frame
 
     def get_corporate_actions(self, instrument: Instrument, start: date, end: date) -> list[CorporateAction]:

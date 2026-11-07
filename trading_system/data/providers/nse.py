@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from typing import Any
@@ -63,7 +64,8 @@ def parse_bhavcopy(text: str, expected: date) -> pd.DataFrame:
         raise SchemaError(f"Unparseable DATE1 in bhavcopy for {expected}: {sorted(embedded)[:3]}") from exc
     if dates != {expected}:
         raise DataUnavailableError(
-            f"NSE archive returned a bhavcopy for {sorted(dates)} when {expected} was requested (no session)."
+            f"NSE archive returned a bhavcopy for {', '.join(str(d) for d in sorted(dates))} when {expected} was"
+            " requested (no session)."
         )
     frame = pd.DataFrame(rows)
     out = pd.DataFrame({"symbol": frame["SYMBOL"], "series": frame["SERIES"]})
@@ -83,17 +85,19 @@ class NseBhavcopyProvider(BaseProvider):
 
     def __init__(self, http: HttpClient | None = None, *, documents: DocumentCache | None = None,
                  calendars: CalendarRegistry | None = None, now_fn: Callable[[], datetime] = utc_now,
-                 series: Iterable[str] = EQUITY_SERIES) -> None:
+                 series: Iterable[str] = EQUITY_SERIES, session_cache_size: int = 260) -> None:
         super().__init__(calendars=calendars, now_fn=now_fn)
         self.http = http or nse_http()
         self.documents: DocumentCache = documents if documents is not None else MemoryDocumentCache()
         self.series = tuple(series)
-        self._sessions: dict[date, pd.DataFrame] = {}
+        self._sessions: OrderedDict[date, pd.DataFrame] = OrderedDict()
+        self.session_cache_size = session_cache_size
         self._unavailable: dict[date, str] = {}
 
     def session_table(self, d: date) -> pd.DataFrame:
         """Whole-market bhavcopy for one completed session (cached once validated)."""
         if d in self._sessions:
+            self._sessions.move_to_end(d)
             return self._sessions[d]
         if d in self._unavailable:
             raise DataUnavailableError(self._unavailable[d])
@@ -116,6 +120,8 @@ class NseBhavcopyProvider(BaseProvider):
                 raise
             self.documents.put_document(self.name, key, url, response.content, response.fetched_at)
         self._sessions[d] = table
+        while len(self._sessions) > self.session_cache_size:
+            self._sessions.popitem(last=False)
         return table
 
     def market_snapshot(self, d: date, series: Iterable[str] | None = None) -> pd.DataFrame:
