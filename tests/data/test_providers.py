@@ -515,7 +515,8 @@ def test_nse_missing_session_file_is_skipped_and_reported() -> None:
     assert any("1 session file(s) unavailable" in n for n in frame.attrs["provenance"]["notes"])
 
     provider.get_daily_bars(RELIANCE, date(2024, 10, 24), date(2024, 10, 29))
-    assert len(session.calls) == 4, "an unavailable session is remembered, not re-requested"
+    # 4 files + one next-day-filename fallback attempt for the 404; nothing re-requested afterwards
+    assert len(session.calls) == 5, "an unavailable session is remembered, not re-requested"
 
 
 def test_nse_stale_holiday_style_file_is_rejected() -> None:
@@ -730,3 +731,28 @@ def test_nasdaq_403_blocks() -> None:
     with pytest.raises(AccessDeniedError):
         provider.get_daily_bars(SPY, date(2026, 10, 26), date(2026, 11, 6))
     assert len(session.calls) == 1
+
+
+def test_nse_xlsx_archive_is_rejected_and_reported_missing() -> None:
+    with pytest.raises(SchemaError, match="zip/XLSX"):
+        parse_bhavcopy("PK\x03\x04binary", date(2024, 10, 25))
+    session = bhav_session(**{bhav_name(date(2024, 10, 25)): FakeResponse(200, b"PK\x03\x04\x00\x00xlsx")})
+    frame = nse_provider(session).get_daily_bars(RELIANCE, date(2024, 10, 24), date(2024, 10, 29))
+    assert pd.Timestamp("2024-10-25") not in frame.index and len(frame) == 3
+    assert "zip/XLSX" in frame.attrs["provenance"]["extra"]["unavailable_sessions"][0]
+
+
+def test_nse_session_filed_under_next_day_name_is_recovered() -> None:
+    # Real quirk: the 2021-11-04 Muhurat bhavcopy is archived as sec_bhavdata_full_05112021.csv,
+    # while ..._04112021.csv holds the 03-Nov file.
+    oct25 = bhav_text(date(2024, 10, 25))
+    as_nov3 = oct25.replace("25-Oct-2024", "03-Nov-2021").encode()
+    as_nov4 = oct25.replace("25-Oct-2024", "04-Nov-2021").encode()
+    session = FakeSession({"sec_bhavdata_full_04112021": FakeResponse(200, as_nov3),
+                           "sec_bhavdata_full_05112021": FakeResponse(200, as_nov4)})
+    provider = nse_provider(session, now=datetime(2021, 11, 7, tzinfo=UTC))
+    table = provider.session_table(date(2021, 11, 4))
+    assert set(table["date"]) == {pd.Timestamp("2021-11-04")}
+    assert [call["url"].rsplit("_", 1)[-1] for call in session.calls] == ["04112021.csv", "05112021.csv"]
+    stored = provider.documents.get_document(provider.name, "sec_bhavdata_full/2021-11-04")
+    assert stored is not None and stored.url.endswith("05112021.csv")

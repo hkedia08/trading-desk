@@ -84,7 +84,7 @@ def test_block_on_warn_error_message_names_warnings():
 
 
 def test_gate_reports_calendar_gaps_instead_of_crashing():
-    old = pd.bdate_range("2023-06-01", "2023-06-30")
+    old = pd.bdate_range("2019-06-03", "2019-06-28")
     frame = make_bars(old, [100.0] * len(old))
 
     class Fixed:
@@ -96,7 +96,7 @@ def test_gate_reports_calendar_gaps_instead_of_crashing():
             return frame.copy()
 
     gate = QualityGatedProvider(Fixed(), reference=Fixed())
-    _, report = gate.evaluate(RELIANCE, date(2023, 6, 1), date(2023, 6, 30))
+    _, report = gate.evaluate(RELIANCE, date(2019, 6, 3), date(2019, 6, 28))
     assert not report.passed and report.check("calendar").severity is Severity.FAIL
     with pytest.raises(DataQualityError):
-        gate.get_daily_bars(RELIANCE, date(2023, 6, 1), date(2023, 6, 30))
+        gate.get_daily_bars(RELIANCE, date(2019, 6, 3), date(2019, 6, 28))
