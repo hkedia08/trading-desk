@@ -125,6 +125,20 @@ class HttpClient:
 
     def get(self, url: str, *, params: Mapping[str, Any] | None = None,
             headers: Mapping[str, str] | None = None) -> HttpResponse:
+        return self._request("GET", url, params=params, headers=headers)
+
+    def post(self, url: str, *, data: bytes | str | None = None,
+             headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """POST (same politeness, retries and circuit breaker as :meth:`get`)."""
+        return self._request("POST", url, data=data, headers=headers)
+
+    def block(self, reason: str) -> None:
+        """Trip the circuit breaker (e.g. a source answered 200 with a login/denial page)."""
+        self._block_reason = reason
+        self._blocked.set()
+
+    def _request(self, method: str, url: str, *, params: Mapping[str, Any] | None = None,
+                 data: bytes | str | None = None, headers: Mapping[str, str] | None = None) -> HttpResponse:
         if self._blocked.is_set():
             raise AccessDeniedError(f"{self.name}: requests stopped after {self._block_reason}; no bypass attempted.")
         merged = {"User-Agent": self.user_agent, **dict(self.default_headers), **dict(headers or {})}
@@ -136,7 +150,11 @@ class HttpClient:
             self._limiter.wait(host)
             delay = self.retry.backoff(attempt)
             try:
-                response = self.session.get(url, params=params, headers=merged, timeout=self.timeout)
+                if method == "POST":
+                    response = self.session.post(url, data=data, headers=merged,  # type: ignore[attr-defined]
+                                                 timeout=self.timeout)
+                else:
+                    response = self.session.get(url, params=params, headers=merged, timeout=self.timeout)
             except (requests.ConnectionError, requests.Timeout, OSError) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
             else:

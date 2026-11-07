@@ -91,6 +91,28 @@ Check on it with `python -m trading_system status` or `python -m trading_system 
 Emergency stop: `python -m trading_system kill-switch on --reason "<why>"` (or create
 `var\paper\state\KILL`). Details: [docs/ops.md](docs/ops.md), [deploy/README.md](deploy/README.md).
 
+## Free data sources: what is covered and what still needs a signup
+
+Everything below runs without any account or API key (SEC only asks for a contact e-mail in the
+User-Agent: set `TS_SEC_CONTACT`). The daily `reference_data_refresh` job keeps it current with
+provenance; details and caveats in [docs/data.md](docs/data.md#free-reference-data-survivorship-corporate-actions-benchmarks-fundamentals).
+
+| Gap | Status | Free source now used | Needs signup / paid to close fully |
+|---|---|---|---|
+| India survivorship (delisted names missing from backtests) | **Covered for research** | NSE `delisted.xlsx` + legacy/UDiFF bhavcopy archives -> point-in-time NSE universe incl. delisted, renamed series merged | - (production strategies still rank current listings by design) |
+| India corporate actions (splits, bonuses, dividends, rights, mergers) | **Mostly covered** | BSE official corporate-action API (split/bonus/dividend adjustments verified against prices; rights/mergers/spin-offs collected as information) + NSE `symbolchange.csv` | Booking rights/mergers/spin-offs on holdings; BSE throttles aggressively (cached, backs off). Broker APIs (Dhan/Upstox/Kite) for broker-grade feeds. |
+| India total-return benchmarks (Nifty 50/200/200 Momentum 30) | **Estimated** | Official NSE daily index snapshots (price + dividend yield) -> labelled TRI estimate | Official TRI from niftyindices.com now needs a login. |
+| U.S. survivorship (historical index membership) | **Covered** | S&P 500 point-in-time membership (fja05680/sp500, MIT, vendored + monthly refresh) | Prices of delisted/acquired U.S. stocks: **not free** (Tiingo free tier with signup; Norgate/CRSP/Sharadar paid). |
+| U.S. fundamentals (point-in-time) | **Covered (optional module)** | SEC EDGAR XBRL companyfacts with filing-date joins: gross profitability, ROE, book-to-market inputs | FMP (signup) only for convenience/coverage of non-XBRL history. |
+| U.S. renames / delistings cross-check | **Partly covered** | SEC ticker->CIK history + Form 25-NSE/25 delisting filings; Nasdaq Trader directories | A machine-readable rename feed (Nasdaq Trader's page is JS/Incapsula-gated): FMP/Tiingo/Polygon with signup. |
+| Execution-grade India prices, intraday | Not covered | Yahoo + NSE bhavcopy (EOD) | Dhan / Upstox (free with account) or Kite Connect (paid). |
+| U.S. broker paper/live | Not covered | local paper broker | Alpaca account (paper keys). |
+| Phone alerts | Not covered | console/file/email/webhook | Telegram bot (account). |
+| Always-on host off this PC | Not covered | Windows Task Scheduler on this machine | Oracle Cloud free tier (account). |
+
+Survivorship-bias measurement for the frozen momentum research: `honest-test\survivorship_bias.py`
+(results in `honest-test\survivorship-bias\`, summarized in the research section below).
+
 ## Production readiness (what remains before any real money)
 
 6–12 months of paper evaluation without parameter changes; static IP, 2FA and daily logout for
@@ -286,6 +308,16 @@ action and equal-weight accounting findings are in the accompanying data
 audit and README. Its historical universe is survivorship-biased because free Yahoo
 history does not include today's delisted stocks; results are exploratory,
 not evidence of an edge or a recommendation.
+
+`honest-test\survivorship_bias.py` now measures that bias with free point-in-time
+data (four new counted trials, 78 in total; nothing frozen was changed). Over
+1 Dec 2022 - 5 Nov 2026 the Indian buffered top-30 momentum returned 120.20% on an
+official-archive universe including later-delisted names versus 119.41% on
+survivors only (negligible bias: the liquidity filter rarely admits names that
+later delist). The U.S. top-50 momentum restricted to point-in-time S&P 500
+members returned 79.02% versus 160.33% when back-testing today's members - about
+81 percentage points of survivorship/look-ahead bias (about 3% of historical
+members still lack free prices). Details in `honest-test\README.md`.
 
 `honest-test\momentum_improvements.py` separately evaluates four pre-specified
 improvement designs: buffered top-50 momentum among the 500 most liquid

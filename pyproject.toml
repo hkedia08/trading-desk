@@ -43,7 +43,7 @@ include = ["trading_system*"]
 [tool.setuptools.package-data]
 "trading_system.ops" = ["*.toml", "environments/*.toml"]
 "trading_system.app" = ["config/*.toml"]
-"trading_system.data" = ["resources/*.json"]
+"trading_system.data" = ["resources/*.json", "resources/*.xz", "resources/*.txt"]
 "trading_system.reference" = ["*.toml"]
 
 # --------------------------------------------------------------------------- pytest

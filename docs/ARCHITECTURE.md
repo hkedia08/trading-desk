@@ -20,7 +20,7 @@ ledger contents and strategy versions in `honest-test/` unchanged.
 | Package | Responsibility | Docs |
 |---|---|---|
 | `trading_system/core` | Frozen contracts: `Instrument`, `Order`, `Fill`, `AccountSnapshot`, `TargetWeight`, `RiskDecision`; protocols `MarketDataProvider`, `Broker`, `RiskEngine`, `Strategy` | — |
-| `trading_system/data` | Free data providers (Yahoo, NSE bhavcopy, Nasdaq), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine, universes | [data.md](data.md) |
+| `trading_system/data` | Free data providers (Yahoo, NSE bhavcopy, Nasdaq), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine, universes; free reference data (NSE delisted list + bhavcopy archives -> point-in-time universe, BSE corporate actions, Nifty TRI, S&P 500 PIT membership, SEC EDGAR fundamentals/delistings) | [data.md](data.md) |
 | `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners | [strategies.md](strategies.md) |
 | `trading_system/oms` | Planner (targets → orders), order state machine, idempotency, risk forwarding, ledger, reconciliation, EOD statements | [broker.md](broker.md) |
 | `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), `KiteBroker` (dry-run), `AlpacaBroker` (paper), IBKR stub, audit log, rate limiter | [broker.md](broker.md) |
@@ -173,8 +173,8 @@ checklist below.
 | Chartered accountant review: tax treatment, Schedule FA, Form 67, TCS on LRS remittances | Not done |
 | Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
 | Off-machine backups (OneDrive/NAS) of `var/backups` | Local rotation only |
-| Corporate actions beyond splits/bonuses/cash dividends (rights, spin-offs, mergers) | Known limitation |
-| Survivorship bias in universes (current listings only) | Known limitation |
+| Corporate actions beyond splits/bonuses/cash dividends (rights, spin-offs, mergers) | Known limitation: BSE rights/mergers/spin-offs are now collected (`reference_data_refresh`) and attached as evidence, not booked on holdings |
+| Survivorship bias in universes (current listings only) | Production still ranks current listings. Research now has point-in-time NSE (incl. delisted) and S&P 500 universes; bias quantified in `honest-test/survivorship-bias/`. U.S. delisted-stock prices still need a paid/signup source |
 
 ## Compliance and tax notes (informational — verify with your broker and a CA)
 

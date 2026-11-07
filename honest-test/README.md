@@ -1094,3 +1094,58 @@ holdout. Comparing six strategies adds multiple-testing risk. Saved results
 do not establish a trading edge, guarantee future returns, or account for
 every real-world cost. Keep this work paper-only, with no broker connection
 or real orders.
+
+## Survivorship-bias measurement (8 November 2026; four new trials)
+
+`survivorship_bias.py` re-runs the two frozen stock-momentum rules, unchanged, on point-in-time
+universes built from free no-signup sources (`trading_system/data`, see `docs/data.md`). It changes no
+forward ledger or production strategy. Each market compares two universes on identical prices, costs,
+calendar and rule, so the difference isolates universe selection (survivorship/look-ahead):
+
+* **India** - buffered top-30 12-1 momentum among the 200 most liquid >= INR 50 stocks
+  (`india_momentum.stock_rank`, 1/30 weights, next-open fills, Indian delivery costs). Prices: official
+  NSE bhavcopy archives for all 1,244 sessions 2021-11-01..2026-11-05 (665 legacy, 579 UDiFF; none
+  missing), EQ/BE company shares (`INE` ISINs) including every name that later stopped trading (368 of
+  2,954), 134 renamed series merged via NSE `symbolchange.csv`, annotated with NSE `delisted.xlsx`.
+  Splits/bonuses/dividends from BSE corporate actions: 10,110 mapped by ISIN/symbol, 7,816 applied, 58
+  rejected because the ex-date price did not confirm them; 118 unexplained jumps remain for the frozen
+  jump filter. *PIT* = everyone trading on each signal date; *control* = only names still trading on
+  2026-11-05 (what a current-listings universe sees).
+* **U.S.** - buffered top-50 12-1 momentum among the most liquid >= USD 10 stocks
+  (`momentum_improvements.liquid_rank`, 2% weights, total-return proxy, liquidity-scaled costs), restricted
+  to S&P 500 members. *PIT* = members on each signal date (fja05680/sp500; 15 ticker renames such as
+  FB->META applied, 1 weak match skipped); *control* = today's 503 members back-tested over the whole
+  window. Yahoo had no history for 37 of 593 tickers (mostly acquired/delisted members): on average 3.1%
+  (max 5.4%) of PIT members per rebalance could not be held - residual, unmeasured bias.
+
+Results, 1 Dec 2022 - 5 Nov 2026 (`survivorship-bias/comparison.csv`, DSR with 78 counted trials =
+74 documented + these 4, empirical Sharpe dispersion 0.0144):
+
+| Market | Universe | Return | CAGR | Sharpe | Max DD | DSR |
+|---|---|---:|---:|---:|---:|---:|
+| IN | point-in-time incl. later-delisted | 120.20% | 22.63% | 0.934 | -34.82% | 0.761 |
+| IN | survivors only (control) | 119.41% | 22.52% | 0.932 | -34.21% | 0.760 |
+| US | point-in-time S&P 500 members | 79.02% | 16.05% | 0.783 | -24.61% | 0.669 |
+| US | today's S&P 500 members (control) | 160.33% | 27.70% | 1.125 | -28.62% | 0.864 |
+
+* **India: survivorship bias is negligible for this design** (control minus PIT: -0.79 pp total,
+  -0.11 pp CAGR). The top-200 liquidity and quality filters rarely admit names that later delist: on
+  average 2.6% of PIT members per rebalance later stopped trading, and the only held name that stopped
+  trading (IDFC, merged into IDFC First Bank in Oct 2024) had been sold in January 2024. The earlier
+  Yahoo-based 145.76% differs mainly through data (official archive vs. Yahoo adjusted history and
+  current-listing coverage), not survivorship; neither number establishes an edge.
+* **U.S.: back-testing today's S&P 500 members overstates this momentum design by about 81 percentage
+  points (+11.7 pp CAGR, +0.34 Sharpe)** over under four years - names that were added after big rallies
+  are bought before they joined. The PIT run is itself still optimistic to the extent of the ~3% of
+  members without free price history.
+* Limitations: already-inspected period; India values names that stop trading at their last price
+  (payouts not modelled); BSE mapping/verification may miss events; membership data is
+  community-maintained and ends 2026-08-18; estimated costs, fractional units, no taxes. Research only -
+  no forward ledger, production strategy or parameter was changed.
+
+Run (cached data under `.survivorship-data-cache\` and `.us-market-scan-cache\`, both gitignored):
+
+```powershell
+..\.venv\Scripts\python.exe -B survivorship_bias.py            # both markets (~15 min cold, ~7 min cached)
+..\.venv\Scripts\python.exe -B survivorship_bias.py --markets IN
+```

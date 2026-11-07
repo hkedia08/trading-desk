@@ -75,7 +75,7 @@ challenge, which is an access control. We do not bypass access controls.
 ### Politeness
 
 `HttpClient` (one per source) enforces a per-host minimum interval (NSE 0.5 s, Yahoo 0.25 s,
-Nasdaq 0.5 s), timeouts (20 s), bounded exponential backoff honouring `Retry-After`
+Nasdaq 0.5 s, BSE 3 s, niftyindices 2 s, GitHub 1 s, SEC 0.125 s = 8/s), timeouts (20 s), bounded exponential backoff honouring `Retry-After`
 (capped at 60 s) for 408/425/5xx (and 429 for Yahoo/Nasdaq). HTTP 403 — and 429 for NSE — trips a
 circuit breaker: all later requests to that source fail with `AccessDeniedError` until an operator
 calls `reset_block()`. Nothing is ever bypassed.
@@ -268,16 +268,54 @@ alerted (INFO).
   (INFO) once it is listed and has clean, current data again. Core instruments (benchmark, sleeve ETFs,
   defensive fallback) are never frozen: their data failure still blocks the run (fail closed).
 
+## Free reference data: survivorship, corporate actions, benchmarks, fundamentals
+
+All sources below are public and need **no account or API key** (verified live 2026-11-08 by the
+opt-in smoke tests). Each is cached with provenance (URL, fetch time, sha256), validated before it
+replaces a cached copy (a login page or schema change never overwrites good data), fetched through the
+polite `HttpClient` (per-host spacing, bounded retries, 403/429 trip the circuit breaker - nothing is
+bypassed), and refreshed by the `reference_data_refresh` job ([ops.md](ops.md#maintenance-jobs-self-health)).
+
+| Module | Source | Covers | Status / caveats |
+|---|---|---|---|
+| `nse_archive.parse_nse_delisted`, `NseDelistedFeed` | NSE `content/equities/delisted.xlsx` (nsearchives + archives mirrors) | India: every delisted company with date and type (voluntary, compulsory, liquidation, ITP exit), compulsory delistings with exit price | Works. Parsed with the stdlib XLSX reader `xlsx.py` (zip-size caps, DOCTYPE rejected). |
+| `nse_archive.NseBhavcopyArchive` | NSE legacy `cmDDMONYYYYbhav.csv.zip` (to 2024-07-05) and UDiFF `BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` (2024-01-01 on) | India: whole-market official EOD for every security that traded, **including later-delisted names** | Works. Embedded date must equal the request; holidays are 404. **Neither format adjusts `PREVCLOSE` for splits/bonuses** (verified TATASTEEL 2022-07-28, RELIANCE 2024-10-28). Cached as raw ZIPs in a `BarStore` document table. |
+| `nse_archive.build_nse_panel`, `PointInTimeNseUniverse` | the archive + `symbolchange.csv` + `delisted.xlsx` | India: point-in-time universe (EQ/BE company shares, `INE` ISINs; ETFs excluded), renamed series merged, departures annotated with the official delisting record | Research/backtests (the daily strategies still use current listings). |
+| `nse_archive.adjustment_factors` | BSE corporate actions (below), mapped to NSE by ISIN then symbol | CRSP-style back-adjustment for splits/bonuses/consolidations (applied **only when the ex-date price ratio confirms the announced ratio**) and cash dividends | Rejected/unmapped events are reported, never guessed. |
+| `bse.BseCorporateActionFeed`, `parse_purpose`, `map_to_nse` | `api.bseindia.com/BseIndiaAPI/api/DefaultData/w` (ex-date range) and `ListofScripData/w` (scrip master with ISIN) | India: splits, bonuses (`a:b` = a new per b held), consolidations, dividends with amount, and informational rights, buy-backs, amalgamations/schemes, spin-offs/demergers, capital reductions, resolution plans | Works with the ordinary `Referer`/`Origin` of bseindia.com. **Fragile**: Akamai returned `403 Access Denied` after ~10 quick probe requests and lifted it later, so the client waits 3 s between requests, caches per year (closed years are final), and backs off 3 days after a denial. |
+| `nifty_indices.TotalReturnIndexSource` | official `niftyindices.com/Backpage.aspx/getTotalReturnIndexString` (POST) | Nifty 50 / 200 / 200 Momentum 30 total-return index | **The official endpoint now redirects to a login page** (2026-11-08), detected as `AccessDeniedError`; tried weekly. Fallback: official NSE daily `ind_close_all_DDMMYYYY.csv` (close + dividend yield) -> `estimate_total_return_index` (yield accrued daily), basis `estimated_tri_from_official_price_and_yield` - an estimate, never labelled official. |
+| `sp500.Sp500Membership`, `refresh_sp500` | [fja05680/sp500](https://github.com/fja05680/sp500) (MIT) `S&P 500 Historical Components & Changes (Updated).csv` + `sp500.csv` | U.S.: point-in-time S&P 500 constituents since 1996 (`members_on(d)`), spans, changes; ticker renames inferred from the current list's "Date added" (FB->META, ANTM->ELV, ...; weak matches flagged) | Vendored xz snapshot in `resources/` with the original sha256 (`sp500_manifest.json`, license file); monthly refresh into the state dir, used only if valid and not older. Community-maintained; lags (snapshot ends 2026-08-18). |
+| `sec_edgar.SecEdgarClient`, `fundamental_factors`, `parse_form_index` | SEC `company_tickers.json`, `companyfacts`, `submissions`, `frames`, `full-index/YYYY/QTRn/form.gz` | U.S.: XBRL fundamentals with **point-in-time joins on the filing date** (gross profitability, ROE, book equity, shares, book-to-market given a price) and delisting filings (Form 25-NSE / 25) | Requires `TS_SEC_CONTACT` (`"<name> <email>"`) for the SEC User-Agent; 8 requests/s (SEC limit 10). `frames` are **not** point-in-time (restated values) - exploration only. Optional data module; no strategy uses it. |
+
+**U.S. corporate-action cross-check.** When a held U.S. symbol disappears from the Nasdaq Trader
+directories, `universe_refresh` now attaches SEC evidence: the CIK remembered from the ticker history
+(`reference/US/sec/cik_history.json`, kept even after a ticker leaves SEC's list) and any Form 25-NSE/25
+filings in the cached quarters ("delisted" vs. "no delisting filing: a rename is possible"). India
+holdings that vanish get the official `delisted.xlsx` record. The Nasdaq Trader symbol-change page
+(`Trader.aspx?id=SymbolChanges`) is rendered by JavaScript behind an Incapsula challenge and is
+**not** used.
+
+**Evaluated, not adopted.** `jugaad-data` 0.37.0 (maintained) works today (bhavcopy download, NSE
+website corporate actions, stock history) but wraps NSE's cookie-session website APIs and duplicates the
+official archives used here; not added as a dependency. NSEpy is broken and unused.
+
+**Research use.** `honest-test/survivorship_bias.py` re-runs the frozen India and U.S. stock-momentum rules
+on these point-in-time universes to quantify survivorship bias (new research trials; see the research
+README).
+
 ## Known limitations and gaps
 
-* **Survivorship bias**: universes are current listings only; delisted/merged names are absent. Free
-  sources offer no point-in-time constituent history, so backtests over these universes overstate returns.
-* Corporate actions: only Yahoo splits/cash dividends (+ official NSE symbol changes; U.S. renames are
-  detected, not migrated). No rights issues, spin-offs, mergers or special-dividend classification; a
-  delisting payout is not modelled (the holding stays frozen at its last mark). NSE's corporate-action
-  API requires browser cookies and is
+* **Survivorship bias** (production universes): the daily strategies still rank current listings. The
+  point-in-time NSE universe (archive incl. delisted names) and point-in-time S&P 500 membership are
+  available for research/backtests; Yahoo still has no prices for most delisted U.S. companies, so U.S.
+  backtests remain partly survivorship-biased (quantified in the research output).
+* Corporate actions on holdings: only Yahoo splits/cash dividends are applied automatically (+ official
+  NSE symbol changes; U.S. renames detected, not migrated). BSE rights, mergers, spin-offs and buy-backs
+  are now collected as information but not booked; a delisting payout is not modelled (the holding stays
+  frozen at its last mark). NSE's corporate-action website API requires browser cookies and is
   intentionally not scraped. NSE bhavcopy prices are unadjusted (splits/bonuses appear as jumps, flagged
   unless a matching Yahoo split is supplied).
+* Official Nifty TRI needs a niftyindices login; the free fallback is a labelled estimate.
 * Nasdaq fallback has no dividend adjustment; Yahoo `adjclose` methodology is the provider's own and is
   checked for internal consistency, not independently audited.
 * NSE calendars before 2020 are not covered; years after 2026 become available automatically once NSE
@@ -295,4 +333,9 @@ $env:TRADING_SYSTEM_NETWORK_TESTS="1"; python -m pytest -m network tests\data -q
 ```
 
 Fixtures include real (trimmed) Yahoo payloads (RELIANCE 2024 bonus split, SPY dividend), real NSE
-bhavcopies around the split, a Nasdaq payload, and the verified NSE/US session lists.
+bhavcopies around the split, a Nasdaq payload, and the verified NSE/US session lists. `fixtures/reference/`
+holds trimmed real legacy/UDiFF archive bhavcopies (TATASTEEL 2022 split, RELIANCE 2024 bonus), NSE index
+snapshots, a BSE corporate-action sample, Apple's SEC companyfacts, an EDGAR form index and the structure
+of NSE `delisted.xlsx` (`tests/data/test_reference_sources.py`, `tests/app/test_reference_data_job.py`).
+The opt-in smoke tests also hit each new source once (`TS_SEC_CONTACT` needed for the SEC one; BSE is
+skipped with a reason when Akamai refuses the client).
