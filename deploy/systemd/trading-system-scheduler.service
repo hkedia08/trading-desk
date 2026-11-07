@@ -1,0 +1,50 @@
+[Unit]
+Description=Trading system: long-running scheduler loop (alternative to the timers)
+Documentation=file:///opt/paper-trading-demo/deploy/README.md
+Wants=network-online.target
+After=network-online.target
+# Use EITHER this service OR trading-system-{in,us}.timer, not both.
+# Starting this unit stops the per-market timers/services and vice versa.
+Conflicts=trading-system-in.timer trading-system-us.timer trading-system-in.service trading-system-us.service
+
+[Service]
+Type=simple
+User=trading
+Group=trading
+WorkingDirectory=/opt/paper-trading-demo
+Environment=TS_ENV=paper
+Environment=TS_HOME=/opt/paper-trading-demo
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/trading-system/env
+ExecStart=/opt/paper-trading-demo/.venv/bin/python -m trading_system scheduler
+Restart=always
+RestartSec=30
+# Let an in-flight run reach a safe point before SIGKILL.
+TimeoutStopSec=2min
+KillSignal=SIGTERM
+SyslogIdentifier=trading-system-scheduler
+UMask=0027
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/paper-trading-demo/var
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

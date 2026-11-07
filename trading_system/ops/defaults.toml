@@ -1,0 +1,98 @@
+# Packaged defaults for trading_system.ops. Never put secrets here.
+# Layering (lowest -> highest precedence):
+#   1. this file
+#   2. environments/<environment>.toml (packaged per-environment overlay)
+#   3. user config file (--config / TS_CONFIG_FILE), then <stem>.<environment>.toml next to it
+#   4. environment variables TS__SECTION__KEY=value
+#   5. CLI overrides
+# Secrets are resolved only from environment variables or the OS keyring.
+
+[app]
+environment = "paper"          # backtest | paper | sandbox | live
+home = "."                     # base directory for relative paths (TS_HOME also works)
+display_timezone = "Asia/Kolkata"
+
+[paths]
+state_dir = "var/state"
+log_dir = "var/logs"
+report_dir = "var/reports"
+backup_dir = "var/backups"
+# Extra files/directories included in backups (ledgers, research paper ledgers, ...)
+backup_extra = []
+
+[logging]
+level = "INFO"
+json = true
+console = true
+file_name = "trading-system.jsonl"
+max_bytes = 10485760
+backup_count = 10
+
+[trading]
+markets = ["IN", "US"]
+allow_live = false
+# Required in addition to allow_live=true: secret TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK
+live_confirm_secret = "TS_LIVE_CONFIRM"
+benchmarks = { IN = "NIFTYBEES", US = "SPY" }
+
+[schedule.IN]
+timezone = "Asia/Kolkata"
+run_time = "16:15"             # after NSE close (15:30 IST) once EOD data settles
+weekdays = [0, 1, 2, 3, 4]     # Monday=0
+max_catchup_hours = 16
+holidays_file = ""             # optional: one ISO date per line, '#' comments
+
+[schedule.US]
+timezone = "America/New_York"  # exchange-local: U.S. DST handled by the tz database
+run_time = "16:30"             # 30 min after NYSE close = 02:00 IST (EDT) / 03:00 IST (EST)
+weekdays = [0, 1, 2, 3, 4]
+max_catchup_hours = 16
+holidays_file = ""
+
+[locks]
+stale_after_minutes = 120
+
+[health]
+heartbeat_file = "heartbeat.json"   # relative to state_dir
+stale_after_minutes = 30
+
+[scheduler]
+poll_seconds = 300
+
+[pipeline]
+# "package.module:function" returning trading_system.ops.components.Components.
+# Called as factory(settings, market). Empty -> run-daily requires --demo.
+components_factory = ""
+abort_on_reconcile_break = true
+
+[notifications]
+channels = ["console", "file"]     # console | file | email | webhook
+min_level = "INFO"
+file_path = "alerts.jsonl"         # relative to log_dir
+
+[notifications.email]
+min_level = "WARNING"
+smtp_host = ""
+smtp_port = 587
+use_tls = true
+use_ssl = false
+sender = ""
+recipients = []
+timeout_seconds = 20
+username_secret = "TS_SMTP_USERNAME"
+password_secret = "TS_SMTP_PASSWORD"
+
+[notifications.webhook]
+min_level = "WARNING"
+format = "generic"                 # generic | slack | teams
+timeout_seconds = 10
+retries = 2
+url_secret = "TS_WEBHOOK_URL"
+
+[backup]
+keep_last = 14
+max_age_days = 90
+
+[secrets]
+use_keyring = true
+keyring_service = "trading-system"

@@ -1,0 +1,15 @@
+[Unit]
+Description=Trading system: India (NSE) daily run timer (16:15 Asia/Kolkata, Mon-Fri)
+Documentation=file:///opt/paper-trading-demo/deploy/README.md
+
+[Timer]
+# Exchange-local time; requires systemd >= 235 for time zone suffixes in OnCalendar.
+OnCalendar=Mon..Fri 16:15 Asia/Kolkata
+# Run at boot if the machine was off at the scheduled time (--if-due makes extra runs no-ops).
+Persistent=true
+RandomizedDelaySec=60
+AccuracySec=1s
+Unit=trading-system-in.service
+
+[Install]
+WantedBy=timers.target
