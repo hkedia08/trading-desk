@@ -69,9 +69,10 @@ flowchart TB
 Run times are computed from `Asia/Kolkata` and `America/New_York` session times with `zoneinfo`
 (`tzdata` is a dependency on Windows), so U.S. daylight saving needs no change. Signals use the
 session's close; orders are market-on-open (MOO) for the **next** session. The paper broker fills them
-at that session's real open (plus slippage and statutory costs) when the next run settles. Missed
-sessions are never backdated: an order that missed its intended open is cancelled and the strategy
-re-plans. Rebalances happen at the last session of each month (and an initial build when an account
+at that session's real open (plus slippage and statutory costs) when the next run settles. If the
+machine slept through a run, the next run replays the missed sessions in order (up to 5 sessions), as
+a real broker would have filled the orders at their intended open; orders older than that horizon are
+cancelled, never filled late. Rebalances happen at the last session of each month (and an initial build when an account
 holds nothing); other days only settle, mark and report.
 
 Accounts (packaged `trading_system/app/config/paper.toml`; override with `pipeline.app_config`):
