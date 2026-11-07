@@ -424,3 +424,26 @@ def test_satisfies_core_protocol():
     assert callable(engine.check) and engine.kill_switch_active() is False
     env = Env()
     assert isinstance(env.check(), RiskDecision)
+
+
+def test_withdraw_approval_releases_unsent_order_so_its_id_can_be_approved_again():
+    env = Env()
+    first = env.check(env.order(cid="w1", qty=10))
+    assert first.approved
+    assert not env.check(env.order(cid="w1", qty=10)).approved  # duplicate while recorded
+    assert env.engine.withdraw_approval("w1", "withheld by kill switch")
+    assert "w1" not in env.engine.state.account("acct").orders
+    assert env.check(env.order(cid="w1", qty=10)).approved
+    assert not env.engine.withdraw_approval("missing", "nothing to do")
+
+
+def test_withdraw_approval_never_drops_filled_or_closed_orders():
+    env = Env()
+    env.check(env.order(cid="f1", qty=10))
+    env.engine.on_fill(_fill("f1", 3))
+    assert not env.engine.withdraw_approval("f1", "should not withdraw")
+    env.check(env.order(cid="c2", qty=10))
+    env.engine.on_order_closed("c2", OrderStatus.CANCELLED)
+    assert not env.engine.withdraw_approval("c2", "should not withdraw")
+    with pytest.raises(ValueError):
+        env.engine.withdraw_approval("c2", " ")

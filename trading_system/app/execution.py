@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
@@ -112,6 +113,12 @@ class OmsExecutor:
                 record = self.oms.submit(order, prices,
                                          pre_approved=RiskDecision(True, order, ("approved by pipeline risk step",)))
             except Exception as exc:
+                if self.oms.store.get(order.client_order_id) is None:
+                    # Never recorded by the OMS, so never sent: release the risk approval.
+                    withdraw = getattr(self.oms.risk, "withdraw_approval", None)
+                    if withdraw is not None:
+                        with contextlib.suppress(Exception):
+                            withdraw(order.client_order_id, f"OMS submit failed before send: {exc}")
                 reports.append(ExecutionReport(order.client_order_id, False, None, f"{type(exc).__name__}: {exc}"))
                 continue
             accepted = record.status in (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED)
@@ -231,6 +238,16 @@ class Settler:
             out["kill_switch"] = "active: open orders cancelled before the session"
         broker = self.oms.broker
         if not isinstance(broker, PaperBroker):
+            if getattr(broker, "dry_run", False):
+                # Dry-run adapters (Kite) never send or fill anything, and a DAY/AMO order cannot outlive
+                # its session: close orders whose intended open has passed so the OMS and risk engine
+                # don't keep them open forever (which would block every later plan).
+                open_at = self._session_open(session_date)
+                for record in self.oms.store.orders(OPEN):
+                    if record.order.created_at < open_at:
+                        self.oms.cancel(record.client_order_id,
+                                        f"dry run: no fill simulated; day order past its open ({session_date})")
+                        out["cancelled"] += 1
             if self.holdings is not None:
                 self._maintain(session_date, out)
         else:

@@ -314,6 +314,25 @@ def step_risk(ctx: RunContext) -> dict[str, Any]:
     return {"approved": len(approved), "rejected": len(rejected), "trading_halted": ctx.trading_halted}
 
 
+def release_unsent_approvals(ctx: RunContext, orders: Sequence[Order], reason: str) -> int:
+    """Withdraw risk approvals for orders that were never sent (kill switch, dry run, lost lock).
+
+    The risk engine records every approval (reservations, daily counts, duplicate ids). Without this,
+    a withheld order's deterministic id could never be approved again and its reservation would
+    eventually block all trading as a stale open order. Best effort: failures are logged.
+    """
+    withdraw = getattr(ctx.components.risk_engine, "withdraw_approval", None)
+    if withdraw is None:
+        return 0
+    released = 0
+    for order in orders:
+        try:
+            released += bool(withdraw(order.client_order_id, reason))
+        except Exception:
+            log.exception("could not withdraw risk approval for %s", order.client_order_id)
+    return released
+
+
 def step_execute(ctx: RunContext) -> dict[str, Any]:
     approved: list[Order] = ctx.artifacts.get("approved", [])
     if not approved:
@@ -323,13 +342,18 @@ def step_execute(ctx: RunContext) -> dict[str, Any]:
         ctx.alerts.kill_switch_blocked(market=ctx.market.value, run_id=ctx.run_id, reason=ctx.halt_reason)
         ctx.artifacts["withheld_orders"] = len(approved)
         ctx.summary.update(orders_sent=0, orders_withheld=len(approved))
-        return {"skipped": f"kill switch: {ctx.halt_reason}", "blocked_orders": len(approved)}
+        released = release_unsent_approvals(ctx, approved, f"withheld by kill switch: {ctx.halt_reason}")
+        return {"skipped": f"kill switch: {ctx.halt_reason}", "blocked_orders": len(approved),
+                "approvals_released": released}
     if ctx.dry_run or ctx.mode is TradingMode.BACKTEST:
         ctx.summary["orders_sent"] = 0
-        return {"skipped": "dry run" if ctx.dry_run else "backtest mode", "would_send": len(approved)}
+        released = release_unsent_approvals(ctx, approved, "dry run" if ctx.dry_run else "backtest mode")
+        return {"skipped": "dry run" if ctx.dry_run else "backtest mode", "would_send": len(approved),
+                "approvals_released": released}
     executor = ctx.require("executor", ctx.components.resolved_executor())
     # Durable marker *before* sending: any later failure must not lead to an automatic resend.
     if not ctx.store.mark_orders_submitted(ctx.run_id):
+        release_unsent_approvals(ctx, approved, "run lock lost before submission")
         raise LockLostError("run lock lost before order submission; nothing sent")
     ctx.summary["orders_submitted"] = True
     reports = executor.execute(approved)
