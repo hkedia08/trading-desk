@@ -126,7 +126,11 @@ def plan_rebalance(targets: Sequence[TargetWeight], account: AccountSnapshot,
             skipped.append(SkippedTarget(inst.symbol, "no valid reference price; holding unchanged"))
             continue
         raw = (investable * target.weight / price).to_integral_value(rounding=ROUND_FLOOR)
-        desired[inst.symbol] = (inst, floor_to_lot(int(raw), inst.lot_size), target.reason)
+        lots = floor_to_lot(int(raw), inst.lot_size)
+        if lots == 0 and target.weight > 0 and inst.symbol not in held:
+            skipped.append(SkippedTarget(inst.symbol, f"target {money(investable * target.weight)} is below one "
+                                                      f"lot at {price}; whole shares only"))
+        desired[inst.symbol] = (inst, lots, target.reason)
     if cfg.liquidate_unlisted:
         listed = {t.instrument.symbol for t in targets}
         for symbol, position in sorted(held.items()):
