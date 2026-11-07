@@ -334,11 +334,13 @@ def test_lag_of_one_fails_by_default_warns_with_policy():
 
 
 def test_staleness_counts_sessions_not_calendar_days():
-    # Monday 08:30 IST: the Sunday Muhurat session counts, so Thursday's bar lags by two sessions.
+    # Monday 08:30 IST: Friday is one regular session after Thursday; the Sunday Muhurat session is
+    # listed separately because feeds such as Yahoo do not publish weekend special sessions.
     frame = nse_frame(end=date(2026, 11, 5))
     check = run(frame, now=utc(2026, 11, 9, 3), policy=QualityPolicy(max_stale_sessions=5)).check("staleness")
     assert check.details["last_completed_session"] == "2026-11-08"  # Sunday Muhurat session completed
-    assert check.details["lag_sessions"] == 2
+    assert check.details["lag_sessions"] == 1
+    assert check.details["special_sessions_after_last_bar"] == ["2026-11-08"]
 
 
 # ------------------------------------------------------------- stale prices

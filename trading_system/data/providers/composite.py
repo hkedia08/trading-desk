@@ -195,6 +195,12 @@ class StoreBackedProvider(CalendarMixin):
                 cov_end = max(cov_end, frame.index[-1].date())
             else:
                 log.append(f"no new bars {overlap_from}..{end}")
+                if cov_end < end:
+                    self.store.set_coverage(market, symbol, self.name, cov_start, cov_end)
+                    raise DataUnavailableError(
+                        f"{self.name}: no bars after {cov_end} for {symbol} (wanted through {end}); "
+                        "refusing to serve stale cached data as current."
+                    )
         self.store.set_coverage(market, symbol, self.name, cov_start, cov_end)
         return log
 

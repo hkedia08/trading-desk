@@ -8,13 +8,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from data_testkit import make_bars, utc
+from data_testkit import FIXTURES, make_bars, utc
 from trading_system.core.models import Instrument, Market
 from trading_system.data.calendars import NSECalendar, USCalendar
-from trading_system.data.errors import DataQualityError
+from trading_system.data.errors import DataQualityError, DataUnavailableError
 from trading_system.data.frames import BASIS_UNADJUSTED
-from trading_system.data.providers import BaseProvider, FetchResult, StoreBackedProvider
-from trading_system.data.quality import QualityGatedProvider, QualityPolicy, Severity, check_bars
+from trading_system.data.providers import BaseProvider, FallbackProvider, FetchResult, StoreBackedProvider
+from trading_system.data.quality import QualityGatedProvider, QualityPolicy, Severity, check_bars, reconcile_closes
 from trading_system.data.store import BarStore
 
 NSE = NSECalendar.bundled()
@@ -100,3 +100,73 @@ def test_gate_reports_calendar_gaps_instead_of_crashing():
     assert not report.passed and report.check("calendar").severity is Severity.FAIL
     with pytest.raises(DataQualityError):
         gate.get_daily_bars(RELIANCE, date(2019, 6, 3), date(2019, 6, 28))
+
+
+def weekday_bars(start: date, end: date) -> pd.DataFrame:
+    days = [d for d in NSE.sessions(start, end) if d.weekday() < 5]
+    return make_bars(days, [100.0 + 0.1 * i for i in range(len(days))])
+
+
+@pytest.mark.parametrize("now", [utc(2026, 11, 8, 11, 30), utc(2026, 11, 9, 11, 30), utc(2026, 12, 4, 11, 30)])
+def test_feed_without_sunday_muhurat_bar_stays_tradeable(now):
+    """Review finding: Yahoo never publishes the Sunday 2026-11-08 Muhurat bar."""
+    end = NSE.last_completed_session(now)
+    report = check_bars(weekday_bars(date(2026, 6, 1), end), market=Market.IN, symbol="X", calendar=NSE, now=now)
+    assert report.tradeable, report.to_json()
+    missing = report.check("missing_sessions")
+    stale = report.check("staleness")
+    flagged = missing.details.get("missing_special_sessions", []) + stale.details.get(
+        "special_sessions_after_last_bar", [])
+    assert "2026-11-08" in flagged and Severity.WARN in (missing.severity, stale.severity)
+
+
+def test_regular_session_gap_after_muhurat_still_fails():
+    now = utc(2026, 11, 11, 11, 30)  # Wednesday 17:00 IST
+    frame = weekday_bars(date(2026, 6, 1), date(2026, 11, 9))
+    report = check_bars(frame, market=Market.IN, symbol="X", calendar=NSE, now=now)
+    assert report.check("staleness").severity is Severity.FAIL
+
+
+def test_latest_bar_missing_from_reference_is_not_silently_ok():
+    days = sessions(10)
+    primary = make_bars(days, [100.0 + i for i in range(10)])
+    reference = primary.iloc[:-1]
+    result = reconcile_closes(primary, reference, tolerance=0.01)
+    assert result.severity is Severity.WARN and result.details["latest_bar_reconciled"] is False
+    assert result.details["dates_missing_from_reference"] == [str(days[-1])]
+    strict = reconcile_closes(primary, reference, tolerance=0.01, require_latest=True)
+    assert strict.severity is Severity.FAIL
+
+
+def test_nse_todays_missing_bhavcopy_is_retried_later():
+    from data_testkit import FakeResponse, FakeSession, fake_http
+    from trading_system.data.providers import NseBhavcopyProvider
+    session = FakeSession()
+    clock = {"now": utc(2026, 11, 6, 11)}  # 16:30 IST: session complete, file not yet published
+    provider = NseBhavcopyProvider(fake_http(session), calendars=CALENDARS, now_fn=lambda: clock["now"])
+    with pytest.raises(DataUnavailableError):
+        provider.session_table(date(2026, 11, 6))
+    calls = len(session.calls)
+    text = (FIXTURES / "bhav" / "sec_bhavdata_full_25102024.csv").read_text().replace("25-Oct-2024", "06-Nov-2026")
+    session.add("sec_bhavdata_full_06112026", FakeResponse(200, text.encode()))
+    clock["now"] = utc(2026, 11, 6, 14)
+    assert len(provider.session_table(date(2026, 11, 6))) > 0 and len(session.calls) > calls
+
+
+def test_store_backed_refuses_stale_cache_so_fallback_runs():
+    days = NSE.sessions(date(2026, 9, 1), date(2026, 11, 12))
+    truth = make_bars(days, [100.0 + i for i in range(len(days))])
+    upstream = Unadjusted(truth.loc[: pd.Timestamp("2026-11-06")])
+    cached = StoreBackedProvider(upstream, BarStore(":memory:"))
+    cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 6))
+    later = utc(2026, 11, 12, 12)
+    upstream.now_fn = cached.now_fn = lambda: later
+    upstream.truth = truth.iloc[0:0]  # upstream now returns nothing new
+    with pytest.raises(DataUnavailableError, match="stale"):
+        cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 12))
+    backup = Unadjusted(truth, now=later)
+    backup.name = "backup"
+    frame = FallbackProvider([cached, backup], calendars=CALENDARS, now_fn=lambda: later).get_daily_bars(
+        RELIANCE, date(2026, 9, 1), date(2026, 11, 12))
+    assert frame.attrs["provenance"]["source"] == "backup"
+    assert [a["source"] for a in frame.attrs["fallback_attempts"]] == ["raw", "backup"]

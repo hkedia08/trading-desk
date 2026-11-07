@@ -219,30 +219,44 @@ def check_sessions(frame: pd.DataFrame, calendar: ExchangeCalendar, now: datetim
                                    f"{len(extra)} bar(s) on non-session dates", {"dates": _iso(extra)}))
     else:
         results.append(_ok("non_session_bars"))
-    missing = expected[~expected.isin(frame.index)]
-    recent = expected[-policy.recent_window:]
+    missing_all = expected[~expected.isin(frame.index)]
+    # Special sessions (Muhurat, weekend budget/DR sessions) are often not published by
+    # third-party feeds (Yahoo has no bar for the Sunday 2026-02-01 session): WARN, never FAIL.
+    special = pd.DatetimeIndex([d for d in missing_all if _is_special(calendar, d.date())])
+    missing = missing_all[~missing_all.isin(special)]
+    regular_expected = expected[~expected.isin(special)]
+    recent = regular_expected[-policy.recent_window:]
     recent_missing = missing[missing.isin(recent)]
-    ratio = len(missing) / len(expected) if len(expected) else 0.0
+    ratio = len(missing) / len(regular_expected) if len(regular_expected) else 0.0
     details = {"expected_sessions": len(expected), "missing": len(missing), "missing_ratio": ratio,
-               "missing_dates": _iso(missing, 50), "recent_missing_dates": _iso(recent_missing)}
+               "missing_dates": _iso(missing, 50), "recent_missing_dates": _iso(recent_missing),
+               "missing_special_sessions": _iso(special)}
     if len(recent_missing) > policy.max_recent_missing or ratio > policy.max_missing_ratio:
         results.append(CheckResult("missing_sessions", Severity.FAIL,
                                    f"{len(missing)} missing session(s) ({len(recent_missing)} recent)", details))
-    elif len(missing):
+    elif len(missing) or len(special):
         results.append(CheckResult("missing_sessions", Severity.WARN,
-                                   f"{len(missing)} missing session(s) within tolerance", details))
+                                   f"{len(missing)} missing regular session(s) within tolerance; "
+                                   f"{len(special)} special session(s) not published", details))
     else:
         results.append(_ok("missing_sessions", expected_sessions=len(expected)))
     if last >= last_complete:
         results.append(_ok("staleness", last_bar=str(last), last_completed_session=str(last_complete)))
     else:
-        lag = len(calendar.sessions(last, last_complete)) - 1
+        after = [d for d in calendar.sessions(last, last_complete) if d > last]
+        lag = sum(not _is_special(calendar, d) for d in after)
+        details = {"last_bar": str(last), "last_completed_session": str(last_complete), "lag_sessions": lag,
+                   "special_sessions_after_last_bar": [str(d) for d in after if _is_special(calendar, d)]}
         severity = Severity.FAIL if lag > policy.max_stale_sessions else Severity.WARN
         results.append(CheckResult("staleness", severity,
-                                   f"last bar {last} lags last completed session {last_complete} by {lag} session(s)",
-                                   {"last_bar": str(last), "last_completed_session": str(last_complete),
-                                    "lag_sessions": lag}))
+                                   f"last bar {last} lags last completed session {last_complete} by {lag} regular"
+                                   f" session(s)", details))
     return results
+
+
+def _is_special(calendar: ExchangeCalendar, d: date) -> bool:
+    hours = calendar.session_hours(d)
+    return hours is not None and hours.kind == "special"
 
 
 def check_flat(frame: pd.DataFrame, policy: QualityPolicy) -> CheckResult:
@@ -370,7 +384,7 @@ def check_adjustment(frame: pd.DataFrame, actions: Sequence[CorporateAction] | N
 
 def reconcile_closes(primary: pd.DataFrame, reference: pd.DataFrame, *, tolerance: float,
                      max_mismatch_ratio: float = 0.0, actions: Sequence[CorporateAction] | None = None,
-                     reference_source: str = "reference") -> CheckResult:
+                     reference_source: str = "reference", require_latest: bool = False) -> CheckResult:
     """Compare raw closes on common dates. A split-basis difference (one source
     back-adjusted, the other not) is accepted when it equals the cumulative split
     multiplier after that date."""
@@ -400,18 +414,26 @@ def reconcile_closes(primary: pd.DataFrame, reference: pd.DataFrame, *, toleranc
     window = (max(primary.index[0], reference.index[0]), min(primary.index[-1], reference.index[-1]))
     only_reference = reference.index[(reference.index >= window[0]) & (reference.index <= window[1])
                                      & ~reference.index.isin(primary.index)]
+    only_primary = primary.index[(primary.index >= reference.index[0]) & ~primary.index.isin(reference.index)]
+    latest_unreconciled = primary.index[-1] not in reference.index
     ratio = len(mismatches) / len(common)
     details = {"reference_source": reference_source, "common_dates": len(common), "mismatches": mismatches[:20],
                "mismatch_ratio": ratio, "split_basis_differences": basis_adjusted,
-               "dates_missing_from_primary": _iso(only_reference)}
+               "dates_missing_from_primary": _iso(only_reference),
+               "dates_missing_from_reference": _iso(only_primary),
+               "latest_bar_reconciled": not latest_unreconciled}
     if ratio > max_mismatch_ratio:
         return CheckResult("reconciliation", Severity.FAIL,
                            f"{len(mismatches)}/{len(common)} close(s) differ from {reference_source} by >{tolerance:.2%}",
                            details)
-    if mismatches or len(only_reference):
+    if latest_unreconciled and require_latest:
+        return CheckResult("reconciliation", Severity.FAIL,
+                           f"latest bar {primary.index[-1].date()} not available from {reference_source}", details)
+    if mismatches or len(only_reference) or len(only_primary):
         return CheckResult("reconciliation", Severity.WARN,
                            f"{len(mismatches)} mismatch(es) within tolerance; {len(only_reference)} date(s) only in"
-                           f" {reference_source}", details)
+                           f" {reference_source}; {len(only_primary)} unreconciled primary date(s)"
+                           + (" incl. the latest bar" if latest_unreconciled else ""), details)
     return _ok("reconciliation", f"{len(common)} closes agree with {reference_source}", **details)
 
 
@@ -452,7 +474,8 @@ def check_bars(frame: pd.DataFrame, *, market: Market, symbol: str, calendar: Ex
     if reference is not None and len(reference):
         checks.append(reconcile_closes(frame, reference, tolerance=policy.reconcile_tolerance,
                                        max_mismatch_ratio=policy.reconcile_max_mismatch_ratio,
-                                       actions=corporate_actions, reference_source=reference_source))
+                                       actions=corporate_actions, reference_source=reference_source,
+                                       require_latest=policy.require_reference))
     elif policy.require_reference:
         checks.append(CheckResult("reconciliation", Severity.FAIL, "reference source required but unavailable"))
     return report()
