@@ -1,0 +1,352 @@
+import json
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from trading_system.broker.audit import AuditLog
+from trading_system.broker.errors import OrderRejectedError, TransientBrokerError
+from trading_system.broker.paper import PaperBroker, PriceBar
+from trading_system.broker.ratelimit import RateLimiter
+from trading_system.core.models import (
+    AccountSnapshot, Instrument, Market, Order, OrderStatus, OrderType, RiskDecision, Side, TargetWeight,
+    TradingMode,
+)
+from trading_system.oms import (
+    KillSwitchActiveError, OmsStore, OrderManager, PlannerConfig, RebalanceConflictError, RetryPolicy,
+)
+
+IST = timezone(timedelta(hours=5, minutes=30))
+SIGNAL = datetime(2026, 11, 9, 16, 0, tzinfo=IST)
+OPEN2 = datetime(2026, 11, 10, 9, 15, tzinfo=IST)
+OPEN3 = datetime(2026, 11, 11, 9, 15, tzinfo=IST)
+D = date(2026, 11, 9)
+NB = Instrument("NIFTYBEES", Market.IN, "NSE", "INR")
+GB = Instrument("GOLDBEES", Market.IN, "NSE", "INR")
+PRICES = {"NIFTYBEES": Decimal("280"), "GOLDBEES": Decimal("60")}
+
+
+class StubRisk:
+    def __init__(self):
+        self.kill = False
+        self.reject = set()
+        self.adjust = {}
+        self.calls = []
+
+    def check(self, order, account, prices):
+        self.calls.append((order.client_order_id, dict(prices)))
+        if order.instrument.symbol in self.reject:
+            return RiskDecision(False, order, ("max position exceeded",))
+        if order.instrument.symbol in self.adjust:
+            return RiskDecision(True, order, ("trimmed",), self.adjust[order.instrument.symbol])
+        return RiskDecision(True, order, ("ok",))
+
+    def kill_switch_active(self):
+        return self.kill
+
+
+class FlakyBroker:
+    """Wraps a broker; the first ``failures`` submits raise TransientBrokerError.
+
+    With ``lose_response`` the order *is* placed before the error is raised, simulating a timeout
+    after the broker accepted the request.
+    """
+
+    def __init__(self, inner, failures, lose_response=False, permanent=False):
+        self.inner, self.failures, self.lose_response, self.permanent = inner, failures, lose_response, permanent
+        self.mode = inner.mode
+        self.submits = 0
+
+    def submit(self, order):
+        self.submits += 1
+        if self.permanent:
+            raise OrderRejectedError("RMS: insufficient margin")
+        if self.failures > 0:
+            self.failures -= 1
+            if self.lose_response:
+                self.inner.submit(order)
+            raise TransientBrokerError("timeout")
+        return self.inner.submit(order)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+class Clock:
+    def __init__(self, t=SIGNAL):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def tw(inst, w, as_of=D):
+    return TargetWeight("momo", inst, Decimal(w), as_of, "rank")
+
+
+@pytest.fixture
+def env(tmp_path):
+    clock = Clock()
+    audit = AuditLog(tmp_path / "audit.jsonl", clock=clock)
+    paper = PaperBroker(tmp_path / "paper.sqlite", market=Market.IN, initial_cash=Decimal("1000000"),
+                        audit=audit, clock=clock)
+    risk = StubRisk()
+    sleeps = []
+    store = OmsStore(tmp_path / "oms.sqlite", clock=clock)
+
+    def manager(broker=paper, **kw):
+        kw.setdefault("retry", RetryPolicy(max_attempts=3, base_delay=0.1))
+        return OrderManager(broker, risk, store, audit, clock=clock, sleep=sleeps.append, **kw)
+
+    return {"paper": paper, "risk": risk, "store": store, "audit": audit, "clock": clock,
+            "manager": manager, "sleeps": sleeps, "tmp": tmp_path}
+
+
+def bars(nb="281", gb="60.5", **kw):
+    return {"NIFTYBEES": PriceBar(Decimal(nb), close=Decimal(nb), **kw),
+            "GOLDBEES": PriceBar(Decimal(gb), close=Decimal(gb), **kw)}
+
+
+def test_end_to_end_rebalance_fill_reconcile_statement(env):
+    oms = env["manager"]()
+    result = oms.rebalance([tw(NB, "0.5"), tw(GB, "0.3")], PRICES)
+    assert len(result.orders) == 2 and len(result.submitted) == 2
+    assert all(o.status is OrderStatus.SUBMITTED and o.broker_order_id for o in result.orders)
+    assert all(o.order.mode is TradingMode.PAPER and o.order.tag == "momo" for o in result.orders)
+    assert env["risk"].calls and env["risk"].calls[0][1] == PRICES
+
+    env["paper"].process_session(OPEN2, bars())
+    env["clock"].t = OPEN2 + timedelta(hours=7)
+    sync = oms.sync()
+    assert len(sync.new_fills) == 2 and not sync.errors
+    assert {o.status for o in env["store"].orders()} == {OrderStatus.FILLED}
+    assert oms.sync().new_fills == ()  # idempotent
+
+    report = oms.reconcile()
+    assert report.ok, report.to_markdown()
+    assert env["store"].ledger_cash() == env["paper"].get_account().cash
+
+    statement = oms.end_of_day_statement(OPEN2.date(), tz=IST, marks={"NIFTYBEES": Decimal("290")})
+    assert len(statement.fills) == 2 and statement.fees > 0
+    assert statement.gross_bought > 0 and statement.gross_sold == 0
+    assert statement.reconciliation is not None and statement.reconciliation.ok
+    nb_pos = next(p for p in statement.positions if p.symbol == "NIFTYBEES")
+    assert nb_pos.marked and nb_pos.unrealized_pnl > 0
+    json_path, md_path = statement.write(env["tmp"] / "statements")
+    assert json.loads(json_path.read_text())["fills"] == 2
+    assert "End-of-day statement 2026-11-10" in md_path.read_text()
+
+    audit = env["audit"]
+    assert audit.verify() > 10
+    for order in env["store"].orders():
+        events = {r["event"] for r in audit.read(client_order_id=order.client_order_id)}
+        assert {"order_created", "risk_decision", "submit_attempt", "order_status", "fill",
+                "paper_submit", "paper_fill"} <= events
+    history = [e.to_status for e in env["store"].events(result.orders[0].client_order_id)]
+    assert history == [OrderStatus.NEW, OrderStatus.SUBMITTED, OrderStatus.FILLED]
+
+
+def test_rebalance_replay_is_idempotent_and_conflicts_detected(env):
+    oms = env["manager"]()
+    first = oms.rebalance([tw(NB, "0.5")], PRICES)
+    second = oms.rebalance([tw(NB, "0.5")], PRICES)
+    assert second.replayed
+    assert [o.client_order_id for o in first.orders] == [o.client_order_id for o in second.orders]
+    assert len(env["paper"].open_orders()) == 1
+    with pytest.raises(RebalanceConflictError):
+        oms.rebalance([tw(NB, "0.6")], PRICES)
+    third = oms.rebalance([tw(NB, "0.6")], PRICES, run_tag="r2")
+    assert third.orders[0].client_order_id != first.orders[0].client_order_id
+
+
+def test_sell_rebalance_and_realized_pnl(env):
+    oms = env["manager"]()
+    oms.rebalance([tw(NB, "0.5")], PRICES)
+    env["paper"].process_session(OPEN2, bars())
+    env["clock"].t = OPEN2 + timedelta(hours=7)
+    oms.sync()
+    result = oms.rebalance([], {"NIFTYBEES": Decimal("300")}, strategy_id="momo", as_of=OPEN2.date())
+    assert result.orders[0].order.side is Side.SELL
+    env["paper"].process_session(OPEN3, bars(nb="310"))
+    env["clock"].t = OPEN3 + timedelta(hours=7)
+    oms.sync()
+    assert env["store"].ledger_positions() == []
+    statement = oms.end_of_day_statement(OPEN3.date(), tz=IST)
+    assert statement.realized_pnl > 0 and statement.gross_sold > 0
+    assert statement.reconciliation.ok
+
+
+def test_kill_switch_refuses_and_cancels(env):
+    oms = env["manager"]()
+    env["risk"].kill = True
+    with pytest.raises(KillSwitchActiveError):
+        oms.rebalance([tw(NB, "0.5")], PRICES)
+    order = Order("k1", "momo", NB, Side.BUY, 1, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    record = oms.submit(order, PRICES)
+    assert record.status is OrderStatus.REJECTED and "kill switch" in record.reasons[0]
+    assert env["paper"].open_orders() == []
+    env["risk"].kill = False
+    oms.rebalance([tw(NB, "0.5")], PRICES)
+    assert len(env["store"].open_orders()) == 1
+    env["risk"].kill = True
+    cancelled = oms.enforce_kill_switch()
+    assert [c.status for c in cancelled] == [OrderStatus.CANCELLED]
+    assert env["paper"].open_orders() == []
+    assert env["audit"].read(event="kill_switch_enforced")
+
+
+def test_risk_rejection_and_adjustment(env):
+    oms = env["manager"]()
+    env["risk"].reject = {"GOLDBEES"}
+    env["risk"].adjust = {"NIFTYBEES": 100}
+    result = oms.rebalance([tw(NB, "0.5"), tw(GB, "0.3")], PRICES)
+    by = {o.order.instrument.symbol: o for o in result.orders}
+    assert by["GOLDBEES"].status is OrderStatus.REJECTED
+    assert by["GOLDBEES"].reasons == ("max position exceeded",)
+    assert by["NIFTYBEES"].status is OrderStatus.SUBMITTED and by["NIFTYBEES"].order.quantity == 100
+    assert env["paper"].get_order(by["NIFTYBEES"].client_order_id).order.quantity == 100
+    assert len(result.rejected) == 1
+
+
+def test_transient_errors_retry_with_backoff(env):
+    flaky = FlakyBroker(env["paper"], failures=2)
+    oms = env["manager"](broker=flaky)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.SUBMITTED and record.attempts == 3
+    assert env["sleeps"] == [0.1, 0.2]
+    assert env["audit"].read(event="submit_transient_error")
+
+
+def test_lost_response_does_not_duplicate(env):
+    flaky = FlakyBroker(env["paper"], failures=1, lose_response=True)
+    oms = env["manager"](broker=flaky)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.SUBMITTED
+    assert flaky.submits == 2 and len(env["paper"].open_orders()) == 1
+
+
+def test_exhausted_retries_leave_new_then_resume(env):
+    flaky = FlakyBroker(env["paper"], failures=5)
+    oms = env["manager"](broker=flaky)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.NEW and record.last_error == "timeout"
+    assert env["audit"].read(event="submit_gave_up")
+    flaky.failures = 0
+    calls_before = len(env["risk"].calls)
+    resumed = oms.resume_pending(PRICES)
+    assert resumed[0].status is OrderStatus.SUBMITTED
+    assert len(env["risk"].calls) == calls_before  # approval is not re-run on resume
+
+
+def test_kill_switch_on_resume_withdraws_possible_broker_order(env):
+    flaky = FlakyBroker(env["paper"], failures=5, lose_response=True)
+    oms = env["manager"](broker=flaky)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.NEW and len(env["paper"].open_orders()) == 1
+    env["risk"].kill = True
+    refused = oms.resume_pending(PRICES)[0]
+    assert refused.status is OrderStatus.REJECTED
+    assert env["paper"].open_orders() == []
+
+
+def test_permanent_broker_rejection(env):
+    oms = env["manager"](broker=FlakyBroker(env["paper"], failures=0, permanent=True))
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert record.status is OrderStatus.REJECTED and "insufficient margin" in record.reasons[0]
+
+
+def test_submit_is_rate_limited(env):
+    class Fake:
+        def __init__(self):
+            self.t = 0.0
+            self.sent = []
+
+        def __call__(self):
+            return self.t
+
+        def sleep(self, s):
+            self.t += s
+
+    fake = Fake()
+    limiter = RateLimiter(clock=fake, sleep=fake.sleep)
+    risk = env["risk"]
+    original = env["paper"].submit
+
+    def timed_submit(order):
+        fake.sent.append(fake.t)
+        return original(order)
+
+    env["paper"].submit = timed_submit
+    oms = env["manager"](rate_limiter=limiter)
+    insts = [Instrument(f"S{i:02d}", Market.IN, "NSE", "INR") for i in range(20)]
+    for i, inst in enumerate(insts):
+        oms.submit(Order(f"o{i}", "momo", inst, Side.BUY, 1, OrderType.MOO, None, SIGNAL, TradingMode.PAPER),
+                   {inst.symbol: Decimal("10")})
+    assert len(fake.sent) == 20 and risk.calls
+    for start in fake.sent:
+        assert sum(1 for t in fake.sent if start <= t < start + 1.0) < 10
+
+
+def test_partial_fills_and_cancel(tmp_path, env):
+    paper = PaperBroker(tmp_path / "partial.sqlite", market=Market.IN, initial_cash=Decimal("1000000"),
+                        max_participation=Decimal("0.5"), clock=env["clock"])
+    oms = env["manager"](broker=paper)
+    record = oms.submit(Order("p1", "momo", NB, Side.BUY, 100, OrderType.MOO, None, SIGNAL, TradingMode.PAPER),
+                        PRICES)
+    paper.process_session(OPEN2, {"NIFTYBEES": PriceBar(Decimal("280"), volume=80)})
+    oms.sync()
+    record = env["store"].require("p1")
+    assert record.status is OrderStatus.PARTIALLY_FILLED and record.filled_quantity == 40
+    cancelled = oms.cancel("p1")
+    assert cancelled.status is OrderStatus.CANCELLED
+    assert oms.cancel("p1").status is OrderStatus.CANCELLED  # idempotent on terminal
+    report = oms.reconcile()
+    assert report.ok
+
+
+def test_reconciliation_reports_discrepancies(env):
+    oms = env["manager"]()
+    oms.initialize_ledger()
+    rogue = Order("manual-1", "manual", GB, Side.BUY, 50, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    env["paper"].submit(rogue)  # placed outside the OMS
+    env["paper"].process_session(OPEN2, bars())
+    sync = oms.sync()
+    assert [f.client_order_id for f in sync.unknown_fills] == ["manual-1"]
+    report = oms.reconcile()
+    assert not report.ok and not report.cash_ok
+    disc = report.position_discrepancies[0]
+    assert (disc.symbol, disc.broker_quantity, disc.ledger_quantity, disc.difference) == ("GOLDBEES", 50, 0, 50)
+    assert "MISMATCH" in report.to_markdown()
+    assert env["store"].reconciliations()[-1]["ok"] is False
+    assert env["audit"].read(event="unknown_fill")
+
+
+def test_state_persists_across_restart(env):
+    oms = env["manager"]()
+    first = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    env["store"].close()
+    store = OmsStore(env["tmp"] / "oms.sqlite", clock=env["clock"])
+    oms2 = OrderManager(env["paper"], env["risk"], store, env["audit"], clock=env["clock"])
+    assert store.require(first.client_order_id).status is OrderStatus.SUBMITTED
+    replay = oms2.rebalance([tw(NB, "0.5")], PRICES)
+    assert replay.replayed and replay.orders[0].client_order_id == first.client_order_id
+    env["paper"].process_session(OPEN2, bars())
+    assert oms2.sync().new_fills
+
+
+def test_new_order_cancel_without_broker(env):
+    flaky = FlakyBroker(env["paper"], failures=5)
+    oms = env["manager"](broker=flaky)
+    record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
+    assert oms.cancel(record.client_order_id).status is OrderStatus.CANCELLED
+    assert oms.cancel_all_open() == []
+
+
+def test_account_snapshot_shape_used_for_risk(env):
+    oms = env["manager"]()
+    snapshot = env["paper"].get_account()
+    assert isinstance(snapshot, AccountSnapshot)
+    order = Order("x1", "momo", NB, Side.BUY, 1, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
+    assert oms.submit(order, PRICES, snapshot).status is OrderStatus.SUBMITTED
+    assert oms.submit(order, PRICES).status is OrderStatus.SUBMITTED  # idempotent
+    assert env["audit"].read(event="submit_idempotent_skip")

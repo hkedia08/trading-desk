@@ -1,0 +1,489 @@
+"""Deterministic, persistent paper broker that fills orders against supplied session prices.
+
+Fill semantics
+--------------
+* An order is eligible for the first ``process_session(as_of, bars)`` call whose ``as_of`` is
+  strictly after ``order.created_at`` (no look-ahead: decide on close T, fill at open T+1).
+* MOO/MARKET fill at the session ``open`` adjusted by the cost model's slippage (bps), rounded
+  *adversely* to the instrument tick. LIMIT orders fill at the open if it is marketable, else at
+  the limit if the bar's high/low trades through it; slippage never worsens a limit beyond it.
+* Optional ``max_participation`` caps each fill at that fraction of bar volume (lot-floored); the
+  remainder re-queues for the next session (PARTIALLY_FILLED).
+* Sells are processed before buys within a session. No shorting. A buy whose cost plus fees
+  exceeds available cash is rejected at fill time (like a broker RMS check).
+* Statutory/regulatory fees come from the injected cost model; India DP charge applies once per
+  symbol per session date.
+
+Every mutation is persisted in SQLite, so a broker re-opened on the same file resumes exactly.
+Re-processing an already processed session is a no-op; resubmitting the same order is a no-op.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import ROUND_FLOOR, Decimal
+from pathlib import Path
+
+from trading_system.core.models import (
+    AccountSnapshot, Fill, Instrument, Market, Order, OrderStatus, OrderType, Position, Side,
+    TradingMode,
+)
+
+from .audit import AuditLog
+from .costs import CostModel, cost_model_for
+from .errors import (
+    DuplicateOrderError, LiveTradingNotAuthorizedError, OrderNotCancellableError, OrderRejectedError,
+    UnknownOrderError,
+)
+from .idmap import order_fingerprint
+from .rounding import floor_to_lot, is_on_tick, money, round_fill_price
+from .safety import ensure_order_mode
+from .serialization import canonical_json, instrument_from_dict, order_from_dict, order_to_dict
+
+OPEN_STATUSES = (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED)
+TERMINAL_STATUSES = (OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED,
+                     OrderStatus.EXPIRED)
+BPS = Decimal("10000")
+
+
+@dataclass(frozen=True)
+class PriceBar:
+    open: Decimal
+    high: Decimal | None = None
+    low: Decimal | None = None
+    close: Decimal | None = None
+    volume: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.open <= 0:
+            raise ValueError("PriceBar.open must be positive")
+
+
+@dataclass(frozen=True)
+class PaperOrderRecord:
+    order: Order
+    broker_order_id: str
+    status: OrderStatus
+    filled_quantity: int
+    reason: str | None
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def paper_broker_order_id(client_order_id: str) -> str:
+    return "paper-" + hashlib.sha256(client_order_id.encode()).hexdigest()[:16]
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orders (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_order_id TEXT NOT NULL UNIQUE,
+    broker_order_id TEXT NOT NULL UNIQUE,
+    fingerprint TEXT NOT NULL,
+    order_json TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    status TEXT NOT NULL,
+    filled_qty INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    reason TEXT
+);
+CREATE TABLE IF NOT EXISTS fills (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    fill_id TEXT NOT NULL UNIQUE,
+    client_order_id TEXT NOT NULL,
+    broker_order_id TEXT NOT NULL,
+    instrument_json TEXT NOT NULL,
+    side TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    price TEXT NOT NULL,
+    fees TEXT NOT NULL,
+    fee_items TEXT NOT NULL,
+    filled_at TEXT NOT NULL,
+    session_key TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS positions (
+    symbol TEXT PRIMARY KEY,
+    instrument_json TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    avg_cost TEXT NOT NULL,
+    realized_pnl TEXT NOT NULL DEFAULT '0'
+);
+CREATE TABLE IF NOT EXISTS marks (symbol TEXT PRIMARY KEY, price TEXT NOT NULL, as_of TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (session_key TEXT PRIMARY KEY, processed_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dp_charged (symbol TEXT NOT NULL, session_date TEXT NOT NULL,
+                                       PRIMARY KEY (symbol, session_date));
+"""
+
+
+class PaperBroker:
+    """Implements ``trading_system.core.interfaces.Broker`` without any network access."""
+
+    SUPPORTED_MODES = (TradingMode.PAPER, TradingMode.SANDBOX, TradingMode.BACKTEST)
+
+    def __init__(self, db_path: str | Path, *, market: Market, initial_cash: Decimal,
+                 account_id: str = "paper", mode: TradingMode = TradingMode.PAPER,
+                 currency: str | None = None, cost_model: CostModel | None = None,
+                 max_participation: Decimal | None = None, audit: AuditLog | None = None,
+                 clock: Callable[[], datetime] = _utcnow) -> None:
+        if mode is TradingMode.LIVE:
+            raise LiveTradingNotAuthorizedError("PaperBroker can never run in LIVE mode.")
+        if mode not in self.SUPPORTED_MODES:
+            raise ValueError(f"Unsupported mode {mode.value}")
+        if initial_cash < 0:
+            raise ValueError("initial_cash must be non-negative")
+        if max_participation is not None and not (Decimal("0") < max_participation <= Decimal("1")):
+            raise ValueError("max_participation must be in (0, 1]")
+        self.mode = mode
+        self.market = market
+        self.cost_model = cost_model or cost_model_for(market)
+        self.currency = currency or self.cost_model.currency
+        self.max_participation = max_participation
+        self.audit = audit
+        self._clock = clock
+        self._lock = threading.RLock()
+        path = str(db_path)
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._conn.executescript(_SCHEMA)
+        self.account_id = self._init_meta(account_id, initial_cash)
+
+    # ------------------------------------------------------------------ infrastructure
+    @contextmanager
+    def _tx(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._conn
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+            self._conn.execute("COMMIT")
+
+    def _meta(self, key: str) -> str | None:
+        row = self._conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return None if row is None else str(row[0])
+
+    def _init_meta(self, account_id: str, initial_cash: Decimal) -> str:
+        with self._tx() as conn:
+            if self._meta("account_id") is None:
+                for key, value in (("account_id", account_id), ("market", self.market.value),
+                                   ("currency", self.currency), ("initial_cash", str(initial_cash)),
+                                   ("cash", str(initial_cash)), ("mode", self.mode.value)):
+                    conn.execute("INSERT INTO meta VALUES (?,?)", (key, value))
+            else:
+                if self._meta("market") != self.market.value or self._meta("currency") != self.currency:
+                    raise ValueError("Existing paper ledger belongs to a different market/currency")
+                if self._meta("mode") != self.mode.value:
+                    raise ValueError(
+                        f"Existing paper ledger was created in mode {self._meta('mode')}, "
+                        f"not {self.mode.value}")
+        stored = self._meta("account_id")
+        assert stored is not None
+        return stored
+
+    def _cash(self) -> Decimal:
+        value = self._meta("cash")
+        assert value is not None
+        return Decimal(value)
+
+    def _set_cash(self, conn: sqlite3.Connection, cash: Decimal) -> None:
+        conn.execute("UPDATE meta SET value=? WHERE key='cash'", (str(cash),))
+
+    def _audit(self, event: str, client_order_id: str | None = None, **payload: object) -> None:
+        if self.audit is not None:
+            self.audit.append(event, client_order_id=client_order_id, broker="paper",
+                              mode=self.mode.value, account_id=self.account_id, **payload)
+
+    def _position_qty(self, symbol: str) -> int:
+        row = self._conn.execute("SELECT quantity FROM positions WHERE symbol=?", (symbol,)).fetchone()
+        return 0 if row is None else int(row[0])
+
+    def _pending_sell_qty(self, symbol: str) -> int:
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(json_extract(order_json,'$.quantity') - filled_qty), 0) FROM orders "
+            "WHERE symbol=? AND side='SELL' AND status IN (?,?)",
+            (symbol, *(s.value for s in OPEN_STATUSES))).fetchone()
+        return int(row[0])
+
+    # ------------------------------------------------------------------ Broker protocol
+    def submit(self, order: Order) -> str:
+        ensure_order_mode(order, self.mode)
+        self._validate(order)
+        fingerprint = order_fingerprint(order)
+        with self._tx() as conn:
+            row = conn.execute("SELECT fingerprint, broker_order_id FROM orders WHERE client_order_id=?",
+                               (order.client_order_id,)).fetchone()
+            if row is not None:
+                if row[0] != fingerprint:
+                    raise DuplicateOrderError(
+                        f"client_order_id {order.client_order_id} reused with a different payload")
+                return str(row[1])
+            symbol = order.instrument.symbol
+            if order.side is Side.SELL:
+                available = self._position_qty(symbol) - self._pending_sell_qty(symbol)
+                if order.quantity > available:
+                    raise OrderRejectedError(
+                        f"Sell {order.quantity} {symbol} exceeds available {available}; "
+                        "short selling is not supported")
+            broker_id = paper_broker_order_id(order.client_order_id)
+            now = self._clock().isoformat()
+            conn.execute(
+                "INSERT INTO orders (client_order_id, broker_order_id, fingerprint, order_json, symbol,"
+                " side, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (order.client_order_id, broker_id, fingerprint, canonical_json(order_to_dict(order)),
+                 symbol, order.side.value, OrderStatus.SUBMITTED.value, order.created_at.isoformat(), now))
+        self._audit("paper_submit", order.client_order_id, broker_order_id=broker_id,
+                    order=order_to_dict(order))
+        return broker_id
+
+    def _validate(self, order: Order) -> None:
+        inst = order.instrument
+        if inst.market is not self.market:
+            raise OrderRejectedError(f"{inst.symbol} is {inst.market.value}; broker is {self.market.value}")
+        if inst.currency != self.currency:
+            raise OrderRejectedError(f"{inst.symbol} currency {inst.currency} != {self.currency}")
+        if order.quantity <= 0:
+            raise OrderRejectedError("quantity must be positive")
+        if order.quantity % inst.lot_size:
+            raise OrderRejectedError(f"quantity {order.quantity} is not a multiple of lot {inst.lot_size}")
+        if order.order_type is OrderType.LIMIT:
+            if order.limit_price is None or order.limit_price <= 0:
+                raise OrderRejectedError("LIMIT order requires a positive limit_price")
+            if not is_on_tick(order.limit_price, inst.tick_size):
+                raise OrderRejectedError(f"limit {order.limit_price} not on tick {inst.tick_size}")
+        elif order.limit_price is not None:
+            raise OrderRejectedError(f"{order.order_type.value} order must not carry a limit_price")
+
+    def cancel(self, client_order_id: str) -> None:
+        with self._tx() as conn:
+            record = self._record(client_order_id)
+            if record.status is OrderStatus.CANCELLED:
+                return
+            if record.status in TERMINAL_STATUSES:
+                raise OrderNotCancellableError(
+                    f"{client_order_id} is {record.status.value}; cannot cancel")
+            self._set_status(conn, client_order_id, OrderStatus.CANCELLED, "cancelled by client")
+        self._audit("paper_cancel", client_order_id, filled_quantity=record.filled_quantity)
+
+    def get_order_status(self, client_order_id: str) -> OrderStatus:
+        return self._record(client_order_id).status
+
+    def get_fills(self, since: datetime) -> list[Fill]:
+        rows = self._conn.execute(
+            "SELECT client_order_id, broker_order_id, instrument_json, side, quantity, price, fees,"
+            " filled_at FROM fills ORDER BY seq").fetchall()
+        fills = [Fill(r[0], r[1], instrument_from_dict(json.loads(r[2])), Side(r[3]), int(r[4]),
+                      Decimal(r[5]), Decimal(r[6]), datetime.fromisoformat(r[7])) for r in rows]
+        return [f for f in fills if f.filled_at >= since]
+
+    def get_account(self) -> AccountSnapshot:
+        with self._lock:
+            cash = self._cash()
+            positions = self.positions()
+            marks = self.marks()
+        equity = cash + sum((Decimal(p.quantity) * marks.get(p.instrument.symbol, p.avg_cost)
+                             for p in positions), Decimal("0"))
+        return AccountSnapshot(self.account_id, self.mode, self.currency, cash, tuple(positions),
+                               money(equity), self._clock())
+
+    # ------------------------------------------------------------------ queries
+    def _record(self, client_order_id: str) -> PaperOrderRecord:
+        row = self._conn.execute(
+            "SELECT order_json, broker_order_id, status, filled_qty, reason FROM orders "
+            "WHERE client_order_id=?", (client_order_id,)).fetchone()
+        if row is None:
+            raise UnknownOrderError(client_order_id)
+        return PaperOrderRecord(order_from_dict(json.loads(row[0])), row[1], OrderStatus(row[2]),
+                                int(row[3]), row[4])
+
+    def get_order(self, client_order_id: str) -> PaperOrderRecord:
+        return self._record(client_order_id)
+
+    def open_orders(self) -> list[PaperOrderRecord]:
+        ids = [r[0] for r in self._conn.execute(
+            "SELECT client_order_id FROM orders WHERE status IN (?,?) ORDER BY seq",
+            tuple(s.value for s in OPEN_STATUSES))]
+        return [self._record(cid) for cid in ids]
+
+    def positions(self) -> list[Position]:
+        rows = self._conn.execute(
+            "SELECT instrument_json, quantity, avg_cost FROM positions WHERE quantity != 0 "
+            "ORDER BY symbol").fetchall()
+        return [Position(instrument_from_dict(json.loads(r[0])), int(r[1]), Decimal(r[2])) for r in rows]
+
+    def marks(self) -> dict[str, Decimal]:
+        return {r[0]: Decimal(r[1]) for r in self._conn.execute("SELECT symbol, price FROM marks")}
+
+    def realized_pnl(self) -> dict[str, Decimal]:
+        return {r[0]: Decimal(r[1]) for r in self._conn.execute(
+            "SELECT symbol, realized_pnl FROM positions ORDER BY symbol")}
+
+    def is_session_processed(self, as_of: datetime) -> bool:
+        return self._conn.execute("SELECT 1 FROM sessions WHERE session_key=?",
+                                  (as_of.isoformat(),)).fetchone() is not None
+
+    # ------------------------------------------------------------------ simulation
+    def _set_status(self, conn: sqlite3.Connection, client_order_id: str, status: OrderStatus,
+                    reason: str | None = None, filled_qty: int | None = None) -> None:
+        conn.execute(
+            "UPDATE orders SET status=?, updated_at=?, reason=COALESCE(?, reason),"
+            " filled_qty=COALESCE(?, filled_qty) WHERE client_order_id=?",
+            (status.value, self._clock().isoformat(), reason, filled_qty, client_order_id))
+
+    def mark_to_market(self, prices: Mapping[str, Decimal], as_of: datetime) -> None:
+        with self._tx() as conn:
+            for symbol, price in sorted(prices.items()):
+                conn.execute("INSERT OR REPLACE INTO marks VALUES (?,?,?)",
+                             (symbol, str(price), as_of.isoformat()))
+
+    def _fill_price(self, order: Order, bar: PriceBar) -> Decimal | None:
+        slip = self.cost_model.slippage_bps(order.instrument, order.side) / BPS
+        buy = order.side is Side.BUY
+        if order.order_type in (OrderType.MARKET, OrderType.MOO):
+            base = bar.open
+            raw = base * (1 + slip) if buy else base * (1 - slip)
+            return round_fill_price(raw, order.instrument, order.side)
+        limit = order.limit_price
+        assert limit is not None
+        if buy:
+            if bar.open <= limit:
+                base = bar.open
+            elif bar.low is not None and bar.low <= limit:
+                base = limit
+            else:
+                return None
+            return min(round_fill_price(base * (1 + slip), order.instrument, order.side), limit)
+        if bar.open >= limit:
+            base = bar.open
+        elif bar.high is not None and bar.high >= limit:
+            base = limit
+        else:
+            return None
+        return max(round_fill_price(base * (1 - slip), order.instrument, order.side), limit)
+
+    def _participation_cap(self, order: Order, bar: PriceBar) -> int | None:
+        if self.max_participation is None or bar.volume is None:
+            return None
+        cap = int((Decimal(bar.volume) * self.max_participation).to_integral_value(ROUND_FLOOR))
+        return floor_to_lot(cap, order.instrument.lot_size)
+
+    def process_session(self, as_of: datetime, bars: Mapping[str, PriceBar]) -> list[Fill]:
+        """Fill eligible open orders at this session's prices. Idempotent per ``as_of``."""
+        if as_of.tzinfo is None or as_of.utcoffset() is None:
+            raise ValueError("as_of must be timezone-aware")
+        session_key = as_of.isoformat()
+        fills: list[Fill] = []
+        events: list[tuple[str, str, dict[str, object]]] = []
+        with self._tx() as conn:
+            if conn.execute("SELECT 1 FROM sessions WHERE session_key=?", (session_key,)).fetchone():
+                return []
+            records = self.open_orders()
+            # Sells first so their proceeds fund buys, then FIFO by submission sequence.
+            records.sort(key=lambda r: 0 if r.order.side is Side.SELL else 1)
+            cash = self._cash()
+            for record in records:
+                order = record.order
+                bar = bars.get(order.instrument.symbol)
+                if bar is None or order.created_at >= as_of:
+                    continue
+                price = self._fill_price(order, bar)
+                if price is None:
+                    continue
+                remaining = order.quantity - record.filled_quantity
+                qty = remaining
+                cap = self._participation_cap(order, bar)
+                if cap is not None:
+                    qty = min(qty, cap)
+                symbol = order.instrument.symbol
+                if order.side is Side.SELL:
+                    qty = min(qty, self._position_qty(symbol))
+                if qty <= 0:
+                    continue
+                session_date = as_of.date().isoformat()
+                first_sell = conn.execute("SELECT 1 FROM dp_charged WHERE symbol=? AND session_date=?",
+                                          (symbol, session_date)).fetchone() is None
+                costs = self.cost_model.fees(order.instrument, order.side, qty, price,
+                                             first_sell_today=first_sell)
+                notional = Decimal(qty) * price
+                if order.side is Side.BUY and notional + costs.total > cash:
+                    status = OrderStatus.REJECTED if record.filled_quantity == 0 else OrderStatus.CANCELLED
+                    reason = f"insufficient cash: need {money(notional + costs.total)}, have {money(cash)}"
+                    self._set_status(conn, order.client_order_id, status, reason)
+                    events.append(("paper_reject_at_fill", order.client_order_id,
+                                   {"status": status.value, "reason": reason}))
+                    continue
+                if order.side is Side.SELL and costs.items.get("dp_charge", Decimal("0")) > 0:
+                    conn.execute("INSERT OR IGNORE INTO dp_charged VALUES (?,?)", (symbol, session_date))
+                cash = cash - notional - costs.total if order.side is Side.BUY else cash + notional - costs.total
+                self._apply_position(conn, order.instrument, order.side, qty, price)
+                filled = record.filled_quantity + qty
+                status = OrderStatus.FILLED if filled == order.quantity else OrderStatus.PARTIALLY_FILLED
+                self._set_status(conn, order.client_order_id, status, filled_qty=filled)
+                fill_id = hashlib.sha256(
+                    f"{order.client_order_id}|{session_key}|{filled}".encode()).hexdigest()[:24]
+                fill = Fill(order.client_order_id, record.broker_order_id, order.instrument, order.side,
+                            qty, price, costs.total, as_of)
+                conn.execute(
+                    "INSERT INTO fills (fill_id, client_order_id, broker_order_id, instrument_json, side,"
+                    " quantity, price, fees, fee_items, filled_at, session_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (fill_id, fill.client_order_id, fill.broker_order_id,
+                     canonical_json(order.instrument), fill.side.value, qty, str(price), str(costs.total),
+                     canonical_json(dict(costs.items)), as_of.isoformat(), session_key))
+                fills.append(fill)
+                events.append(("paper_fill", order.client_order_id, {
+                    "fill_id": fill_id, "quantity": qty, "price": price, "fees": costs.total,
+                    "fee_items": dict(costs.items), "status": status.value}))
+            self._set_cash(conn, cash)
+            for symbol, bar in sorted(bars.items()):
+                mark = bar.close if bar.close is not None else bar.open
+                conn.execute("INSERT OR REPLACE INTO marks VALUES (?,?,?)", (symbol, str(mark), session_key))
+            conn.execute("INSERT INTO sessions VALUES (?,?)", (session_key, self._clock().isoformat()))
+        for event, cid, payload in events:
+            self._audit(event, cid, session=session_key, **payload)
+        return fills
+
+    def _apply_position(self, conn: sqlite3.Connection, instrument: Instrument, side: Side, qty: int,
+                        price: Decimal) -> None:
+        row = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
+                           (instrument.symbol,)).fetchone()
+        held, avg, realized = (0, Decimal("0"), Decimal("0")) if row is None else (
+            int(row[0]), Decimal(row[1]), Decimal(row[2]))
+        if side is Side.BUY:
+            new_qty = held + qty
+            avg = ((avg * held) + (price * qty)) / new_qty
+        else:
+            new_qty = held - qty
+            realized += (price - avg) * qty
+            if new_qty == 0:
+                avg = Decimal("0")
+        conn.execute(
+            "INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
+            (instrument.symbol, canonical_json(instrument), new_qty,
+             str(avg.quantize(Decimal("0.000001"))), str(money(realized))))
+
+    def expire_open_orders(self, reason: str = "session ended") -> list[str]:
+        """Expire every still-open order (e.g. DAY orders at end of session)."""
+        expired: list[str] = []
+        with self._tx() as conn:
+            for record in self.open_orders():
+                self._set_status(conn, record.order.client_order_id, OrderStatus.EXPIRED, reason)
+                expired.append(record.order.client_order_id)
+        for cid in expired:
+            self._audit("paper_expire", cid, reason=reason)
+        return expired
+
+    def close(self) -> None:
+        self._conn.close()
