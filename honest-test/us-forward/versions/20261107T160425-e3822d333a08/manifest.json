@@ -1,0 +1,3806 @@
+{
+  "version": "20261107T160425-e3822d333a08",
+  "config": {
+    "basis": "total_return_proxy",
+    "initial_capital_usd": 100000,
+    "accounts": [
+      "etf_dual_momentum",
+      "core80_satellite20",
+      "SPY_buy_hold"
+    ],
+    "stocks": {
+      "universe": "Official current Nasdaq/NYSE/NYSE American common stocks",
+      "liquidity_top": 500,
+      "price_min": 10,
+      "adv_sessions": 63,
+      "lookback_closes": 253,
+      "vol_sessions": 63,
+      "max_annual_vol": 0.8,
+      "jump_up": 0.5,
+      "jump_down": -0.6,
+      "momentum_lookback": 252,
+      "momentum_skip": 21,
+      "holdings": 50,
+      "buffer_rank": 100,
+      "satellite_weight_per_name": 0.004,
+      "SPY_core_weight": 0.8
+    },
+    "etfs": {
+      "risk": [
+        "SPY",
+        "QQQ",
+        "IWM",
+        "XLB",
+        "XLC",
+        "XLE",
+        "XLF",
+        "XLI",
+        "XLK",
+        "XLP",
+        "XLRE",
+        "XLU",
+        "XLV",
+        "XLY",
+        "IEF",
+        "TLT"
+      ],
+      "hurdle_and_fallback": "BIL",
+      "holdings": 3,
+      "lookback_closes": 253,
+      "momentum_skip": 21,
+      "momentum_lookback": 252
+    },
+    "rebalance": "Last exchange-session close each month; persisted targets at the next future open.",
+    "costs": "Existing stock ADV20 tiers: 5/10/25/50bp per side; ETFs 5bp per side.",
+    "marks": "Chained Yahoo adjusted-return synthetic units, fractional, not broker shares/dividend accounting.",
+    "failure_policy": "Required held/target/ETF data fails atomically. Missing raw universe names disclosed; no candidate replacement hidden.",
+    "horizon": "6-month review, 12-month observation without parameter tuning.",
+    "risk": "Paper only; no proven edge, survivor/free-data bias; no tax, broker or live orders.",
+    "freeze_at_ist": "2026-11-07T16:04:25.593808+05:30",
+    "decision_close": "2026-11-06"
+  },
+  "sha256_config_and_code": "e3822d333a08d2a5b08cd1831507c1b88956b8703193550af120d446d9b3d3b5",
+  "code_sha256": {
+    "audit_momentum_data.py": "258b9435031dead56feef40cb135728ef1dd5b8bc1377d0f2537f1cde6debd01",
+    "india_forward_paper.py": "5e87d99fbd91a2b41c85ec228df2a1832398e75e5eef0f72e86c4b270381cbaa",
+    "india_market_scan.py": "d8283161f2985b73f2dd6ed044691789bb4c06e14e76f9df4c822cad01db45e2",
+    "india_momentum.py": "6d402ccc1fe760e7a7681d69542b1e2b65656f43687f6228d08004f2654cb584",
+    "momentum_improvements.py": "d84573b088b65693d7523bc0c2f88faabe5183ea94e9f16720cf091fc8b73257",
+    "momentum_portfolio.py": "b6ce377840eca332bf9ded782e099eb99d073a8ea5b5db271e3e7ed3140488b3",
+    "paper_signals.py": "3e6e3af19979b6d408f95028ffd6c00b9764990a8746c31f870f81b251096edc",
+    "us_forward_paper.py": "dfdc1ec988312da2626d545459d22206c95e03f647f71477a809212011867e60",
+    "us_market_scan.py": "80e606c5c9cce1a2a66ffb2033fed406650ea7efd8b9e8767a810792c95bf318"
+  },
+  "initial_sources": {
+    "A": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/A?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:54.911674+00:00",
+      "sha256": "839da5427d8e180f09f04343094800c076a98e74493226526a3fea4f0479a716",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AAL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:54.917181+00:00",
+      "sha256": "dbfd92fc0827ec1ada0bde43742bd7ff2629bfe056edb0a456e26f5347f7ef37",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AAOI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAOI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:54.987314+00:00",
+      "sha256": "355aea1361286f34703ebb9ce9fb8ab59692103c3b28f524efa542a562356d1e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AAPL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:55.138845+00:00",
+      "sha256": "c26c6bfb6bd250088a6dae04cc227abfd877454e683affa23d02419747dc7974",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ABBV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ABBV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:56.253626+00:00",
+      "sha256": "348e9473d7194183589d1e80f756fe69c7ae71bd28faf5d075025282a3a2716e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ABNB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ABNB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:55.845819+00:00",
+      "sha256": "de18dfc150c57e8db906b090a64b6cac9b00ad3e4eb79e8affe3eb9109dc100d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ABT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ABT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:55.988624+00:00",
+      "sha256": "4d82846f78e10f39ee4a614f06cf33c21a58861dedb3276e8210d386178cdc7a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ACGL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ACGL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:55.971723+00:00",
+      "sha256": "5cbc58936d24e4c0e760bf48b0167f46a789df4b143aa5d46ac063ffa79bf3e6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ACN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ACN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:57.337490+00:00",
+      "sha256": "25f3fbc1f5dc98a27820e5a80ce263063caa02d5e445d52482db0bdaf2a5f1b3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ADBE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ADBE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:56.968404+00:00",
+      "sha256": "6548ab3c9da147b44af968ce3209f533244ae2aab74eac1a4532e9b0c27e8187",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ADI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ADI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:56.944680+00:00",
+      "sha256": "0d38a30c06dac97fb61c7f6cfb920fbcc82ab09abf42bcf873e99bbfd27e7deb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ADM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ADM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:57.165607+00:00",
+      "sha256": "57f11ccda889d6fab1276525b35696db4d060a6a5a8ff9c5be3fed8d5b6b7c4b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ADP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ADP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:57.980614+00:00",
+      "sha256": "f04b03d090bd086566e0607a235522a4053a1f77aeb058f9e9a317c7d257c3bd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ADSK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ADSK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:57.795731+00:00",
+      "sha256": "aa5c7431faf7a1225518896dc567ca880fa3e3fadb972fe5cf7cac318a4f762f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AEM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AEM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:58.088439+00:00",
+      "sha256": "ee12bb916dd173bc275d38024307f8e1f4599e814815f7a266c90316773716d6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AEP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AEP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:58.436005+00:00",
+      "sha256": "fcfa2fe2dcf2d68cdbde0068891eb2bc05729758afafd14feed655ea83d8ab52",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AFRM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AFRM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:58.698822+00:00",
+      "sha256": "e27f4fca65ac27a151da43d91aef559bfd4282d107f32bcdfc152cd4b9900a0b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AIG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AIG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:58.978680+00:00",
+      "sha256": "61a553215f9c07e48f36189de47e07c9662b834e81100c690431764b2c86c26a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AJG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AJG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:59.078156+00:00",
+      "sha256": "c285b316781b8d96b8b648936b842685a2387a33c8bd95db018fcc0f36cff24d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AKAM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AKAM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:59.387439+00:00",
+      "sha256": "db02bf44c47c0f3c03dde8ca156f7649c45d55a8d08da7f9da7d44347e2a544a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ALAB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ALAB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:32:59.484145+00:00",
+      "sha256": "dae52997cb01d08a8f537512319ef1feb766aa578cff4e8320695dce5faf7a15",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ALB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ALB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:00.712847+00:00",
+      "sha256": "2136c894e90192e885fce3d18bdabfa342523d894526be10d95faadeb5fedc0f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ALL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ALL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:01.253874+00:00",
+      "sha256": "f8a6f9b10a9c6e61e2f457f4f0b30caebafbf691a560ff0e0f179156a01f4503",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ALNY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ALNY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:01.637700+00:00",
+      "sha256": "d3b04af33ceca32c0f40ad5b79535142113e960252938ba940edfdcc7b3f70ed",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMAT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMAT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:02.020903+00:00",
+      "sha256": "a8210eff59ba9d8aedacde46e45e33ec6d467dcfc489c8964d6c431b22bf1a33",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:02.045573+00:00",
+      "sha256": "11c3c0219b6ea7a1a8f6bb2c046584e1e8eb03fbe79cc23636c6da0d93190222",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AME": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AME?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:02.471522+00:00",
+      "sha256": "3ec223e5e97cf4f8a78904e50c3ec83102894143be1255c4b673797b9ed0e1b3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMGN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMGN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:02.780734+00:00",
+      "sha256": "b7645a894d59a56d73ec00a335c92bc7938d1c304e681e865bab5c622a614f6f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:03.418293+00:00",
+      "sha256": "1996935543c975272e6b8fd39ad8874a97f9c3e51d95d7353d7cce040ff24f39",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:03.272143+00:00",
+      "sha256": "d21b57e86978a89ee75deb0315782b727c211a34c13414c3741d6d7398b963ad",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AMZN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMZN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:03.427786+00:00",
+      "sha256": "2fce5ff3db6eddcbee35c4476c92d64c80d4ad1c9fa8d7695e795f9130c544ae",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ANET": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ANET?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:03.589335+00:00",
+      "sha256": "c8ffbfcb4a98a8e08049c2c2e57b63faca3219c1b125a95bfd73594b36a4e252",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AON": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AON?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:04.364207+00:00",
+      "sha256": "434b69d1b51dd3e774a12e2f400d6dbe070a56c22f5e663b415c5f27b08ec67f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:04.668224+00:00",
+      "sha256": "ee9fa0472f80eaa734d3e9fcb8c205c0f66f678e38b8fd5fe03086285ac57354",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:04.631120+00:00",
+      "sha256": "da6c7a5db7663efcbdf495c56fa09065d21539b5089bd587b5fd08cb2aad3f43",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:05.349053+00:00",
+      "sha256": "804fefcd3cf6e2e17d32be6a54278b70dada7aa3714160e763f545dea4dbe921",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APLD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APLD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:05.736905+00:00",
+      "sha256": "979fc2a926a89cc891f591c87c6389a93578dc7202b0c560de12eb856a4fd984",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:05.615804+00:00",
+      "sha256": "9fcf6f002d99c772e6ebe71b1888e42e558486f31e2e406ca317976b09eb73d0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "APP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/APP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:05.611294+00:00",
+      "sha256": "7bbdb2d540aede95a6d7c1fd6ef80dc4d02b04dda883acdbef95f3af56194b9b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ARES": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ARES?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:06.475738+00:00",
+      "sha256": "1905c5d5f9e696f7e9581d3350a5ffdb61f174c62fe9cd39ed69f69b2d21062a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ARGX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ARGX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:06.445764+00:00",
+      "sha256": "c1093bf504b77cba32aed84762e355d9d69791ef0c1b7b19f16c8f1f77dc3f36",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ARM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ARM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:06.315340+00:00",
+      "sha256": "5bb96badbdef6b78081452d4856431e02dbaa16322b29a741c6c50be984b4583",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ASML": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ASML?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:06.764272+00:00",
+      "sha256": "2ba9c35ae16e735fc236529202355f3f75834acf460688678959773244f668aa",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ASTS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ASTS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.191875+00:00",
+      "sha256": "1921f8cd87d757beb9415bd1bac3b92b9118f650143397d14c4ddb4e053ab8b2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ASX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ASX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.141952+00:00",
+      "sha256": "3a1e2bcfb383247543b8add9274ea94c2aff2fb2ffb3bbdbaeceaa0396d5f70f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ATI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ATI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.333937+00:00",
+      "sha256": "d8fe07ab80da781d5e1ed6c5f0620d295a459036dd0cb6b8ad6973e2320daf3b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.602593+00:00",
+      "sha256": "59ee8b70f34529ef7ec237584f71d97cec27a5fc3a4bb0790082079b28094894",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AVGO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AVGO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.760416+00:00",
+      "sha256": "58f99cbf4b7c53dfd3c1ca668f53300bda7683346a2b738a8eacdd064c3a29ad",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AWK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AWK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:07.827107+00:00",
+      "sha256": "aafc09297995509b8a4a58a04ecee9cc9d4233ca8f69a3f4e8425d3f0757568e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AXON": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AXON?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:08.064441+00:00",
+      "sha256": "32745d19b001c482a957ff1f98d28cb979a7c23900524bcc20cdb40ce59535c8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AXP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AXP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:08.740506+00:00",
+      "sha256": "3fa4d97e113c2d3a832a30b7a4f54f251ccb2871898e2ff16853d65d3bf074ec",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AXTI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AXTI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:08.535467+00:00",
+      "sha256": "89e63e488c90523ba3fdc06c471ee17f24b874e9e229d6bc70535fae45e5a190",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AZN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AZN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:08.600559+00:00",
+      "sha256": "cd501654dc390e26ce00334cb8254061000f1b0962a5311450fe244e77999dbe",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "AZO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AZO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:09.198231+00:00",
+      "sha256": "b2d05b0c5f9e4f4f22e55c372b1f366d6180d07ffc7f3ba34d55f519485ccaf1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "B": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/B?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:09.632647+00:00",
+      "sha256": "073ef0b566a56848a9cace02c32e883c55352ced694863b32357cc2310817e79",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:09.769764+00:00",
+      "sha256": "f1199e02df4f40f0e20bd219199554a7aee3d10ef9b3798904c371335eb1501f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BABA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BABA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:09.636539+00:00",
+      "sha256": "17f177c5d387f2c6cd82cd907d9adcb355000210b9fcdadae07efcdd8fb685ed",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BAC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BAC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:10.049437+00:00",
+      "sha256": "adbccc49b0fe8a801e8e79ed0674bf693317d06a104a26cfb396fcdf9497a4cd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BBY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BBY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:10.453771+00:00",
+      "sha256": "c75320abf45e11e18935992f8c996ccc3aa1fea6b5ee0542029dbb7efccef80e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BDX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BDX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:10.554817+00:00",
+      "sha256": "bc9907a16c5694f3eea806f747a38a3589d608133b4a8ddc9ddb880486e9d4c7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:10.478330+00:00",
+      "sha256": "53e38d3255f0acc7a833df956689881eef91b82524033c364ac60084ab3b9ada",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BHP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BHP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:10.896363+00:00",
+      "sha256": "35be494a41f0518235386fb336425ba2e6770c14d26d6fcef96cf2c2bd1b6cda",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BIIB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BIIB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:11.301360+00:00",
+      "sha256": "8818301c5c34ac5cd73fff10701ceb4be05db36cf04af3cfe48fd1e1b2f098c6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BIL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BIL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:11.334806+00:00",
+      "sha256": "511446f96bdacb7573f9333ebc4aefeab4015a9d52c66216678b50494198e1c8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BKNG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BKNG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:11.285678+00:00",
+      "sha256": "11f257a8c356ed8b5ab90537a78be42493979e70f94fdd1194674701286d1dfd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BKR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BKR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:11.817601+00:00",
+      "sha256": "1bbccebb4587db6799fb21af92135ddafedf153c3c6d8dbefef970022d27eb9a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BLK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BLK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:11.971551+00:00",
+      "sha256": "ecd9ea2bc416567e74ff21080d237ed071f3c1eccd7f4bb6591386bf2a78bef5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BMNR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BMNR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:12.008698+00:00",
+      "sha256": "23e993df8b1806aec5dfff91ef7e0d2be7fa233a3fab3be4c1077ddab7402213",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BMY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BMY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:12.085310+00:00",
+      "sha256": "64c5e448b1e520ec4edecddca5c3a8926d1676556930233d664d1a6357679bce",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BNY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BNY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:12.655326+00:00",
+      "sha256": "e9ad0f29cce6b75528c85e735b83b3198a457f6fa82007014d5a27c9ee7dd716",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:12.996653+00:00",
+      "sha256": "bf61c6b4328f55b8227a9a71e4d22de2af0b4e675576f5bd2e7a02a2c078e49d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BRK.B": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BRK-B?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:13.103958+00:00",
+      "sha256": "e1f5879b402294073030dbd0095690d6ad2d736fd02b1d506e9b644c674ad226",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BSX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BSX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:12.729690+00:00",
+      "sha256": "c9cb5c14543280326ccbfdba493485bf068095683848178da70bcf3047257dba",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BTI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BTI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:13.569796+00:00",
+      "sha256": "d576e3b8f81d00d017f596ecf84806a9a1a336e198d59bc144357b9e83b4c850",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BURL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BURL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:13.545643+00:00",
+      "sha256": "21ba560ad83645e676791095a3a2d2fcaffa3970d55cc751cc423f85626c252b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "BX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/BX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:13.669351+00:00",
+      "sha256": "8fd5391937f1e67f7b2c87d3dcc4a04623a3bdc6a2b4d65f545bb74f93998ddb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "C": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/C?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:13.693161+00:00",
+      "sha256": "9b2d8eb4468bde1ad3c9290ee845718d6c7da3a6db876d97b79a58bfb708d340",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CAH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CAH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.234151+00:00",
+      "sha256": "163dcc5785c9ccc7735de7ee362b673daa3cd0682b9874650231ff98287fed55",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CARR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CARR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.146348+00:00",
+      "sha256": "67b879c9accb3e6577878774ec8da62f2f5617fd6753b5fe2de03c59211c4158",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CART": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CART?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.236732+00:00",
+      "sha256": "ee7c3ede41aad8d72b3b05ca05aaab90abc74e08c7ab122e205ccfc12d4d4de4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CASY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CASY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.351259+00:00",
+      "sha256": "5fb4e15f4356bb1349cf1470e86a46fd3eb7b33ae455073c7b25866966a26854",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CAT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CAT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.717524+00:00",
+      "sha256": "32d29cf2b9107c1d401b8e00c4b5e1a0140b45a0e81601accc60472bc3b62882",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.866015+00:00",
+      "sha256": "5af495c1adeae361bbad2007329f057bd36c8136aae48c19d5053a7e0b6024ed",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CBRE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CBRE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.949376+00:00",
+      "sha256": "f2e7082340e2e6b5ddbd6d63ebf5c558fee993a9bbd215bf776e9c679fddc359",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CBRS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CBRS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:14.713455+00:00",
+      "sha256": "1f844f68537c9d3e74c941950e3abcd7d4d8b55934aeebfd06f0c23119e0cca5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CCI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CCI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:15.277724+00:00",
+      "sha256": "5a1169d07cc795793c3041d583162f155e9a2b8b64848de699c7c036d02ad537",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CCJ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CCJ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:15.502388+00:00",
+      "sha256": "8c092d44d2e1551002a18b57e66aba336e0578e8f7facb930300e112df56b4c2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CCL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CCL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:15.431524+00:00",
+      "sha256": "4e14dd0fedaac9ff72dcd477a9ccfbe4d5ad946db4bac3825a063d160bf71669",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CDE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CDE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:15.732619+00:00",
+      "sha256": "885c639c17beec29546ffc509ee345b2e6c4ee495ca3eeb95c448e38b0070ec4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CDNS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CDNS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:15.761266+00:00",
+      "sha256": "830aec004cf4017b80a0ae756a4cd675b011910c0717b2fdd4659066d3132bab",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.033104+00:00",
+      "sha256": "a1916ae2e0e22c8b00991d40b39edcc42263ce77b7d21825904d725a776ec1fa",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CFG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CFG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.031780+00:00",
+      "sha256": "2778b9d792365e0f0229fa58f3648cf82019548955c3a05a9a9246eb4e54588f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CHRW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CHRW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.588961+00:00",
+      "sha256": "a1b4a4d73d536d900c9c11b2f153b1545aa0fa774768422eb257122ff31e1a98",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CHTR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CHTR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.787350+00:00",
+      "sha256": "b9848aeeec6e251b9e1647874d5e36e5dea9a8d6d2b77ae85ddc77fe13068682",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.660552+00:00",
+      "sha256": "49e68ec4ad1b58bc018cc9a6f0c4605a75eb0aaeb59889196a54014775b04237",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CIEN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CIEN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:16.685571+00:00",
+      "sha256": "69fe55aeea41b5bd018ff1034a71d5027b5b8b5e42a37c842bcf1f47ba1a5430",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.427791+00:00",
+      "sha256": "39e54df6787a5be13d93840d890be985a3b01e1fee4808127ae261d4cfc49c11",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CLS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CLS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.350534+00:00",
+      "sha256": "0653d4c915e8b48529e18d37fc07ef2e7264fbc5d2fe7de28fdebd3f3f9cb54f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CLX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CLX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.235631+00:00",
+      "sha256": "f4cd6a28991373662c0e9fdac10941aa5b894f4a3aa22971fa34a1fa173150f1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CMCSA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CMCSA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.261747+00:00",
+      "sha256": "0e4bdfcb17c3943a53c750875951e6543317fa31a0c3a068f8d3aa9782b938c6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CME": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CME?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.718344+00:00",
+      "sha256": "16621184154ee019e96b5e26c67e9be8d877424e28cad1ff0907c3d4c77d6c66",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CMG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CMG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.696281+00:00",
+      "sha256": "dc71f50ef02983b2d8665890fe0fc1c78c1bb486d42ad6ad085acb93b9c186e2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CMI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CMI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.922720+00:00",
+      "sha256": "34c182e01ac1dd97f0ed4050f2fbd307634c200b7a508e3f48fb215ab7703dab",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CMS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CMS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:17.899933+00:00",
+      "sha256": "f2c110c641215c5103ed47e2c963488e54be2a4a624c2bb22c5f448648af5482",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CNC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CNC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.250499+00:00",
+      "sha256": "36126079b7ca7749a3d301bc48d848a7e297579aeefa2bbe0387bdb68eb36bb6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CNP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CNP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.315352+00:00",
+      "sha256": "d0e8b403817acb314b40d20e3d52ea554f2c19fb006f4737c414525b09bdc327",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CNQ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CNQ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.631963+00:00",
+      "sha256": "28ce304c6bc69298c34a88d20048e9a34f4a2a807eb51bed04039ea2afd70756",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.603442+00:00",
+      "sha256": "f4f4eb0e283b3e4b8012de14ec4367efde6846b15ae8a8d6baf4811291fb3214",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COHR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COHR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.820320+00:00",
+      "sha256": "3f6c435db79eb22e9f5d8c8c68d13d7700999a5916ca25c3f3fe1105f5a51a5a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COIN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COIN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:18.775956+00:00",
+      "sha256": "864d4e048745747ec4d313644cfc6202b2ffe9b0b560f741844e43614593a092",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.249456+00:00",
+      "sha256": "16f165eddd1634e3f6ced8811e0fbb9b2954ea94171d2d8d430fec74c894db2c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.105554+00:00",
+      "sha256": "83bc87d326e5044abcd04df4ced3a584b8468e34de377ae39821e83504995e40",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "COST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.282307+00:00",
+      "sha256": "3f6dc24028b61998650e708b949238f0dc8cd859d59a4e907b429a10d3c60604",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CPRT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CPRT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.322765+00:00",
+      "sha256": "75b993003b5e9ed2fb15925bfb5063ad36db6b35c4cb719199fceb99615d5187",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRCL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRCL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.629643+00:00",
+      "sha256": "3596ad2065c87d804599a8b589e4ee9c238186cc84935fecd91d05d8aea265db",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRDO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRDO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.764594+00:00",
+      "sha256": "a685b13532d8980010bf708ee7abe9f3b1de8c512c513d2c7afb8f3c186b0c3b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.921320+00:00",
+      "sha256": "8d2fabac72526677c4e1186996f53fe88784540e50a277dc664665be8c2a316d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:19.838894+00:00",
+      "sha256": "c09cd494a38e7165d4bcedb06b7c581551de8a4b73278a5b992b8e794e157425",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.175670+00:00",
+      "sha256": "0bb18007fecfbb37756d61ab1ad025d7c0430d395fb11adc9bed0cc64543d3fd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.344177+00:00",
+      "sha256": "39e9eceb4c4a34382dc4a29201b3bd5d9c5a4cc37f897e84a7c77c80150b60d6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRWD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRWD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.669538+00:00",
+      "sha256": "fc9d07062ef1e511383629ae3941a557d29177ea70a8f79affc22aa71c98a18a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CRWV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRWV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.410239+00:00",
+      "sha256": "3cf5cb47aa9b08f8f9b81210ce1eb5aa7ca1c9aabe15279ba87ea4e794090eaf",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CSCO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CSCO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.843690+00:00",
+      "sha256": "7f3f09f21dfb9d2c321808046610da1cb64e85322a1ca165a21ce0bdfa1c6712",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CSX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CSX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.983631+00:00",
+      "sha256": "87528795291a0d512adc9cf39ced3049c34d19d2f462ef405a95af7cbf48348e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CTAS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CTAS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:20.906920+00:00",
+      "sha256": "1c3c9c14aba0915fc0caf0d5fa319d465c12326842e29be6d84d40d4097057b7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CTSH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CTSH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.279349+00:00",
+      "sha256": "aefe7510d839c7239adf9b11757b6a6a6a44f1743613c0b4ee25ffc04bb07906",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CTVA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CTVA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.335520+00:00",
+      "sha256": "f735c1d5528447e87594e3e4c459d6797ebb79593e9977b97813afb2edf1f99d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CVNA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CVNA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.436572+00:00",
+      "sha256": "d9bd55bbd2b0abc7556a4be5d8e0575f3446fd6d3d62fd3c7a827d92e974f051",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CVS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CVS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.516623+00:00",
+      "sha256": "d472eec229334ea7bdf1fefa5ceeace2b5b036581e458278d8c7ae041534402a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "CVX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CVX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.891907+00:00",
+      "sha256": "04470903e040f2d7880ac2afef85c8e15004aabd592232c70e09e95d23f3c1d2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "D": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/D?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:21.969331+00:00",
+      "sha256": "dee0373e5374cdb7f6c9d6cf53238b8769a876d61e5f5fb0c733d90076af8a28",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DAL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DAL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.043373+00:00",
+      "sha256": "8572eefda433f26369f89e505e5317766f90aefd4aaa4173b08c0b83f0cf5476",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DASH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DASH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.286861+00:00",
+      "sha256": "562800019c50d6a0df9cc6383bc2320a686a6e500a8ee7dd96f323dc888e2c95",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DDOG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DDOG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.470716+00:00",
+      "sha256": "ea111b114beb23051687695f5f0977ed041a032116fcd1326f4569da5d11916f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.670426+00:00",
+      "sha256": "d76d9205e67914118268b5b4984d78c3775beeadfb276cd459c14a0f6c2d0ee3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DECK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DECK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.954136+00:00",
+      "sha256": "fd50af8183a167ea8c1c2f4cb1bbecd3d0682af759998665a3daf21bbd4637d2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DELL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DELL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:22.964591+00:00",
+      "sha256": "5db556734ea49f545645e9caf648897f2a55f9d2373a064625215d8f1421be37",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:23.178628+00:00",
+      "sha256": "e1022f41e018cbe08f45f25fdf4e9eddc50df960765a260f35c63cf5317afae0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DGX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DGX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:23.493695+00:00",
+      "sha256": "866a1c5308ce484b69dac1ace26bb216989f8867d1206ec2be79c323c533c790",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DHI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DHI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:23.636039+00:00",
+      "sha256": "010860e7899f4e4a0a818a675ec7353e9219e27ceb53287015ef72d35529ab8e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DHR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DHR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:23.631465+00:00",
+      "sha256": "03fbb0620e76405c2a7d3e97e71c4730300ed96cf7b179386a479374551064e8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DINO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DINO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:23.804005+00:00",
+      "sha256": "7729f5ce5a9a029520619eb78ca296c5f6b87886568ab7691945231267bd16d3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DIS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DIS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.148806+00:00",
+      "sha256": "ee4146097a34ce7dfe6ec4942114b91985c6cec73d04c75b844bc303e79faae8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DKNG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DKNG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.414655+00:00",
+      "sha256": "8f910f4c847edbd24db3998351564b71c1c412fba5630eb7b1eaf132e7f65da6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DKS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DKS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.454007+00:00",
+      "sha256": "3aa832a30f8c62dd1af4da4e76a357ee9bc2e5588c968d200561a70fd4d7a256",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DLTR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DLTR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.293622+00:00",
+      "sha256": "cdac223e2ed0068c7ef7d6bbc0d864b812b076604e0a50567c0822d73b092ab1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DOCN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DOCN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.788075+00:00",
+      "sha256": "d5289a3b4b74fac792f6c27370ff5c4f54ad82b534f7b74b4517ff2cc8965649",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DOW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DOW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:25.203163+00:00",
+      "sha256": "149ce7e5361631cca1c1edeb8003da8db70c3923d3ab309247311b8d0b73c3e2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DPZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DPZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:24.976191+00:00",
+      "sha256": "5ddbcc9c9efe80e6ff153c9b7dd01f76fcd6e8738125ec1c6a66c8b6113a6a97",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:25.251885+00:00",
+      "sha256": "4b5832afebdd4b789657cec91f624ff8209b3fa72d5ae102c0f5e0d998087448",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DUK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DUK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:25.443125+00:00",
+      "sha256": "764f86283340195998098670ead50b9b580d6d9d38069654e598348bdb60d9e2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DVN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DVN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:25.634356+00:00",
+      "sha256": "cd372210aa6f36bc7d45debb117f157b781bd841ab48d5882b4c54a68c0342d6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "DXCM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/DXCM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:25.861315+00:00",
+      "sha256": "798eb6b059e52a43fe2016938bcaa7f9a7515f9c1eba9ebcd664e50f9c9e7873",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EAT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EAT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.115727+00:00",
+      "sha256": "e1a7639e35aaf178d8ca1c3f51c918ee08d96e179b2cbfb296659609f194880b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EBAY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EBAY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.059350+00:00",
+      "sha256": "dcb8c4d7dee986c5195cb078f530b20720b4db0fba7798cf47357264eb8e49fe",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ECHO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ECHO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.198877+00:00",
+      "sha256": "b4c3d6aeec3b73b821f65082ea6bb1b1a1ab4817c8ee39fb4d946e559a1e8a95",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ECL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ECL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.519868+00:00",
+      "sha256": "72a2fc6c7aa5ce248fb2322c665cfd22cf666f15aa4f282eed7494d179fb4ff1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EFX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EFX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.639211+00:00",
+      "sha256": "5d9ad73a064dfb774f99fbfab4e340e07fde2a684e6efb385e435ff2e423878f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EIX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EIX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.734121+00:00",
+      "sha256": "35504cd687fce84a21f2eee66f09c60038c88763379632fbe7a5d064d5056f40",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:26.794163+00:00",
+      "sha256": "c6ce40e687f85a92f987bcfbafd7b590928b2485cdcf25fea7e04588d1dd7d43",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ELV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ELV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.216974+00:00",
+      "sha256": "962a723aea501a5b472c740791174029f967b305b2b2718b526a84c6a4b21ff3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EME": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EME?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.267661+00:00",
+      "sha256": "72930ff63125d23571509454982de602502738fbaa7d15c0fe603a947abe5603",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EMR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EMR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.321982+00:00",
+      "sha256": "a4fcddbf2453fabc1110b6e06f41bbc362fadccb1939ed1ea2e2fd9589d54c08",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ENB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ENB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.405542+00:00",
+      "sha256": "0c0280401b438df7487af1161b95206ce064824464dd61827218d7f7e0823db8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ENTG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ENTG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:28.244648+00:00",
+      "sha256": "285af076dc0603deeaf4aac3e8cbe03d55bc542662d0ab16b6543f4b1dadc7d2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EOG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EOG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.808138+00:00",
+      "sha256": "42f2741ae25a0e25b1a8468857eba0301764a27939e56d3499757f3d9ceda102",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EQIX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EQIX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:27.928598+00:00",
+      "sha256": "9d5cc63fa08af6468d147960e3c322da8afdeba6244b015560b69bd169345eca",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EQT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EQT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:28.034553+00:00",
+      "sha256": "6014c856cc04f6fb161a971fd8117b0191a0a515a3bb5656994d63b5ab033226",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ETN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ETN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:28.544219+00:00",
+      "sha256": "5b55d4f748cb3c7f7084132ae4a7db55ccb919d3b8c03cc5650086bfda82f77a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ETR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ETR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:28.612164+00:00",
+      "sha256": "72808b8dd6a1ea567cdb3b29f54497e3e71875b1e51327a83006e9d05a45ae80",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ETSY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ETSY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:28.862382+00:00",
+      "sha256": "b19c1c23c0579a1503e379c805aba6f26ed5a99170e1dc841e9e71c58725e22e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:29.234321+00:00",
+      "sha256": "c119326df8c6c928348db1e735a1918e5b1fee23adfd310d5359958643d4fdc7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EXC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EXC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:29.938193+00:00",
+      "sha256": "d24eb60d5da656664cc6f2a577feff62a6e06426e29fed2957d9c700a9d2a5c4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EXE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EXE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:29.515913+00:00",
+      "sha256": "a6cd7225bb987a0f200c0d1d37c0d4aee4602ac2bc13e8b10c5a43c04459a0af",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "EXPE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EXPE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:29.522265+00:00",
+      "sha256": "a0b3614abcd8854b359fe531eb4aee92c74afdc570779658b3ab4fa6bd169dfc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "F": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/F?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:29.920942+00:00",
+      "sha256": "b0dd03191eeee4f181db2b4c315f000396da6252739e49057113fa032cf56ab5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FANG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FANG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:30.449493+00:00",
+      "sha256": "0a61885e318e18cc23e41f9b9643adf4140e4133289bf8abc2f031a5872ce819",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FAST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FAST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:30.221637+00:00",
+      "sha256": "db0a7ccf8323ec3d06882f132e9b3991178c7476bca1fb07b671ad4ab0dea730",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FCX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FCX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:30.430714+00:00",
+      "sha256": "38a3c79f312306069a7b12c0c5489c3dbde63663bd5e8a315da9a1b39ed548bd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FDX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FDX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:30.452493+00:00",
+      "sha256": "e4e0db2f4b70a46869b49c10411d2c9ff294b61b0d6988b1d40095b8dd4eb12e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FERG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FERG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:30.916743+00:00",
+      "sha256": "aac6aec43ca8525cd988dabe9dd30aab71df813dc5fbde3e526e793b2bf9602e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FFIV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FFIV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.114028+00:00",
+      "sha256": "8de89638d15243b8ba9de5c8720b159a8222b9425ef9848ed5f8cc5e1aea91b6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FICO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FICO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.131054+00:00",
+      "sha256": "68a156600e0ae6ffa4f9c7900d1612d371f6fb9a41cc2c73daf9e559aeb54d8f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FIG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FIG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.054017+00:00",
+      "sha256": "d6e61923dc46988e224438b8d3af9c0c8d4bfd473532516fc0e625b3f2dd40ae",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FIS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FIS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.579952+00:00",
+      "sha256": "a470b232c0eebd9b045a75381d30dd5d9d53b3d410623568a7966fdcc2b5c6c6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FISV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FISV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.048395+00:00",
+      "sha256": "9af5b2ec057114838612d08d6784c825115573ce6d3cffc073970c347659c765",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FITB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FITB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.599831+00:00",
+      "sha256": "a2cf9b70e71354b7a27c52e09700ee07f65d4da6d1b11d6848e45ec2cb28130d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FIVE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FIVE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:31.751031+00:00",
+      "sha256": "e540af7434e73d764ba118e54ee8cefd808be4f01fd1bcec07acd41f64343ed9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FIX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FIX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.488853+00:00",
+      "sha256": "ff86eec3f307e00f802be95581500ff9f9e6370874610bffded9a6a83e2cc389",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FLEX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FLEX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.499659+00:00",
+      "sha256": "8ab5f996b7d447e8824ad085a37c20a5d7f99dffd491b7a0d59727cd4bb49fdf",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FLUT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FLUT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.496457+00:00",
+      "sha256": "bc27c0da31586fb3be09a471004a8fd82280c787ef33a1a5a62684f0e369843e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.688809+00:00",
+      "sha256": "d649c1b3affd30a001615072f4dba5d00a5139982f616cb5c68b87fbc385d497",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FOXA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FOXA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.054366+00:00",
+      "sha256": "a56e5d0cee24bd72b6bfbfc1a6f883df05aac08cef06e178bf40ba898eb02cdc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FPS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FPS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:32.976309+00:00",
+      "sha256": "77ef9282fef717ed1fbcdc65b453449dc57c68e9f9a0686cf4d7a005c510cd4e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FSLR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FSLR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.035327+00:00",
+      "sha256": "048df61c221287dd0c4bb2bc1509bfbe1e36b87d7db8a3832e5a95391ce3c61b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FTAI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FTAI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.122281+00:00",
+      "sha256": "c56e4a419a0b29a21d045221a4d7980775a52413cd1bf37fbc050af7a4a33033",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "FTNT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/FTNT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.451642+00:00",
+      "sha256": "5e563d5d5ce202a03bb186f4d2a1d5a8c9d1fd6ec84c36fb06b42605756156ab",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.537404+00:00",
+      "sha256": "8cb53bff9228904780426336bf48e7ff73e06fe70c30d14976a05cbf43109c6e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.833096+00:00",
+      "sha256": "b2be794387a0754aa6bdd183b8a4e4c2320236075396f749dd37c2130fc6e845",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GEHC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GEHC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:34.033975+00:00",
+      "sha256": "b7952a50c19c6a2bfa8a40ea01a27a41dc308e532c9f6f96b891e9e21da3e49e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GEV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GEV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:33.982407+00:00",
+      "sha256": "739eae2e30b5d5315ec8ea90a2de7a73bd2e338c030b4557a51bded0519eff0d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:34.288456+00:00",
+      "sha256": "843f4ee12a5d14a9e8bc5883690fb52e6d2bb262e01bb875ddf3c4c736dd518f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GILD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GILD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:34.536826+00:00",
+      "sha256": "9327ed4836dd9ab134552a7b8b8466eae11122641d21f9c42ec9a24cb62360e8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GIS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GIS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:34.699769+00:00",
+      "sha256": "b7642e53a8230688c1eb117d1281cd6d63935b00f7eecbae05415f3e518940a2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GLW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GLW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:34.770245+00:00",
+      "sha256": "0ba29d752828fdb780f2ee1a0888ad429fbef5e4fc5fe3dd6b4981cb57b93ca4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.066689+00:00",
+      "sha256": "ad42d193fc0ff1999905dc8c6eddff5486551e4f21383ed5a8044dafdeeda570",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GNRC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GNRC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.142333+00:00",
+      "sha256": "7cc3ad649b50a56bdd6a92c09fb1cad5702e8925cd97e2d650b5f9da3204934a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GOOG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GOOG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.251026+00:00",
+      "sha256": "38765ae3fe0c7c7f56582a088c8e1747ea8bfc4ee3673c3c5fd9ef5d9874195a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GOOGL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.721976+00:00",
+      "sha256": "3683983c2d2894bb81f6d9c986a74827573ba8085df702de9ce4940d4311b690",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GPN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GPN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.599815+00:00",
+      "sha256": "d1a8ede25f44a4c4556fe8c89b91c9dcab7351e47c2b8e1da68a86bce454b936",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GRMN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GRMN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:35.761297+00:00",
+      "sha256": "66045563133717741e13b0fb3b666459fbf3ca6146626a3a2bb7e4eb92b11b1a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.108292+00:00",
+      "sha256": "e3a194a6a193978dca4137a17df44f85f4f43df86811cca3526118d0a2ee3884",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "GWW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GWW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.248242+00:00",
+      "sha256": "cd0bba30dd3d75dbafbfb56ce2929fd0d224140be711ab7b7fc9ce8df92aa7cc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HAL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HAL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.264109+00:00",
+      "sha256": "c3f56a3949d99930fef21426617499c7b05c36e3304b20e9b7ff52890993ac09",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HALO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HALO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.597026+00:00",
+      "sha256": "e62120b186e96f7ea564e69b556ef27ffe5782b47f38a091394daae08bf979b6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HBAN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HBAN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.686495+00:00",
+      "sha256": "bcfff0611d1c823a6961dd3b3b93e1a09b0401694724964e344d3ed4d8a66fdd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HCA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HCA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:36.653041+00:00",
+      "sha256": "4c9b6e918cd6014f9eb5a8320bbf437b06242a3a45e059fd019f3a4c31526191",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.005674+00:00",
+      "sha256": "46b31080724b1029886d124f70ca27c8e0092f603099848e2b6fc9d0ffe27eb0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HIMS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HIMS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.165481+00:00",
+      "sha256": "362e8413c43924603b4dbf254a3efc2b6b3fd03194f53705f752f03354242737",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.117811+00:00",
+      "sha256": "aff599373c0fa2b2d7cea26b7b9a87fcc4a00942cb8921224493a15d3f811933",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HLT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HLT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.464602+00:00",
+      "sha256": "9a9b57376e1f3461ac24fd47161bc4edd301fc52b93775188c2f064716afd740",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HON": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HON?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.720806+00:00",
+      "sha256": "f33f9db04748cbc864f42432694116f523bfb935b54eaf2be731b27c09f55edd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HONA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HONA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.451847+00:00",
+      "sha256": "a6b21c71285f3bfe37800639def2080ab3663c3c86ce98954aaeec033c0711bd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HOOD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HOOD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.982276+00:00",
+      "sha256": "beb4bed0ede17ef1cfb92e9206487612457374e062c98946b2696a9f272ba642",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HPE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HPE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:37.873910+00:00",
+      "sha256": "a5af83cceb84150c5f81dfe6d4aa40291fa03034aadb2ae97fdc9e06e795384b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HPQ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HPQ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.208045+00:00",
+      "sha256": "824e29d36171bdb662bcb00c8b1e0207f046061f4760589ab1ac8ac67d674181",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HSY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HSY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.348436+00:00",
+      "sha256": "f95ef9aff398363af6ae715acb6445195e72941e33c123ae28c34ad7b8670a7f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HUBB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HUBB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.401567+00:00",
+      "sha256": "68a833bdc891d1b498af449d331981992b3ea31401000914ed80c15a3014fbdc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HUBS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HUBS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.659093+00:00",
+      "sha256": "fdeb7bc3aa18181f39350311e66a73ae90a67f56c357ebe50ed1bb0e2d313f25",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HUM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HUM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.834351+00:00",
+      "sha256": "9354c888d3f0d71def7c1148c8a15da21c34aea79cacd528ecf52626ddd66d00",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HUT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HUT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:38.818768+00:00",
+      "sha256": "610621c7320c6811d629dcbbbc317ed4c33a2e28564919c097ef0b4958e3a975",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "HWM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/HWM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:39.198105+00:00",
+      "sha256": "ac4ecf94795a2452bf695f4c717149f1be79aedb2387f4e27ffb679fa98d9914",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IBKR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IBKR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:39.534746+00:00",
+      "sha256": "ebcf34faa701827af7ea0fdd2ca27ae042a35f0b01c655eaa694f033533590e4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IBM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IBM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:39.343498+00:00",
+      "sha256": "5fd251f6d930dc8757e496e33ae6e1ae22f605dd370da4f57da30969983cd5ce",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ICE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ICE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:39.638225+00:00",
+      "sha256": "0d3ebed74c10f91924f046963186bc1e3bcaaf6c7117a110e92be8e6c484cf1d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IDXX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IDXX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:39.851609+00:00",
+      "sha256": "f818236fb00a269615901aadeed03a2c6a284b8bfdddcdeab5646f75590a3378",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IEF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IEF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:40.152070+00:00",
+      "sha256": "c3504d6892c2482d00b16cab624c83e87e97a05b1372201bfe7a363584797cc2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ILMN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ILMN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:40.452112+00:00",
+      "sha256": "606de7fa41a5f81e5c324f226bf01baa2f245a2c411bc03208ede13dc8e3138b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "INSM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/INSM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:40.804398+00:00",
+      "sha256": "058f0dd145c6955417439bae0593f85224a9871af46aaaf14740f081edadcbad",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "INTC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/INTC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:40.726563+00:00",
+      "sha256": "79483eb69cac4b7ac0d25558d61e32abf2915d25eff548065cbd42f4f24cc2a2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "INTU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/INTU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:41.176416+00:00",
+      "sha256": "5d2cd0aa1a3887a80221c246ee839c0d06052977dee380367932570c3b7892cd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IONQ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IONQ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:41.369141+00:00",
+      "sha256": "d48245ce8dfcba0a0a7a272dd30e87d347c5dfdfe03a1cf2399f10ab333a6e50",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IQV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IQV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:41.450877+00:00",
+      "sha256": "93ef0461f60e96f7b5573c7a7371b65ebea231c072f09eb85f3b2f89e7b868d8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:41.935797+00:00",
+      "sha256": "df177c0482cf0ddf0658cfef5d484374ccee8c27defd735bc1d0d1f8c251a6ad",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IREN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IREN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:41.885444+00:00",
+      "sha256": "39708ac39f6c94799690f838faeb31988ff7b7b963900fde9e36ea2ace5d54d8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ISRG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ISRG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:42.109367+00:00",
+      "sha256": "f6039b384d974b05b51fef2a811f8d550865055b45f6185916c5e1fbcf4ca8a5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ITW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ITW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:42.502060+00:00",
+      "sha256": "5fd1bb8ab3efe5286bf195f3f817c9558aa9c0046ff1b81a701ff2607d157863",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "IWM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/IWM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:42.537572+00:00",
+      "sha256": "afabe0b82078337766b216c32c8124c1be80fe847605a1c719373ebd3a117848",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "JBL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JBL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:42.733621+00:00",
+      "sha256": "c11ddead20f96586cc753aa8ea6d4aa2dd5b35a14caba47c2ff2eb652567110c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "JCI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JCI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.145444+00:00",
+      "sha256": "cc2ae47451f1b72319bccd37e1c8c02a5a538f9caf6be3b52d10106341615e91",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "JHX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JHX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.113747+00:00",
+      "sha256": "e0713d89f4bf581db184b2733cc9ecc811c1333804dcddcefb6876476296eddc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "JNJ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JNJ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.205944+00:00",
+      "sha256": "4e4b532656ba5856312bd16ad4666e5d0c4f3d74c661fc34f202acd469362f60",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "JPM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JPM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.509327+00:00",
+      "sha256": "7a8632e459af517f831e80a45909a7677481ef10a05d818efb58da9d4babeb35",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KDP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KDP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.487231+00:00",
+      "sha256": "4b6a3fe327837e55ed5e16ca3704856b756be28f3723a7fe79c913013b53ae2b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KEY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KEY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.842300+00:00",
+      "sha256": "26fab46b10b3398608277c7a9d4f88fc6dc97f002f38c42f5592e66dc43541ef",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KEYS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KEYS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:43.861308+00:00",
+      "sha256": "8b62e96f957eb39c44cad08a68e061ce05639e9502f60bc0375f42b4c5fc301e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KHC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KHC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:44.226387+00:00",
+      "sha256": "74e3361a637afbfe76df223ecea4541c58a95302dc115879f2a8415c48b71ff3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KKR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KKR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:44.239317+00:00",
+      "sha256": "716dfc4faa813aaf0bbe4e94aad81072b752ac40e9d0d733cd18ae468e90d1d3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KLAC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KLAC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:44.629606+00:00",
+      "sha256": "b1e47b0af7b056ff1aa67ddb6410795dbf7b81d853a864f7f5b6bb06cb8b9c0e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KMB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KMB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:44.685566+00:00",
+      "sha256": "24a304df79c3d856b63667301848fb38f668d54fdcbb69f70c41c5c31618329b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KMI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KMI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:45.149370+00:00",
+      "sha256": "9ac74fec596b4f153a70048b35e951a89b5301c1b20751ca7e5223083cb4a7d3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:45.116884+00:00",
+      "sha256": "51d954370592305c721ebee39115ba622f45d70cee21e58166b4f3b3d2697d4b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "KR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/KR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:45.644578+00:00",
+      "sha256": "972646eea6a6ab77cc255ec3586d217b6e0afe80203fb8c3b975bf23dd09434a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LEN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LEN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:45.555860+00:00",
+      "sha256": "4972fbcb16429875a0087ab982547af253c1f2a7905cd47baf18602461d1a3dc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LHX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LHX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:45.967041+00:00",
+      "sha256": "ceb6b9d5fcdb37d835200f75f2cd6dd07e4dd3bec872c02cd481f95488dcc61d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LIN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LIN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:46.036963+00:00",
+      "sha256": "eea82ef9b813b1c34a3adb96eeb12d2c042904faed80a4c8a6632a36252f2909",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LITE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LITE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:46.412666+00:00",
+      "sha256": "8f7c2ac712fe2302d91254eebc5271adf7b0b5fa1cd52fe9d8cc4eb7493e8efb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LLY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LLY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:46.556077+00:00",
+      "sha256": "4644418e0de5cbd566f5bbf996a2b61ecd99eaee1db31caa034ddb2580978b0e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LMT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LMT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:46.917507+00:00",
+      "sha256": "5469bde96915c8821e377fb72e3e226faa9d96d6c1cefe2cdfdda14fde68b2da",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LNG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LNG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:46.922064+00:00",
+      "sha256": "f9172595e9d65f299cf816e7985c0e900ad215e28bb0181b1033e6ee1bb690ed",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LOW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LOW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:47.385968+00:00",
+      "sha256": "af017428e543351736b4a7bd44533bdf2c0407d5b2e2a45a7f31cd2dd2867464",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LPLA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LPLA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:47.311158+00:00",
+      "sha256": "67afbd640df48916d7714a93a31b526ceed2a47d87ba6467b3815cf387f53b78",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LRCX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LRCX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:47.746744+00:00",
+      "sha256": "d125924cf5fbfc9cc0251c62b465457a2d10ba48aa6776e037f0de2f35343c19",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LULU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LULU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:47.731306+00:00",
+      "sha256": "cc7e9201a8f9e8742e62c9391b2131e3782d7336a75f23da27393d2ae805465b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "LYV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/LYV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:48.161548+00:00",
+      "sha256": "b223228490083c46951e059f13b31c86bf3353c001fbb756ca1d2617512103db",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:48.224968+00:00",
+      "sha256": "8d0e998e956a56cca7b95c7a57abcd88619f195658ef88ec6793868630536140",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MAR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MAR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:48.640118+00:00",
+      "sha256": "8d91306a9106ce91dd2e8337c859215f76464899d3b1ce3a1b873e8dce8fd37c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MCD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MCD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:48.831351+00:00",
+      "sha256": "509d9cad081c1e727e35a0c7b123b005bd0aad70dddc655e56bcdd7bc26c85fb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MCHP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MCHP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:49.048475+00:00",
+      "sha256": "cae8860c12dcdf4033abf743a9cd71d2708c25aaf59b50d681a2d3a5a50c745a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MCK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MCK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:49.314059+00:00",
+      "sha256": "9da978bebf066f8e353ad88fb1b3e89748e790516636b240d48801afba34ce00",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MCO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MCO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:49.474835+00:00",
+      "sha256": "02e69472c5384fab1f238fc69c45fbe9780d652e875544af75afdd824401e731",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MDB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MDB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:49.753107+00:00",
+      "sha256": "81b6bf11090dff89746fb6f96214543a18e7d562d370ff963427d180ce9ba4aa",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MDLN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MDLN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:49.765294+00:00",
+      "sha256": "fba44feed14526eaba5dee0bccc63b6c3faccc744bb5fe0ed107c8b7cc908f38",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MDLZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MDLZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:50.270170+00:00",
+      "sha256": "0d401e1d53a6d3cc6bb05710d5a7a9eff5fe1b031dfe506cd2b3560efba59909",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MDT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MDT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:50.253656+00:00",
+      "sha256": "fbf22be49cf3bd2ea0703670ea77bff916c531814a03d3fa2cbd1f238a144a16",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MELI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MELI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:50.713622+00:00",
+      "sha256": "4475aebafb042318186f05c323bc49ff96fa004312eaafea9477e81fed7f2c41",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MET": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MET?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:50.764657+00:00",
+      "sha256": "8b6d60dac8a3ab168e90f24aa06141dfb9c76a19d88cfaf32a5fc0e53b79528f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "META": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/META?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:51.175523+00:00",
+      "sha256": "3d23fdb545e2fa5217f1eb59f1424119c18232a7b2eeeda6d8ad35e2a4adeaad",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MKSI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MKSI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:51.147336+00:00",
+      "sha256": "5a9f12b5cbae6cd17e43afa70ab067971bf2e8e143c5c22984c710d735d8ecb7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MLM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MLM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:51.739403+00:00",
+      "sha256": "b44db5304c05b86d808e679ca86ad53929c7b892f8a25a30a94735fefe9c78dc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MMM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MMM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:51.680167+00:00",
+      "sha256": "590298399297851d95eac0145c093f2cb105b53e6ebdeb075c86b05c71517ace",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MNST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MNST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:52.051974+00:00",
+      "sha256": "192141453941c43e7d3ad1ab202a92cf5f57ba969714e6c1fdae423f51c7a81d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:52.279322+00:00",
+      "sha256": "83504f7cf8ba7eb9d1dfec2b9401199917aa75ec5eb5380a0e86239c3cd4657d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MOD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MOD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:52.477681+00:00",
+      "sha256": "a2fd44c3ffee0bbf30fd0f0302c0296db2ace0ee5cbe9e25ddb1b92acf55b102",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:52.636995+00:00",
+      "sha256": "ae9034aaa580b3b02b3e21a02ce1376f1d3993ea17a4aecb060eb04db9a8df85",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MPC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MPC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:52.961547+00:00",
+      "sha256": "853f00d109ce19e4abb4588a4004eaeb31c02850f216cd6d0e8b751659a4257b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MPWR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MPWR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.095111+00:00",
+      "sha256": "7d0fb277988ea6ca23dfb5dfff71c5ff7c82d083763fe566288c6cc5b4730ec2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MRK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MRK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.410933+00:00",
+      "sha256": "b4023c946c23704f0147efea31ed3a34f4ed22c9e7131090cb732b707be2173c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MRNA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MRNA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.647484+00:00",
+      "sha256": "e8d78113d388655862bbbd97ef83005d60f1442ab309ccdbeeb920389bd2574a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MRSH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MRSH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.505944+00:00",
+      "sha256": "9e8385713fc009fde45525b0142958c22305193e2f2d83d367c6cdcb7ba2fbda",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MRVL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MRVL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.907811+00:00",
+      "sha256": "febf95c07d5d06a9e53f4d74cb18aa65faacbb25dd92631bb4298fcf0240a81c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:53.892426+00:00",
+      "sha256": "172f93e8eca637571169584904915cd1f221df3f662105a0473ecff7e5a3e9dc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MSCI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSCI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.223436+00:00",
+      "sha256": "bd32196669e4fb1db115a6174bb851802e77bda4c5382d43a7232f2eab77b52e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MSFT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.365539+00:00",
+      "sha256": "4fa3f0e29cce874d2b07d32a352859cf12a261c520a05933d6a5c4539bd1d08a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MSI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.477636+00:00",
+      "sha256": "0747ae66dc7b46daedbf08e0e4c7fa0674621990d4c451d131bf156da559beb3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MSTR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSTR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.791954+00:00",
+      "sha256": "4dfb19b5f7a12e19a06a0108a3cb22595ca5c94d03f8064fe21b0a84cc139763",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MTD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MTD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.812079+00:00",
+      "sha256": "305b99e86aea47a3858825dc1ac1915f7df13d5517003d6889344ee08549d3a2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MTSI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MTSI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:54.999675+00:00",
+      "sha256": "571306d902c2385f675e5e2aa635e5d5e126427de7af66d59748a8259be3202d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MTZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MTZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.245614+00:00",
+      "sha256": "450e752d1a73b912bc81cc92dfb7efb02389ca845ccac219394bfc722171f569",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "MU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.217739+00:00",
+      "sha256": "784dc0271aa5579bef279461a4cd2c26a94340ed451a826fa9897ac528c38b9e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NBIS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NBIS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.414232+00:00",
+      "sha256": "244efae3b3ce51d1a3aa4a0af33b0a7ef2580b4d1c96e212027d4d07e9ea3385",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NCLH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NCLH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.600884+00:00",
+      "sha256": "4752c6f191ab9395ea8f9694ed259d74e14f9586a4819684e2c54ffec2ac6214",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NDAQ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NDAQ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.614166+00:00",
+      "sha256": "7d3d2213d5185b77fd22418b8f6123c5c1c77bb437332346bcefc782bd0c0f3a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NEE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NEE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:55.804537+00:00",
+      "sha256": "aceeafb1af174c73b0bc3fa15e664b7e6787792d5b87115187011a02614243ac",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NEM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NEM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.088548+00:00",
+      "sha256": "6575696fff1becdf1987a4e91cce943e5252f3af53db639a1f2c3fc9849e3630",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NET": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NET?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.065322+00:00",
+      "sha256": "3fec2d57f9d27d226aff5c52be7360bb4c14eadea26a8314b21fc746e8cb03f3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NFLX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NFLX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.419554+00:00",
+      "sha256": "65130e2fd2af4ed140823ae15ff4bbd040ddbf332d98d1945fe2d3e7bbe15de1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NKE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NKE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.456097+00:00",
+      "sha256": "7a2fd5a63d52769e621fc2c9551f59352991f0a60e1c422910e4a7744c016d4f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NOC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NOC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.577463+00:00",
+      "sha256": "0677213aa6c377b55c1706563885006704450aa74651f79c8ce3d154b9cd6114",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NOW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NOW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.031610+00:00",
+      "sha256": "a221130e738e914708d87036b120b01b11af8eb29adfed1dd906866fccf142f1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NRG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NRG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:56.974535+00:00",
+      "sha256": "68751853be91f1471ce8d9d0b4740c9fb027175da47f0e957742e236c92ea0da",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NSC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NSC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.015540+00:00",
+      "sha256": "308b9370fc0280f67629d74df4b172b8e05607c1e0d74174af16dcdd8c35e52f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NTAP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NTAP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.393643+00:00",
+      "sha256": "2a61694f6e9b621e614788fc8c8c4a9191f45a13c48191b621ec8e55cd9fd341",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NTRA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NTRA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.578933+00:00",
+      "sha256": "c6d5859e8f2fa127ddf84e4f6ecdd7a3ae6741fba760b6505bcc5f162758d03d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.360807+00:00",
+      "sha256": "4eb9fb211e567b0ae82d0ee6b2f8b41b5027be06a31b82df02177e3d7a35260f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NUE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NUE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.882421+00:00",
+      "sha256": "88ebe4261e7dd1d88c70ef3c486046a4ff73852f54fd464f32a6069953030fc5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NVDA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:57.867872+00:00",
+      "sha256": "4a8baf097a7826e0eda959966899f9b686cd40a959fdd8e05d4563ec3939e700",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NVO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:58.185944+00:00",
+      "sha256": "11d035b5ee7ec76358940c05eb42149fe507a7dfb076a50b9d8c7b0e6825b616",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NVR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:58.423753+00:00",
+      "sha256": "346b45316564a8d23e4a33039abb52fbcc9978ccf08af0c49e6333c5d00d4421",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NVS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:58.259125+00:00",
+      "sha256": "bfcde3355b30df9ecc35b6afd97d72f38e5097f8302561318b239e43699e7525",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NVT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:58.550181+00:00",
+      "sha256": "19b62a2ad9d8c65c7ad10cf244e7bab7e65e842fb6469bb6cb565e08d6351761",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "NXPI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NXPI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:58.811764+00:00",
+      "sha256": "4891c621a10ae3fbc68d3fe38e29a016979f3cd2443b6e674084825feba850bc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "O": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/O?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.104756+00:00",
+      "sha256": "373f80c674eb92a82f3bdeb8de9665e1d9b69837e6b907b49a56c3d8b9731b56",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ODFL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ODFL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.065716+00:00",
+      "sha256": "f1e2376e1f8674ca754587696e81c1cd0a5ccb1b52a745acb7999858e944abba",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "OKE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/OKE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.299504+00:00",
+      "sha256": "ee9353effc842388c03c49ab742a5e3c0768c0e398bfe14587bc703955792b78",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "OKLO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/OKLO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.491433+00:00",
+      "sha256": "711c254bd67b38bb3586d38b3083c1b6ad10087edc6fa3fc02059f2d4781cee2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "OKTA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/OKTA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.693594+00:00",
+      "sha256": "48d3c5dc7c4e2bd1893c8bf33e78aa94c8059e6ce4b3c786a85ab2290987532b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ON": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ON?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.705832+00:00",
+      "sha256": "eb70838988667ee7f948fce0d87c4fc514dbf29569204de1954f70cd570568ac",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ONON": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ONON?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:33:59.962877+00:00",
+      "sha256": "364613db24724ac1d0ea804924918e8ee70742e729fbb028c8cf7834be75b59f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ONTO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ONTO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.312299+00:00",
+      "sha256": "d17a170d1e56fe91a4a309ec891e0fa67c21874eb1fdf27cf22411cc78d0a9af",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ORCL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ORCL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.261770+00:00",
+      "sha256": "5ee394ccde362f7a22dbedbdd28da3409b4c8f42577174ee600ee18f2339c881",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ORLY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ORLY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.513881+00:00",
+      "sha256": "831c9f94766a3651b5c0f5b08ad1eda3eccb8bc5689ca80fd231da62d8b6d815",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "OTIS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/OTIS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.631588+00:00",
+      "sha256": "c34ade845771e0a0415059a234bc3bd9cc3935978b169ad624981137462ddbab",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "OXY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/OXY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.796013+00:00",
+      "sha256": "0efa730eef6d5040d06921d2caea9f7ae0cfd055ed8c0ff737e012b622ec0c36",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "P": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/P?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:00.973338+00:00",
+      "sha256": "64ce64c4efa38e97076c64e8b9ec360e68d00c0e41acf5fdeb302d67d711ec7f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PANW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PANW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.043341+00:00",
+      "sha256": "558babc5c56e6ffb282bf1e7b83a17e8323622d59c899eed508b25d3591ff66b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PATH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PATH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.330655+00:00",
+      "sha256": "3e911d802e6668bfee0d7dfecb414c9c687936019ca755da71d45e4ca7608cb4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PAYX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PAYX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.396033+00:00",
+      "sha256": "1344453458ead748b40bd7fd7aeb9220f716234a7e0ba97a387fbdf098567e76",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PBR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PBR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.558230+00:00",
+      "sha256": "994880dfe79cdc582bb25486858a81f776b008e6fe791d114f9db3ae1253fb4c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PCAR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PCAR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.929705+00:00",
+      "sha256": "4355628bb46fb96148a2f98a004092f48a6b085e6ace9359f5d49a700e633da9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PCG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PCG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.870361+00:00",
+      "sha256": "48c2f5d94076129503a40e89d79cdc97c4c09fca7ce68d2a03917183cfac7092",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PDD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PDD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:01.947497+00:00",
+      "sha256": "443e9a3acd30fb597a608b6a4aa91ef5bea8c30a6c82e3ad7aeaaff73eaa5973",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PEG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PEG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:02.422299+00:00",
+      "sha256": "4bf2bf37b9dbea549ff2ebf2b8bcb5a6624bb8399b70f6baa2a385b4d588b6f7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PEP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PEP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:02.450009+00:00",
+      "sha256": "f16877e497a7f108916a605a5966c5ed262eb40e665fba91a5c1be5cebc6c70b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PFE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PFE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:02.545763+00:00",
+      "sha256": "b140b77edb91a34e6edfd9768dfb6ddd5e33bb2423693be7da49ee4c32691204",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:02.903970+00:00",
+      "sha256": "9af7e198a2ad3ef93d50f02c05bd3e71bb8b0274c915c9c51ad932e2e261fdf7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PGR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PGR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:02.843064+00:00",
+      "sha256": "0b8fc4e14efbe938698859a68fe557d1348473bcd61f5be1d5db6918e242056a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.025070+00:00",
+      "sha256": "8d0c0632efbc2e663e392c584c9bf3a4fbc38e92fa05167d2869bc3c312c385a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PINS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PINS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.414329+00:00",
+      "sha256": "58717c15f7641371e493d0d5f903b1d659a1eeac3f9196a4b955c6c0dd34a80d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PLD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PLD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.474536+00:00",
+      "sha256": "8e33d5e461392cecd6bf4dcdb64d0d4c277e753928eecb3c5216c4e227716b0f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PLTR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PLTR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.647179+00:00",
+      "sha256": "e0967188d32ea67cb93ab5309e392961f8e472741b41af842775da9878fe7339",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:03.866599+00:00",
+      "sha256": "87eacff8b37524ac701375b1ccd93b62b55718017547d7ee9166ca8729d04fcf",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PNC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PNC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.030022+00:00",
+      "sha256": "71ac2b01b295d78064cf3cba5bb2643171bd135f8f71b41cb675e46e0566cb78",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PPL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PPL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.167338+00:00",
+      "sha256": "b543b2e6b2e71523bac6ed7ee1b19f84e01da31cd423c44fce1052e654f07dc0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PSA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PSA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.147690+00:00",
+      "sha256": "f5c8f2218e02866bdfda3cc4c416ea184810c4dd95b5bcb8cfc3c141014bf346",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PSX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PSX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.317229+00:00",
+      "sha256": "ed49af589661df1d8b5bbd413981a1d729afb67697fcb7ccffa501ad7a824fa2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PTC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PTC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.438992+00:00",
+      "sha256": "e3ea113d8d4b54cba1bb849e45fdd7c1b93e8fe46ccc8c79e38c5add1f029ec3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PWR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PWR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.717739+00:00",
+      "sha256": "84548fe16a8b97c08585897c4dc564477e0ad614b85ef04c12bfd1754917658b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "PYPL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PYPL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.696535+00:00",
+      "sha256": "af72386a4c3261b7ca5ce24a4bfe990ce50aeb21c3d88ff8d74956626ba774e0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "QCOM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/QCOM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.761978+00:00",
+      "sha256": "99548d8a31f9efb9f59bfd6170ae9cf5b8d012047e7c0b71c9499c8f92a4568e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "QQQ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:04.869787+00:00",
+      "sha256": "23c89e4432c7b953249c89b2d58bd48df811d7462d35ff24c4429902b8ff206e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RBLX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RBLX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.083889+00:00",
+      "sha256": "4f778bd40e5851c29a8b21b4f079ab86ef00f2a0e41f9c4c96fb07373417bd54",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RBRK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RBRK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.066765+00:00",
+      "sha256": "082e86abed094ed07738b6eaf78c22f6d0bfd3b55f0714064ff2c05b045dca5e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RCL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RCL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.182528+00:00",
+      "sha256": "af699e6169b0e67960972b96fef8e8a2e3012d546f8646c35818fe30de96d33b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RDDT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RDDT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.215467+00:00",
+      "sha256": "713764ce7694f2e3a2e915a9ea99457557b5967b76cfe32c189bf4ef800a0a93",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "REGN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/REGN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.625703+00:00",
+      "sha256": "dde585f3d30ae8b4d05ba2df0e4e5bbe5802c7339b2f592ef31db9caa9e48849",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.570408+00:00",
+      "sha256": "339228961fdfd484b0c68c6a6b7f7a1cea4339742021ed9d7ee286cdbbc9635a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RIOT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RIOT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.551585+00:00",
+      "sha256": "dd5d92d612813e09e7b42d57811eb16601c89e57bca6f9d234d509a635419f0b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RIVN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RIVN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:05.672564+00:00",
+      "sha256": "e84fbf24d99bf8e2567769ea7f1d30fbf57e1b19a66e759eca74555fc25f8d93",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RKLB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RKLB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.042849+00:00",
+      "sha256": "8529687200615501ef1d2b7f53bae8180f49eebf388f3ba201c6d0fff6059145",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RKT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RKT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.099598+00:00",
+      "sha256": "9f6d2638fc12fa9a068fe18b685e8243770d560605ede572d3437a95f285529d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RMD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RMD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.117578+00:00",
+      "sha256": "e5f1cd614f0c2ec7fae0454740099b73942a164accbd9167f28647284a3cf55c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ROIV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ROIV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.159701+00:00",
+      "sha256": "b6831f6aac2442db5335860b389d5a27bdea25425865ba0e968ac31f62029e36",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ROK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ROK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.782179+00:00",
+      "sha256": "5db52f4245d9dee98983e045424950066148e5b05d7f7a08d37f75548def5bc9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ROKU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ROKU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.118561+00:00",
+      "sha256": "41cfa2b025f822b91eeca47882c86b4a562e3961555bee0df7a9d51f063e8195",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ROP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ROP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:06.970206+00:00",
+      "sha256": "cf6201035ef438f6634a6ae16b747e01c7ff75d1c11f7e5241cb3e562e363fff",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ROST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ROST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.318508+00:00",
+      "sha256": "5b4cdabf3250880c26219128e343261cd4edc94f698ec201b2008082e9865f8f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RSG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RSG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.410905+00:00",
+      "sha256": "e354e61da0e3d73bb9a391c743bb31a9417fcde3426d330898471a9096c01c93",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RTX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RTX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.783729+00:00",
+      "sha256": "5ea6e9beb174e3c9681d1b596450bf16b49c538a2d42dff87214d39a19ce49c3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RVMD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RVMD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.963725+00:00",
+      "sha256": "5039c010b7b1eb152a6380a16ab0b40abc8cf694f798426fea173d85276bb52e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RVTY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RVTY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.881076+00:00",
+      "sha256": "5661269061121b5df0038b62cb1e06604e7d7b65f0a4b5e1acb078485b98df26",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "RY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/RY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:07.915541+00:00",
+      "sha256": "0398473b69d743bd11513ff6b5205078757f42d3bdab0d543a5b578d88b2345a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SAP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SAP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:08.501916+00:00",
+      "sha256": "36c310e9b6edfe6037706703ef476c0b5c8a7709050a8f95472b1a67ef91991a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SBUX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SBUX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:08.812886+00:00",
+      "sha256": "0200c0bf44e95c878dac4a2ae214a6fa44f29021b4aefaaeea4ca0d3fac93d19",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SCHW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SCHW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:08.467303+00:00",
+      "sha256": "da45263b1c1b1e04ea547e99478b5b4e5177fd0bad59e96846b0046d569d1dbf",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:08.522761+00:00",
+      "sha256": "bf7d27f060efbdf9cc3602a4f45871575f4507ff7dcf9f308468de24d19d4e47",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SHEL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SHEL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.103641+00:00",
+      "sha256": "1c062268d77c664d8038ea1a41230cd16918b7640b646d3310d8de78c8d340dd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SHOP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SHOP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.009871+00:00",
+      "sha256": "08e23b235698d738af7942a060ac2297771a0973a3e4eb002a4a32a60bd6f9ed",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SHW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SHW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.158194+00:00",
+      "sha256": "a7c4907e456fd0dd150c38ecc0e2a3bb709aad494e468735cdb6f48d4a553abf",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SITM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SITM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.267381+00:00",
+      "sha256": "5c6ec87a582c13959c6027c3fb7f4cb73da773d628995e8b180489bf172ce0ff",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SKHY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SKHY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.497082+00:00",
+      "sha256": "10d4ca6c2a5d986713b0a092c0b288fd1ccc9360252e9dead34843bdf9ae339a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SLB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SLB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.810965+00:00",
+      "sha256": "a23d5a5bf91cf571c05426281016ba9004eb15f500762dd0d038d93bd2b785ee",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SMCI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SMCI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:09.692464+00:00",
+      "sha256": "67b83f808568ff1080cea9ef2b88767ef1810d163c707798577814a27bca2ba6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SMTC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SMTC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.017396+00:00",
+      "sha256": "3c0a8254746476feb3d20591c2a4d6a813fd478976f39e9caa7c45249017e470",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.109003+00:00",
+      "sha256": "683556136485f4750084294cbe9ce5c2fff5e861c2906cfed321c7a27e9ea5d3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SNOW": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SNOW?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.463145+00:00",
+      "sha256": "8a5e208957052fb5096b21a863fdab974e53f3706d0a6064a4e900f08d52599b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SNPS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SNPS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.510071+00:00",
+      "sha256": "b2e8093596396470908c3cd24f57f1cc69fb04a338d8f51659cbe67b59ce7dce",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.639790+00:00",
+      "sha256": "8a9aabafdf82429d71e04e4f85e87892328a234527d9e5de64bab1767bb44075",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SOFI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SOFI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.662005+00:00",
+      "sha256": "16fdf9a4b8db122653d62442b5281a4b20265149ece29f2612094dcaedaefe35",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SPCX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPCX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:10.896612+00:00",
+      "sha256": "81906ddf97471ce0bda7de62379debfb6b2ebe32ebd4b19bdc0fcdb3fb1227d0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SPG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.109111+00:00",
+      "sha256": "425b7cd32fe6d8b425222dc05936ea10c943435672918333dc6643c319de6bb5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SPGI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPGI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.289211+00:00",
+      "sha256": "f196032d8520ad03e843dd14b6aa6e75bdcb36a3570ab307c5ad090c28367e71",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SPOT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPOT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.233752+00:00",
+      "sha256": "474ee114f1ab027e809e20ebd7b28c19aacae84dcd5945259e347db87aa833c9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SPY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.351747+00:00",
+      "sha256": "756dc13a68660773311c2b115d7486ef1a66e501982fd590605405fcb256ef90",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SRE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SRE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.588502+00:00",
+      "sha256": "c1dacbdb86b6ea6c28802c328b43686dd0669bb983364340ef906cb81b38329c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STLD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STLD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.849914+00:00",
+      "sha256": "edd13233cb0ea8620d7a68adc786a218f14c600397b3c94601831f80acf5cdab",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.766249+00:00",
+      "sha256": "d936012bb6068cb604c7754d8670f56f3801fdb61ea09f8d4e643d96f3f8688a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STRL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STRL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:11.809651+00:00",
+      "sha256": "c8b7b0a36d60e15f135bdd9bb1fac91a65c642596255ebbe9b02411f51eecab0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.033574+00:00",
+      "sha256": "f3c2522d0bc4b2239349c659a6c76b8b58f5c788a91d661ee8227ea7933b7e9b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.329926+00:00",
+      "sha256": "a9890375b0c550755ddfd9c48d26b43c51af9fc5853ec9405b917404bca2b933",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "STZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/STZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.300325+00:00",
+      "sha256": "242e213312fc5374b17e140360cbd42c973c60e7f55ee759c24edb6f2c84d285",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.303325+00:00",
+      "sha256": "19f782109f9f721018e63158fbcff61f4765a3113a14992935fa091a91fc8122",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SUNB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SUNB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.396847+00:00",
+      "sha256": "8440b89372db7651635c23dc33e48b76e61759e127da3d7bf6447117ce609fb4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SWKS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SWKS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.796635+00:00",
+      "sha256": "0ae5f731a1c3567a55d2b86ebcc5f698d21720e3b039d89341eb295a24996f17",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SYF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SYF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.764524+00:00",
+      "sha256": "d10a375b31d786ecaafae1b47ea61258e232f139203a3619e230a33f004698e9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SYK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SYK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.838346+00:00",
+      "sha256": "dfab0822780dceb450346d14be466acdce85a913b5db99ea1f5d90d977154854",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "SYY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SYY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:12.815416+00:00",
+      "sha256": "e26d234c7ea73f829e4c88a436a2835b77c832560a7ac51072630a55c20bc0c3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "T": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/T?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.333263+00:00",
+      "sha256": "f0b3fbb605d829baabc76af711e195a56234e9e138db862a1f5c90ee054beb0f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TDG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TDG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.510653+00:00",
+      "sha256": "2ed9f5c7bc2a85dbe987fd35bc3b75bf52fe5c299e851a5f37f3a52abbf1c632",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TEAM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TEAM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.267578+00:00",
+      "sha256": "4855ed3d310035ddbb8adaf9e4898577a9771d789213ff05dcbac5f911e9668b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TEL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TEL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.372076+00:00",
+      "sha256": "d0612e86d7457a6a81bef0662fc9425be4ff9430d9759ce2ac3ae6bd0cc5bb05",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TEM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TEM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.728453+00:00",
+      "sha256": "0aa9457abc9f2e1933c7e92442fa8f70c6b6ea3346d88677be5dab7d352663ac",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TER": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TER?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.843003+00:00",
+      "sha256": "3900064e4f694320d9e3b09570252416acccf47461b3ad452c7370504dcfd47b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TFC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TFC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:13.925436+00:00",
+      "sha256": "d2e56aa5556244bf005f5bc3f0e42e233b78cc26365994d5706a0d1a3be8de21",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TGT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TGT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.045545+00:00",
+      "sha256": "160da28c095f9321148f55f8437b97bea0cc7b790b34de35f129c62ea8ff8f31",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TJX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TJX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.292375+00:00",
+      "sha256": "5a5cf5d69f6735da7b8987ed14a7aca3ad3a74aae54e01675aaedf83270da48e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TLN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TLN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.179359+00:00",
+      "sha256": "5ea337eb3f64198245ba1b81a71f0bf2631940bade7e39976d65b1424c5a74a7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TLT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TLT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.426368+00:00",
+      "sha256": "940fbbd1221847b6924a1fc1bd12879ff430e3958b7439a4ce2b48d23f7032c8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TMO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TMO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.622226+00:00",
+      "sha256": "45bf83b1555aaa1abe92803a23ab080571038f6f92eabb5a3a06075238f0d4dc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TMUS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TMUS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.715837+00:00",
+      "sha256": "5af1c780f018efbd40f623948830667b9b7aa2e6b7fef22adcdb83be57cd2951",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TOST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TOST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:14.837841+00:00",
+      "sha256": "b8a61aecba88a1d8a46111448bc72dab48797a5f0235705a7bee4e0736076141",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TPR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TPR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.033606+00:00",
+      "sha256": "24934fa5eec549986baf79f4da9a6d63d7eba8271a7059fe8659a3f132b95e31",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TRGP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TRGP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.105736+00:00",
+      "sha256": "77d4a10cdf756c891a1ecdfa2375934bbdd996a0e7c1cfc6e2c3f823a540f0d0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TRV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TRV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.294080+00:00",
+      "sha256": "3f977cbb3ab314d825415fd78b59df55ba69bc7cbddbaa15f3bff261551a1592",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TSCO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSCO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.388283+00:00",
+      "sha256": "cce49427ac23e735a22e67ec53465653d7a76ae2124e36acd253bc67908da472",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TSEM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSEM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.566757+00:00",
+      "sha256": "b7085c15144febe0c0c436fe65cc861ff9f1c857b667d5540226a5026d2616a0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TSLA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSLA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.735890+00:00",
+      "sha256": "9a0ec270777884ed2c639921bfa81a13ac413ebb5d1a71fb886dcc6242634893",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TSM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:15.821797+00:00",
+      "sha256": "3d92dc229867656de2e37d87efc0cc64d069fffe7425b456f986059df36fd227",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.055640+00:00",
+      "sha256": "d88bb4a9b7dbb792eec9ef92d7bbcdbb3fee15bb6dc1e19d2b89af063ae568fb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TTD": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TTD?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.120549+00:00",
+      "sha256": "45d512b57ccdad2d24a6e7af66162b54f93fb1f94508bee7ae5201279f5a774d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TTMI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TTMI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.333687+00:00",
+      "sha256": "937852529e12d8d4439c0fd4551672ab783d8c5ab781a106900b5d584b12ea60",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TTWO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TTWO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.476508+00:00",
+      "sha256": "90c866c6248390a865a534369ce80a3ca44f0a212938bc37f980e901d82d6d97",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TWLO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TWLO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.603973+00:00",
+      "sha256": "02988e28deeec1eebb568901ece5febe63b61f80dadbda129ea021bbc2aad3d2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TWST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TWST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.833214+00:00",
+      "sha256": "89f1562d7602984f02bee148d2dd1b0de053fa81619b873aac47721fac9573c9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TXG": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TXG?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:16.932991+00:00",
+      "sha256": "459619a1d0fc2e5e513f2bf833286faa1553f9b6cf4145d60d7b0fc90a5f3b0c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TXN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TXN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.054051+00:00",
+      "sha256": "37460f6d1acd76f5fb3e64e44de258cd660b25175ef848b2a45380189af3199d",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "TYL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TYL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.050571+00:00",
+      "sha256": "950b27af2e1ec0289994e0e37c4298a83fd262c4aabb6c98c3f9559d19eafaec",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "U": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/U?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.380404+00:00",
+      "sha256": "cb2428008be917e4117e64c18019eb1a4805c73ee8fbfe64b25bb0e39d9f6848",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UAL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UAL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.568132+00:00",
+      "sha256": "694b5d6ac111710f5a7606af0390ba95c10f0f44461d5a415a4235e03f9487c6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UBER": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UBER?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.657845+00:00",
+      "sha256": "78ad13ae2346fd33dabc340708cb3cbe05411c52fcef0a78ec23d27e82393127",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ULTA": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ULTA?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:17.722230+00:00",
+      "sha256": "2b2105ebc9c6fa46e63b6f571c02fe5c87d375f0ecb9be593ff3fd43c81d829f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UMC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UMC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.083870+00:00",
+      "sha256": "ca85ce0c2cb82f9a927246fe43341f98b1d8c5aa91da193c2915f5047ab8c7ca",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UNH": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UNH?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.197607+00:00",
+      "sha256": "18af5aed2cbaf490ed714db33a43df2173aba705cd8124065e459bab0122c02e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UNP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UNP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.332675+00:00",
+      "sha256": "286fce54f5104317b2864a448b30511098023002d19af656d27c3a634f3c8507",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UPS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UPS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.336177+00:00",
+      "sha256": "9a7fbb8bf09890e28d3d175f545b85494d95b04ad0f58c37c6bc964531442340",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "URI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/URI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.850615+00:00",
+      "sha256": "dbbb87bc0d62d75cfbd1a4eebb737260b273760e45ea89d4b274ed916a086b8e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "USB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/USB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:18.979145+00:00",
+      "sha256": "f5b2b874cc8ec676564d2905aea23b46bbe1070f1ae19befb4fc843de1301741",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "UTHR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UTHR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.038333+00:00",
+      "sha256": "ebb86596b2772d2792194504382cfd94a5e6dff0edadcb4eb05fc81f1018eb7f",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "V": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/V?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.000554+00:00",
+      "sha256": "49c0083b40fcbb717fe726b6684a1c4745955d282abf4aec048171b29badbd9e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VALE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VALE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.470554+00:00",
+      "sha256": "55b482b031601504d1a379c97fd1d8911392336444209c4f890fa753ba074b62",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VEEV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VEEV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.502930+00:00",
+      "sha256": "5d0d26fc369fd29d9e05e8f44a866e191b0c667a691d494e01b73c6f84c10d69",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VICI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VICI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.507167+00:00",
+      "sha256": "20f55a6d28d0f5844f5e7809a858b2611c8f6ff367a7ce88f86d738611c38abd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VIK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VIK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.500930+00:00",
+      "sha256": "262c28a78a26c45139151748307fb8ed62aea4588f3beb0d4f2b6d88868eabb3",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VLO": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VLO?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.977744+00:00",
+      "sha256": "1e19327487ee1b1e00b1892a70aed74c3c455bb0b3b81dc493a0a8425315bbc1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VMC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VMC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.221647+00:00",
+      "sha256": "867b3862812714fcb8d68e9d9e63ba1baa27bc26fa19cb8885211c3fdf550308",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VMRK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VMRK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:19.955779+00:00",
+      "sha256": "41fcac90de497933f5e5f16a422dbbb7d9a2293ce0ea5e4d26adc6fb2368e822",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VRSN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VRSN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.148304+00:00",
+      "sha256": "bc5b238b47f4d14e3b90a5735a96d50e8e65f3627ecc47288fe665b4489f2bff",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VRT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VRT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.346492+00:00",
+      "sha256": "b992803571d9b94cad13a1297715a04016bad86c7bca6d6235d06489ae8286db",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VRTX": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VRTX?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.365564+00:00",
+      "sha256": "fb2fa5f8d612b6c4348d01cbc5d82a2d840344de34a2fcdf36aa5a4e349638db",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VST": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VST?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.555590+00:00",
+      "sha256": "76922d1b824d114217cbdbe6c495d9f663137e6d53a0c731955c56939eeb3d26",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VTR": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VTR?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.702240+00:00",
+      "sha256": "2b349ee27d2a7465847669220f83b5b775210c72bfabe017cc6e718e1137930c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "VZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/VZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.923547+00:00",
+      "sha256": "1f3fdb0252c7dd7ce99aa66c1b31e43d1d0d74b6746a377795cad20c5174f3f8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "W": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/W?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.734630+00:00",
+      "sha256": "57221facfc770ca3831663d7aae136d0f568d9fab79ab5ee0d32a1530d0c6283",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WAB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WAB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:20.949207+00:00",
+      "sha256": "3dc608e2bb207952a98558ba937720065a95c143348293b5d4a373f3e21b05f1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WAT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WAT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.102790+00:00",
+      "sha256": "4d809ddfa5831a75f771163fac0c6761fb8a84bddfb318e8048fcfc44dcec8f1",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WCN": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WCN?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.150133+00:00",
+      "sha256": "2c0601572c618d234ad56b058cb8416798fc8361e04758f274510ed46a70bab5",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WDAY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WDAY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.333636+00:00",
+      "sha256": "84f75c187775ef8986d71f092b209a2577e74059c1aa1409864c954bd23c7cd4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WDC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WDC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.552753+00:00",
+      "sha256": "4593cd310583f73c3deec807e515f92e4a27b076312b9190957c91ace4ca757b",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WEC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WEC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.635751+00:00",
+      "sha256": "a4393383e3178d61280441b793a6665075bee33ac683ef45d5bdd597d7eb9570",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WELL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WELL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.531617+00:00",
+      "sha256": "d0976a8911244ccfefcba4109324448de09890e95a464eb1b7bedf26b707aaf2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WFC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WFC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:21.831933+00:00",
+      "sha256": "047cdd2f3a56142a64ca633705faa2cdde93af0dbc284fd52026c4fb62d5e0dc",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.183104+00:00",
+      "sha256": "c3f8ae029a7c15ee93265c31b43a92b4f906e3975a2cf8fdff2eb953e2dd1984",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WMB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WMB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.120087+00:00",
+      "sha256": "80bec8524b0259c5f763f95c19d3467011fb1745eb00ad463518619e72a9c2c8",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WMT": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WMT?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.287372+00:00",
+      "sha256": "b90671eb97de843675020c05542650c2026a767a9f191abb54592e6dec32f4c0",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WPM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WPM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.430443+00:00",
+      "sha256": "a47ac9c6e9b9e5174ab2323c1003fe5fc975788329b82df9c52fdb7642cfdda4",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WSM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WSM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.515714+00:00",
+      "sha256": "88ae93bee5083739e9ce0b7fe7ddf3b19dc6bf7877f7e0ea63e930f854dbfd03",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "WULF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/WULF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.680536+00:00",
+      "sha256": "0c690f8f979cb003990521d2eaac25c232a6eb6e0571ebef6298ea9293293048",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XEL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XEL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.831015+00:00",
+      "sha256": "3e8bb695cdf3a7389c9010124904d7674619110395f09c6f4edbaf7c4faabea2",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLB": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLB?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:22.884501+00:00",
+      "sha256": "d98b8e7cda42e0425d0c3019a97d35a4ac031d52f83dd0d5f6c1f56fa9f7b4d7",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLC": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLC?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.002556+00:00",
+      "sha256": "9c205a856da3e9c1b58ac8d818b5c899e08e27ca63d57c41d6c3a981aebff28e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.196616+00:00",
+      "sha256": "1144e2321bac657abd81a83989b170f051e78fcf4bcdf4a5a2b610b6affc327a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLF": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLF?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.336624+00:00",
+      "sha256": "e04d5f26ce993e61cfbd5e9ea6a76b6cfbcda6b9a5cf86b25001c6eb1d5722f9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLI": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLI?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.250923+00:00",
+      "sha256": "9b5a94784845aa2f01e2a3f46e24dcc8bf70135bae5c1581b3dcf9c137e7cf7e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLK": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLK?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.376227+00:00",
+      "sha256": "99d38e8aa3f2b53213ba5c5ce4b624be64af35d9325fbac93096f21a4c8ed867",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.687625+00:00",
+      "sha256": "52c2df27211b6e8cd6f5b78ea24da1f7f5db75da02dad099fc2cee7a4d46a16c",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLRE": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLRE?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.753705+00:00",
+      "sha256": "443b80eb2a4d2a1403d2ef00ce15b310a1c277a95d78f595224d2b2d41269cfd",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLU": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLU?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.867151+00:00",
+      "sha256": "cbdd4cbd903442b2ae05eb7ef3b794a1d2a0fb418e37645aec1bba9a63e6169e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLV": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLV?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:23.871162+00:00",
+      "sha256": "7f857300d50ca8f64155f59dd80629b16349819ee0a063c2d93f2d590284cd9e",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XLY": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLY?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.122227+00:00",
+      "sha256": "58942e0950ad1ada7bfe13b196f3485bf7e3041e1505528ab2d709b90a784536",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XOM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XOM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.176864+00:00",
+      "sha256": "c55b171221feae51c6b1c2ab409453f760c828a63209dffaa1abbda7cad7de34",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XP": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XP?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.266059+00:00",
+      "sha256": "16336e59e73daa359728cb0eb87a574ae28b54137f93df2e2b8a685300682d51",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XYL": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XYL?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.282084+00:00",
+      "sha256": "f9d3f90879243ce5f102ec9e09066c07a0905818ef9e8c15885ac0d70bba834a",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "XYZ": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XYZ?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.788222+00:00",
+      "sha256": "af97b33e6ca2b464c1bf9664205f1f90d62a3343e663ce518456337b5cf5d984",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "YUM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/YUM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.570536+00:00",
+      "sha256": "546915db72c7d6bd225eeb85b65d5d6cd84e47233f389c6fb178990f3dd229f9",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ZM": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ZM?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.761358+00:00",
+      "sha256": "17b2ee8552a51ccbcba014583611871f7a5164680b076aec6feccac55ef923bb",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ZS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ZS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:24.764357+00:00",
+      "sha256": "5742c714c56ae1387babe1878134f76bdf6e0b817683bf5d8fe5ae40c92070d6",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    },
+    "ZTS": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ZTS?range=5y&interval=1d&events=div%2Csplits",
+      "fetched_at_utc": "2026-11-07T10:34:25.054755+00:00",
+      "sha256": "e8201006d6dfe451f9cd839bd72e9448ed424ba20621b5bc604c6a17ed435c56",
+      "invalid_price_cells": 0,
+      "split_corrections": []
+    }
+  },
+  "initial_universe": {
+    "counts": {
+      "nasdaq_listed_rows": 5610,
+      "nyse_listed_rows": 2894,
+      "nyse_american_listed_rows": 314,
+      "exchange_listed_rows": 8818,
+      "test_issues_excluded": 25,
+      "etfs_and_nextshares_excluded": 1364,
+      "non_common_symbol_formats_excluded": 375,
+      "non_common_security_names_excluded": 1585,
+      "duplicate_symbols_excluded": 0,
+      "common_stock_candidates": 5469
+    },
+    "sources": {
+      "nasdaq": "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
+      "other": "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
+    },
+    "sha256": {
+      "nasdaq": "ef0555b53366328c44f153412bc6124de9a15b486ef61133e12c179bbb71497a",
+      "other": "8dd6ff628ccaa66317c595658e42c08aa8897e10eda9592be584a70a2085a9eb"
+    }
+  },
+  "initial_calendar": {
+    "calendar": {
+      "years": [
+        2026,
+        2027,
+        2028
+      ],
+      "holidays": {
+        "2026-01-01": "New Year\u2019s Day",
+        "2027-01-01": "New Year\u2019s Day",
+        "2026-01-19": "Martin Luther King, Jr. Day",
+        "2027-01-18": "Martin Luther King, Jr. Day",
+        "2028-01-17": "Martin Luther King, Jr. Day",
+        "2026-02-16": "Washington's Birthday",
+        "2027-02-15": "Washington's Birthday",
+        "2028-02-21": "Washington's Birthday",
+        "2026-04-03": "Good Friday",
+        "2027-03-26": "Good Friday",
+        "2028-04-14": "Good Friday",
+        "2026-05-25": "Memorial Day",
+        "2027-05-31": "Memorial Day",
+        "2028-05-29": "Memorial Day",
+        "2026-06-19": "Juneteenth National Independence Day",
+        "2027-06-18": "Juneteenth National Independence Day",
+        "2028-06-19": "Juneteenth National Independence Day",
+        "2026-07-03": "Independence Day",
+        "2027-07-05": "Independence Day",
+        "2028-07-04": "Independence Day",
+        "2026-09-07": "Labor Day",
+        "2027-09-06": "Labor Day",
+        "2028-09-04": "Labor Day",
+        "2026-11-26": "Thanksgiving Day",
+        "2027-11-25": "Thanksgiving Day",
+        "2028-11-23": "Thanksgiving Day",
+        "2026-12-25": "Christmas Day",
+        "2027-12-24": "Christmas Day",
+        "2028-12-25": "Christmas Day"
+      },
+      "early_closes": {
+        "2026-11-27": "13:00",
+        "2026-12-24": "13:00",
+        "2027-11-26": "13:00",
+        "2028-11-24": "13:00",
+        "2028-07-03": "13:00"
+      },
+      "source": "https://www.nyse.com/trade/hours-calendars"
+    },
+    "fetched_at_ist": "2026-11-07T15:58:01.786534+05:30",
+    "html_sha256": "d2a7bccb73687e31814ef3209fa1e51822b7022301571ff4c9936eade47dd910",
+    "sha256": "6217fdd104b0e1dc558864ad011cc988224e574c0763547d5d171ed276443010"
+  },
+  "issues": [
+    "Liquidity universe missing ARKR: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing AUBN: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing BWMN: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing CHNR: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing CSPI: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing DGICB: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing FORTY: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing GDEV: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing GEG: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing GIGM: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing HFBL: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing INCR: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing KRKR: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing LARK: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing LXEH: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing MAYS: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing MOLN: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing OST: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing PETZ: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing RDIB: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing SENEB: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing SFBC: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing SVA: ValueError: Yahoo Finance returned no valid OHLCV bars.",
+    "Liquidity universe missing THCH: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing ZKIN: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing BIO.B: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing CKX: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing EQS: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing GJH: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing IOR: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing JBK: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing OPAY: ValueError: Yahoo Finance returned no valid OHLCV bars.",
+    "Liquidity universe missing PYT: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing SIM: Missing latest completed session; omitted from liquidity rank.",
+    "Liquidity universe missing WLYB: Missing latest completed session; omitted from liquidity rank.",
+    "Current available listings rank excludes disclosed missing raw histories; not a verified complete universe."
+  ]
+}

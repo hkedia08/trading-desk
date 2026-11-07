@@ -1,3 +1,4 @@
 # Preserve frozen config/code/ledger bytes across Windows worktree checkouts.
 *.py -text
 honest-test/india-forward/** -text
+honest-test/us-forward/** -text

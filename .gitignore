@@ -8,6 +8,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .us-market-scan-cache/
+.us-forward-cache/
 .india-market-cache/
 .cache/
 *-data-cache/
