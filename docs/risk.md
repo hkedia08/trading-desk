@@ -34,9 +34,10 @@ from trading_system.risk import DefaultRiskEngine, load_config, calendar_from_pr
 
 engine = DefaultRiskEngine(
     load_config("trading_system/risk/examples/risk.example.yaml"),
-    trading_day=calendar_from_provider(market_data_provider),   # optional exchange calendar
+    trading_day=calendar_from_provider(market_data_provider),   # required in PAPER/SANDBOX/LIVE
     fx_rate=lambda src, dst: fx_table.get((src, dst)),          # only for cross-currency accounts
 )
+engine.set_start_of_day_equity("paper-in", broker_prior_close_equity, risk_day)  # once per risk day
 decision = engine.check(order, account_snapshot, {"NIFTYBEES": Decimal("280.45")})
 if decision.approved:
     qty = decision.adjusted_quantity or order.quantity
@@ -49,37 +50,64 @@ so state, audit log and kill switch survive restarts.
 
 ## OMS integration contract
 
-1. Call `check(order, account, prices)` once per order immediately before
+1. Construct one engine per state file. With `paths.state_path` set the
+   engine takes an OS-level single-writer lock; a second engine on the same
+   state rejects every order. Call `engine.close()` (or use `with`) on shutdown.
+   In PAPER/SANDBOX/LIVE (`require_durable_paths_in`) the state, audit-log and
+   kill-switch paths must all be set; in-memory operation is for backtests.
+2. In PAPER/SANDBOX/LIVE (`require_calendar_in`) an exchange holiday calendar
+   is mandatory: pass `trading_day=calendar_from_provider(data_provider)` or
+   list the year's holidays under `markets.<M>.holidays`. Weekday-only
+   fallback is never trusted outside backtests.
+3. Call `check(order, account, prices)` once per order immediately before
    submission. `prices` maps `symbol` (or `"MARKET:SYMBOL"`, which wins when
    both are present) to the reference price — the last close or latest mark in
-   the instrument currency. The account snapshot must be current.
-2. `RiskDecision.approved` is the only go/no-go signal. `reasons` always
+   the instrument currency — and must cover **every holding** (an unpriced
+   holding blocks buys). The snapshot's timezone-aware `as_of` must be within
+   `limits.max_account_age_seconds` of now.
+4. `RiskDecision.approved` is the only go/no-go signal. `reasons` always
    explains the outcome (all violations are listed together, not just the
-   first). `adjusted_quantity` is `None` unless the engine downsized the order
-   (`limits.allow_downsize: true`); then submit exactly that quantity.
-3. Report `engine.on_fill(fill)` for every fill and
+   first; approvals may carry warnings). `adjusted_quantity` is `None` unless
+   the engine downsized the order (`limits.allow_downsize: true`); then submit
+   exactly that quantity.
+5. Report `engine.on_fill(fill)` for every fill and
    `engine.on_order_closed(client_order_id, status)` when an order is
    cancelled/rejected/expired. These release cash and sell-quantity
-   reservations and maintain per-strategy books. Reservations not released
-   expire after `paths.reservation_ttl_hours` (conservative by design).
-4. Optionally call `engine.set_start_of_day_equity(account_id, equity, day)`
-   at the open with the broker's prior-close equity; otherwise the first
-   snapshot seen on each portfolio day is the daily-loss baseline.
-5. `engine.portfolio_status(account, prices)` returns a
+   reservations and maintain per-strategy books. Fills are de-duplicated by
+   `broker_order_id|quantity|price|filled_at`. A fill for an order the engine
+   never approved, a fill arriving after the order was closed (applied, since
+   it happened), or one whose side/instrument differs or that overfills trips
+   the kill switch (`reconciliation failure`). Reservations are **never**
+   released on a timer: an order left open longer than
+   `paths.stale_order_hours` blocks all new orders until it is reconciled.
+   While the engine is latched (see *State*), `on_fill`/`on_order_closed`
+   raise `RiskStateError`; replay them after recovery (duplicates are ignored).
+6. Call `engine.set_start_of_day_equity(account_id, equity, day)` each risk
+   day (see below) with the broker's prior-close equity before buying. Without
+   a pinned baseline, buys are blocked outside backtests
+   (`portfolio.allow_inferred_start_of_day: false`, the default); setting it to
+   `true` falls back to the last equity the engine saw on an earlier risk day,
+   or the first snapshot ever — both flagged as inferred in the reasons.
+7. When `strategies.allocations` is configured, holdings must be attributed to
+   strategies: fills attribute automatically; pre-existing holdings need
+   `engine.attribute_position(account_id, strategy_id, "IN:INFY", qty, reason,
+   actor)`. Unattributed holdings block buys, and a strategy can only sell what
+   it owns.
+8. `engine.portfolio_status(account, prices)` returns a
    `PortfolioRiskStatus` (drawdown, active level, daily return, vol scale,
    effective gross cap, sector weights) for dashboards and notifications;
    strategies may scale target weights by `effective_gross_cap`.
 
-The `client_order_id` must be unique per account; IDs are remembered for
-`paths.order_record_retention_days`. Only **approved** IDs count as
-duplicates, so a rejected order may be corrected and resubmitted under the
-same ID.
+The `client_order_id` must be unique across all accounts; IDs are remembered
+for `paths.order_record_retention_days` after the order closes. Only
+**approved** IDs count as duplicates, so a rejected order may be corrected and
+resubmitted under the same ID.
 
 ## Decision flow
 
 ```mermaid
 flowchart TD
-  A[check order] --> B{state readable?}
+  A[check order] --> B{engine healthy? state, audit chain, single-writer lock}
   B -- no --> R[reject + audit]
   B -- yes --> C{kill switch active?}
   C -- yes --> R
@@ -97,7 +125,11 @@ flowchart TD
 ```
 
 Any exception, a failed state save or a failed audit append turns the outcome
-into a rejection and rolls back the reservation.
+into a rejection and rolls back the reservation. Commits are write-ahead: the
+state is saved with a `pending` marker, the audit record is appended, then the
+marker is cleared (also checkpointing the audit `seq`). A crash in between
+leaves the marker, and the engine refuses to trade at the next start until an
+operator reconciles and runs `state clear-pending`.
 
 ## Rule catalogue
 
@@ -111,19 +143,24 @@ allowed and anything beyond it is rejected; each boundary has a test.
 | Mode | all | `allowed_modes` (default BACKTEST, PAPER, SANDBOX) | order mode allowed **and** equals account mode |
 | Order sanity | all | — | qty > 0, multiple of `lot_size`; LIMIT has positive on-tick price; other types carry no limit; IDs non-empty; market configured |
 | Restricted list | buys (and sells unless `allow_reducing_sells`) | `restricted.blocked`, `restricted.allowed` | symbol not blocked; on allow-list if one is set. Entries are `SYMBOL` or `MARKET:SYMBOL`, case-insensitive |
-| Market hours | all | `markets.<M>.*` | MARKET/LIMIT: trading day and `open ≤ t < close` in exchange time (DST-aware). MOO: outside the session, at least `moo_cutoff_minutes` before the next open and at most `moo_max_lead_hours` ahead |
-| Stale/skew | non-backtest | `max_order_age_seconds`, `max_clock_skew_seconds` | `now − created_at ≤ max age` and `created_at − now ≤ skew` |
-| Duplicate | all | `duplicate_window_seconds` | ID never approved; no identical order (account, strategy, instrument, side, qty, type, limit) approved within the window (`≤` window is a duplicate) |
+| Market hours | all | `markets.<M>.*`, `require_calendar_in` | holiday calendar available in the required modes; MARKET/LIMIT: trading day and `open ≤ t < close` in exchange time (DST-aware). MOO: outside the session, at least `moo_cutoff_minutes` before the next open and at most `moo_max_lead_hours` (elapsed time) ahead |
+| Stale/skew | non-backtest | `max_order_age_seconds`, `max_account_age_seconds`, `max_clock_skew_seconds` | order and account snapshot are fresh, timezone-aware and not in the future beyond the skew |
+| Duplicate | all | `duplicate_window_seconds` | ID never approved (any account); no identical order (account, strategy, instrument, side, qty, type, limit) approved within the window (`≤` window is a duplicate) |
 | Reference price / FX | all | `fx_rate` hook | positive reference price; FX available for cross-currency |
 | Price collar | LIMIT | `price_collar_pct` | `|limit / reference − 1| ≤ collar` |
 | Account | all | — | equity > 0; cash ≥ 0 for buys (negative cash = borrowing) |
-| Orders per day | all | `max_orders_per_day` | approved orders today `<` cap (portfolio-timezone day) |
+| Orders per day | all | `max_orders_per_day` | approved orders for this market on its exchange-local session day `<` cap; MOO orders submitted outside the session count against the session they target |
 | Strategy known | all | `strategies.allocations`, `require_known_strategy` | strategy has an allocation when allocations are configured |
 | Portfolio blocks | buys | `portfolio.*` | no daily-loss breach today, no halt level |
 | Max positions | buys of new instruments | `max_positions` | holdings + pending new instruments `<` cap |
+| Reconciliation | all | `paths.stale_order_hours` | no approved order open longer than the limit |
+| Valuation | buys | — | every holding has a positive price |
+| Attribution | buys | `strategies.allocations` | every holding is attributed to strategies |
+| Start of day | buys (non-backtest) | `portfolio.allow_inferred_start_of_day` | today's daily-loss baseline was pinned with the broker's prior close (or inferred baselines are allowed) |
+| Durable paths | modes in `require_durable_paths_in` | `paths.*` | state, audit log and kill-switch state are file-backed |
 | Order notional (sizing) | all | `max_order_pct_equity`, `markets.<M>.max_order_notional` | `qty × price ≤ min(pct × equity, absolute × fx)` |
-| Turnover (sizing) | all | `max_turnover_pct_per_day` | today's approved notional + order `≤ pct × start-of-day equity` |
-| No shorting (sizing) | sells | — | `qty ≤ held − pending sells` |
+| Turnover (sizing) | all | `max_turnover_pct_per_day` | this market's approved notional for the session day + order `≤ pct × start-of-day equity` |
+| No shorting (sizing) | sells | — | `qty ≤ held − pending sells`, and with allocations `qty ≤ min(held, strategy book) − strategy's pending sells` |
 | Position weight (sizing) | buys | `max_position_weight` | `(position + pending buys + order) / equity ≤ cap` |
 | Gross exposure (sizing) | buys | `max_gross_exposure` (≤ 1, validated) | `(positions + pending buys + order) / equity ≤ min(cap, drawdown cap) × vol scale` |
 | Cash (sizing) | buys | `cash_buffer_pct`, `markets.<M>.fees` | `notional + est. fees ≤ cash − reserved − buffer × equity` |
@@ -138,15 +175,18 @@ the reference price. Fees are estimated as
 figures (India ≈ 12 bps buy, 11 bps + ₹20 DP sell for delivery; U.S. 5 bps,
 $1 minimum) are conservative placeholders — verify against your broker.
 
-Positions without a price are valued at `avg_cost` and the decision carries a
-`valuation:` warning. A short position in a snapshot is treated as a broken
-invariant and every order is rejected.
+Positions without a price are valued at `avg_cost` for reporting only; any
+unpriced holding blocks new buys. A short position in a snapshot is treated as
+a broken invariant and every order is rejected.
 
 ## Portfolio controls
 
-- **Daily loss limit** — `daily_return = equity / start_of_day_equity − 1`. At
-  `≤ −daily_loss_limit_pct`, new buys are blocked for the rest of that
-  portfolio day (latched even if equity recovers); sells remain allowed. With
+- **Daily loss limit** — `daily_return = equity / start_of_day_equity − 1`.
+  Days are *risk days* running from `portfolio.day_boundary` (default 06:00
+  in `portfolio.timezone`, Asia/Kolkata) to the next boundary, so neither the
+  NSE session nor a U.S. session (which crosses midnight IST) is split. At
+  `≤ −daily_loss_limit_pct`, new buys are blocked for the rest of that risk
+  day (latched even if equity recovers); sells remain allowed. With
   `daily_loss_action: kill_switch` the kill switch is tripped instead.
 - **Drawdown from high-water mark** — HWM is the highest equity ever observed
   (persisted). `drawdown_levels` are evaluated deepest-first:
@@ -172,12 +212,18 @@ invariant and every order is rejected.
   whose text becomes the reason. Portfolio controls activate it automatically.
 - Activation is **latched** into `paths.kill_switch_state_path`; deleting the
   flag file does not resume trading, and restarts keep it active. An
-  unreadable or malformed state file counts as active.
+  unreadable or malformed state file counts as active, as does a file that
+  disappears while an engine is running or that is missing after the engine
+  has run before (an `engine_started` audit record exists). Portfolio controls
+  and fill reconciliation failures activate it automatically. Transitions
+  take an inter-process lock, so concurrent activate/reset calls cannot lose
+  an activation.
 - While active, **every** new order (buys and sells) is rejected with
   `kill switch active: <reason>`. Cancelling existing orders is the OMS's job.
-- Reset only with an explicit reason (≥ 5 characters) and operator name; the
-  reset removes the flag file and is written to the audit log with the
-  previous reason and source.
+- Reset only with an explicit reason (≥ 5 characters) and operator name. The
+  reset is written to the audit log (with the previous reason and source)
+  **before** the switch is cleared, so a failing audit leaves it active; the
+  flag file is removed.
 
 ```powershell
 python -m trading_system.risk kill-switch status   --config risk.yaml   # exit 1 when active
@@ -190,7 +236,12 @@ python -m trading_system.risk kill-switch reset    --config risk.yaml --reason "
 
 `paths.audit_log_path` is append-only JSONL, fsynced per line. Every record
 has `seq`, `ts`, `event`, `prev_hash` and `hash` (SHA-256 over the canonical
-record), so edits, deletions and reordering are detectable:
+record), so edits, deletions and reordering are detectable. Appends take an
+inter-process lock and re-read the chain tail, so the CLI and a running engine
+extend one chain. The engine verifies the whole chain at start-up
+(`paths.verify_audit_on_start`) and refuses to trade on a broken chain; the
+state file checkpoints the last audit `seq` after every commit, so truncation
+is detected too.
 
 ```powershell
 python -m trading_system.risk audit verify --config risk.yaml
@@ -198,20 +249,36 @@ python -m trading_system.risk audit verify --config risk.yaml
 
 Events: `engine_started`, `decision` (order, approved, reasons,
 adjusted quantity, metrics such as reference price, notional, estimated fees,
-reserved cash, drawdown, vol scale, config fingerprint), `fill`,
-`order_closed`, `fill_unknown_order`, `daily_loss_breach`, `sod_equity_set`,
-`kill_switch_activated`, `kill_switch_reset`. Decimals are written as
-strings. Rotate by archiving the file while the engine is stopped; a new file
-starts a new chain.
+reserved cash, drawdown, vol scale, snapshot `as_of`, config fingerprint),
+`fill`, `fill_duplicate`, `fill_inconsistent`, `fill_unknown_order`,
+`order_closed`, `position_attributed`, `daily_loss_breach`, `sod_equity_set`,
+`state_initialized`, `state_pending_cleared`, `kill_switch_activated`,
+`kill_switch_reset`, `kill_switch_reset_failed`. Decimals
+are written as strings. Rotate by archiving the file together with the state
+file while the engine is stopped and running `state init`.
 
 ## State
 
-`paths.state_path` holds per-account HWM, start-of-day equity, daily-loss
-latch, equity history, approved-order records (reservations, daily counters,
-duplicate fingerprints) and per-strategy books. Writes are atomic
-(temp file + fsync + replace). A corrupt or unknown-version file makes the
-engine reject every order until an operator fixes or removes it — removing it
-resets HWM, so restore from backup where possible.
+`paths.state_path` holds per-account HWM, start-of-day equity and its source,
+daily-loss latch, equity history, approved-order records (reservations,
+per-market daily counters, duplicate fingerprints, fill keys), per-strategy
+books and the audit checkpoint. Writes are atomic (temp file + fsync +
+replace). The first engine run creates the file. A corrupt, unknown-version or
+— after a prior run — missing file makes the engine reject every order. Restore
+it from backup; only if that is impossible, reconcile open orders and run:
+
+```powershell
+python -m trading_system.risk state init --config risk.yaml --reason "state lost; open orders reconciled"
+```
+
+This resets HWM, reservations and daily counters and **activates the kill
+switch** (`source: state_init`). Reconcile orders and positions with the
+broker, re-pin start-of-day equity, re-attribute holdings, then reset the kill
+switch with a reason. If start-up reports an incomplete transaction instead,
+check the broker for the last order/fill and run
+`state clear-pending --config risk.yaml --reason "..."`, which also activates
+the kill switch until you reset it after reconciliation. An audit log that
+shrinks below the checkpoint while the engine runs latches it immediately.
 
 ## LRS tracker
 
@@ -271,17 +338,27 @@ LRS behaviour are tested separately.
 
 ## Assumptions and limitations
 
-- Single-writer: one engine process per state file. The kill switch is safe
-  across processes (re-read on every check); the state file is not locked.
-- Exposure limits use the supplied account snapshot and prices; stale or
-  wrong snapshots produce wrong decisions. HWM and daily returns are not
-  adjusted for deposits/withdrawals — pin start-of-day equity and expect HWM
-  to rise after a deposit.
+- Single writer per state file, enforced with an OS lock (released if the
+  process dies). The kill switch, audit log and LRS ledger are safe across
+  processes. Multiple engines on *different* state files for the same broker
+  account would not see each other's reservations — don't do that.
+- Exposure limits use the supplied account snapshot and prices; freshness is
+  checked, correctness is not. HWM and daily returns are not adjusted for
+  deposits/withdrawals — pin start-of-day equity and expect HWM to rise after
+  a deposit.
 - Exchange holidays come from `markets.<M>.holidays` and/or the injected
-  `trading_day` hook (e.g. the data package's calendar); weekends alone are
-  not enough. Special sessions (muhurat, half days) need the hook.
-- Strategy attribution comes from fills reported via `on_fill`; positions that
-  pre-date the engine are not attributed to any strategy.
+  `trading_day` hook (e.g. the data package's calendar). Special sessions
+  (muhurat trading, half days) need the hook; session times are fixed per
+  market in config.
+- Account-level controls (daily loss, drawdown) use risk days
+  (`portfolio.day_boundary`); order-count and turnover limits use each
+  exchange's local session day.
+- Fills for orders the engine never approved trip the kill switch and cannot
+  be attributed; with allocations configured the resulting holding blocks buys
+  until `attribute_position` is called.
+- Records appended by other processes after the engine's last commit (e.g. a
+  CLI kill-switch activation) are not covered by the truncation checkpoint;
+  back up the audit log off-machine.
 - Fee and TCS figures are estimates, not tax or brokerage advice.
 - Cross-currency accounts require an `fx_rate` hook; without it such orders
   are rejected.

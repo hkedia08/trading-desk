@@ -1,16 +1,16 @@
 """Default :class:`~trading_system.core.interfaces.RiskEngine` implementation.
 
-``DefaultRiskEngine.check`` is fail-closed: any internal error, unreadable state,
-missing price/FX or audit failure yields a rejection. Approved orders are recorded
-(for duplicate detection, daily counters and cash/position reservations) and every
-decision is appended to the hash-chained audit log.
+``DefaultRiskEngine.check`` is fail-closed: any internal error, unreadable or missing
+state, a broken audit chain, missing price/FX or an audit failure yields a rejection.
+Approved orders are recorded (duplicate detection, daily counters, cash/position
+reservations) and every decision is appended to the hash-chained audit log.
 
 Integration contract for the OMS (see docs/risk.md):
 * call :meth:`check` once per order immediately before submission;
 * submit ``decision.adjusted_quantity`` when it is not ``None``;
 * call :meth:`on_fill` for each fill and :meth:`on_order_closed` when an order reaches
-  a terminal status, so reservations are released (otherwise they expire after
-  ``paths.reservation_ttl_hours``, which is conservative).
+  a terminal status. Orders left open longer than ``paths.stale_order_hours`` block all
+  new orders until reconciled — reservations are never released on a timer.
 """
 
 from __future__ import annotations
@@ -29,12 +29,14 @@ from trading_system.core.models import (
     Instrument,
     Order,
     OrderStatus,
+    OrderType,
     RiskDecision,
     Side,
     TradingMode,
 )
 
-from .audit import RiskAuditLog
+from ._io import ProcessLock
+from .audit import RiskAuditLog, iter_audit_log, verify_records
 from .config import RiskConfig
 from .kill_switch import KillSwitch, KillSwitchStatus
 from .market_hours import MarketClock, TradingDayFn
@@ -47,6 +49,7 @@ ONE = Decimal("1")
 FxRateFn = Callable[[str, str], Decimal | None]
 TERMINAL_STATUSES = frozenset({OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED,
                                OrderStatus.EXPIRED})
+Valuation = tuple[dict[str, Decimal], dict[str, int], dict[str, Instrument], tuple[str, ...]]
 
 
 def instrument_key(instrument: Instrument) -> str:
@@ -67,6 +70,10 @@ def _fingerprint(account_id: str, order: Order) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
+def _fill_key(fill: Fill) -> str:
+    return f"{fill.broker_order_id}|{fill.quantity}|{fill.price}|{fill.filled_at.isoformat()}"
+
+
 def _order_payload(order: Order) -> dict[str, Any]:
     return {
         "client_order_id": order.client_order_id, "strategy_id": order.strategy_id,
@@ -79,7 +86,12 @@ def _order_payload(order: Order) -> dict[str, Any]:
 
 
 class DefaultRiskEngine:
-    """Rule-based, persistent, auditable risk engine satisfying the core ``RiskEngine`` protocol."""
+    """Rule-based, persistent, auditable risk engine satisfying the core ``RiskEngine`` protocol.
+
+    With ``paths.state_path`` set, the engine holds an OS-level single-writer lock for its
+    lifetime; a second engine on the same state rejects every order. Call :meth:`close`
+    (or use it as a context manager) to release the lock.
+    """
 
     def __init__(self, config: RiskConfig | None = None, *,
                  kill_switch: KillSwitch | None = None,
@@ -101,12 +113,77 @@ class DefaultRiskEngine:
         self._clocks = {m: MarketClock(m, c, trading_day) for m, c in self.config.markets.items()}
         self._config_fp = self.config.fingerprint()
         self._fatal: str | None = None
+        self._process_lock: ProcessLock | None = None
+        self.state = RiskState()
+        self._startup()
+
+    # ------------------------------------------------------------ lifecycle
+
+    def _startup(self) -> None:
+        if self.store.path is not None:
+            lock = ProcessLock(f"{self.store.path}.engine.lock")
+            if lock.acquire():
+                self._process_lock = lock
+            else:
+                self._fatal = f"another risk engine process holds the lock on {self.store.path}"
+        prior_run = self._verify_audit()
+        if self.store.path is not None and not self.store.exists:
+            if prior_run:
+                self._fail(f"risk state file {self.store.path} is missing although the audit log shows prior "
+                           "engine runs; restore it from backup or run `python -m trading_system.risk state init`")
+            elif self._process_lock is not None:
+                self.store.save(self.state)
+        else:
+            try:
+                self.state = self.store.load()
+            except RiskStateError as exc:
+                self._fail(str(exc))
+        if self.state.pending:
+            self._fail(f"risk state has an incomplete transaction ({self.state.pending}); the audit log may "
+                       "not record it. Reconcile, then run `python -m trading_system.risk state clear-pending`")
+        if self.audit.path is not None and self.state.audit_seq > self.audit.last_seq:
+            self._fail(f"audit log ends at seq {self.audit.last_seq} but state recorded seq "
+                       f"{self.state.audit_seq}; the audit log was truncated")
         try:
-            self.state = self.store.load()
-        except RiskStateError as exc:
-            self.state = RiskState()
-            self._fatal = str(exc)
+            self.kill_switch.initialize(prior_run)
+        except Exception as exc:  # noqa: BLE001
+            self._fail(f"kill switch could not be initialised: {exc}")
         self.audit.append("engine_started", {"config_fingerprint": self._config_fp, "fatal": self._fatal})
+
+    def _verify_audit(self) -> bool:
+        """Verify the whole chain; return True when an earlier engine run is recorded."""
+        if self.audit.path is None:
+            return False
+        if not self.config.paths.verify_audit_on_start:
+            return self.audit.last_seq > 0
+        try:
+            records = list(iter_audit_log(self.audit.path))
+        except Exception as exc:  # noqa: BLE001
+            self._fail(f"audit log unreadable: {exc}")
+            return True
+        result = verify_records(records)
+        if not result.ok:
+            self._fail(f"audit log failed verification: {result.problems[0]}")
+        return any(r.get("event") == "engine_started" for r in records)
+
+    def _fail(self, reason: str) -> None:
+        if self._fatal is None:
+            self._fatal = reason
+
+    def close(self) -> None:
+        if self._process_lock is not None:
+            self._process_lock.release()
+            self._process_lock = None
+
+    def __enter__(self) -> DefaultRiskEngine:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @property
+    def fatal_reason(self) -> str | None:
+        return self._fatal
 
     # ------------------------------------------------------------ protocol
 
@@ -134,31 +211,74 @@ class DefaultRiskEngine:
         return self.kill_switch.reset(reason, actor)
 
     def set_start_of_day_equity(self, account_id: str, equity: Decimal, day: date) -> None:
-        """Pin the daily-loss baseline (e.g. from the broker's prior close) instead of first observation."""
+        """Pin the daily-loss baseline (e.g. the broker's prior-close equity) for ``day``."""
+        if equity <= 0:
+            raise ValueError("start-of-day equity must be positive")
         with self._lock:
             acct = self.state.account(account_id)
-            acct.sod_day, acct.sod_equity = day, equity
+            acct.sod_day, acct.sod_equity, acct.sod_source = day, equity, "pinned"
             if acct.loss_breached_day != day:
                 acct.loss_breached_day = None
-            self.store.save(self.state)
-            self.audit.append("sod_equity_set", {"account_id": account_id, "equity": equity, "day": day})
+            self._commit("sod_equity_set", {"account_id": account_id, "equity": equity, "day": day})
+
+    def attribute_position(self, account_id: str, strategy_id: str, key: str, quantity: int,
+                           reason: str, actor: str) -> None:
+        """Seed or correct a strategy's attributed quantity for ``key`` ('MARKET:SYMBOL')."""
+        if quantity < 0 or not strategy_id.strip() or ":" not in key or not reason.strip() or not actor.strip():
+            raise ValueError("attribute_position needs strategy_id, MARKET:SYMBOL key, quantity >= 0, reason, actor")
+        with self._lock:
+            book = self.state.account(account_id).strategy_books.setdefault(strategy_id, {})
+            previous = book.get(key, 0)
+            if quantity:
+                book[key] = quantity
+            else:
+                book.pop(key, None)
+            self._commit("position_attributed", {"account_id": account_id, "strategy_id": strategy_id,
+                                                 "key": key, "quantity": quantity, "previous": previous,
+                                                 "reason": reason.strip(), "actor": actor.strip()})
 
     def portfolio_status(self, account: AccountSnapshot, prices: dict[str, Decimal]) -> PortfolioRiskStatus:
         with self._lock:
-            now = self._clock()
-            status, _ = self._observe(account, prices, now)
-            self.store.save(self.state)
+            status, _ = self._observe(account, prices, self._clock())
+            self._save()
             return status
 
     def on_fill(self, fill: Fill) -> None:
+        """Apply a broker fill; duplicates are ignored, inconsistent fills trip the kill switch.
+
+        Raises :class:`RiskStateError` while the engine is latched; replay the fill after recovery
+        (duplicates are ignored).
+        """
         with self._lock:
+            self._require_healthy()
             found = self._find_record(fill.client_order_id)
             if found is None:
+                self._reconciliation_failure(fill.client_order_id, "fill for an order this engine never approved")
                 self.audit.append("fill_unknown_order", {"client_order_id": fill.client_order_id,
                                                          "quantity": fill.quantity, "price": fill.price})
                 return
             acct, record = found
-            record.filled_quantity = min(record.quantity, record.filled_quantity + fill.quantity)
+            key = _fill_key(fill)
+            if key in record.fill_keys:
+                self.audit.append("fill_duplicate", {"client_order_id": fill.client_order_id, "fill_key": key})
+                return
+            problems = []
+            if fill.quantity <= 0:
+                problems.append(f"non-positive quantity {fill.quantity}")
+            if fill.side.value != record.side:
+                problems.append(f"side {fill.side.value} != approved {record.side}")
+            if instrument_key(fill.instrument) != record.instrument_key:
+                problems.append(f"instrument {instrument_key(fill.instrument)} != approved {record.instrument_key}")
+            if record.filled_quantity + fill.quantity > record.quantity:
+                problems.append(f"overfill: {record.filled_quantity} + {fill.quantity} > approved {record.quantity}")
+            if problems:
+                text = "; ".join(problems)
+                self._reconciliation_failure(fill.client_order_id, text)
+                self.audit.append("fill_inconsistent", {"client_order_id": fill.client_order_id, "problems": text})
+                return
+            late = not record.open
+            record.fill_keys.append(key)
+            record.filled_quantity += fill.quantity
             if record.filled_quantity >= record.quantity:
                 record.open = False
             book = acct.strategy_books.setdefault(record.strategy_id, {})
@@ -166,23 +286,72 @@ class DefaultRiskEngine:
             book[record.instrument_key] = max(0, book.get(record.instrument_key, 0) + delta)
             if book[record.instrument_key] == 0:
                 del book[record.instrument_key]
-            self.store.save(self.state)
-            self.audit.append("fill", {"client_order_id": fill.client_order_id, "quantity": fill.quantity,
-                                       "price": fill.price, "fees": fill.fees, "side": fill.side.value,
-                                       "filled_quantity": record.filled_quantity, "open": record.open})
+            self._commit("fill", {"client_order_id": fill.client_order_id, "quantity": fill.quantity,
+                                  "price": fill.price, "fees": fill.fees, "side": fill.side.value,
+                                  "filled_quantity": record.filled_quantity, "open": record.open, "late": late})
+            if late:
+                # Its reservation was already released and may have been reused by later approvals.
+                self._reconciliation_failure(fill.client_order_id, "fill arrived after the order was closed")
+
+    def _require_healthy(self) -> None:
+        if self._fatal:
+            raise RiskStateError(f"risk engine latched: {self._fatal}")
+
+    def _reconciliation_failure(self, client_order_id: str, text: str) -> None:
+        try:
+            self._activate_reconciliation(client_order_id, text)
+        except Exception as exc:
+            self._fail(f"reconciliation failure on {client_order_id} ({text}) and kill switch unavailable: {exc}")
+            raise
+
+    def _activate_reconciliation(self, client_order_id: str, text: str) -> None:
+        self.kill_switch.activate(f"reconciliation failure on {client_order_id}: {text}; reconcile with the "
+                                  "broker before resetting", actor="risk_engine", source="reconciliation")
 
     def on_order_closed(self, client_order_id: str, status: OrderStatus = OrderStatus.CANCELLED) -> None:
         if status not in TERMINAL_STATUSES:
             raise ValueError(f"{status.value} is not a terminal order status")
         with self._lock:
+            self._require_healthy()
             found = self._find_record(client_order_id)
-            if found is None:
+            if found is None or not found[1].open:
                 return
             found[1].open = False
-            self.store.save(self.state)
-            self.audit.append("order_closed", {"client_order_id": client_order_id, "status": status.value})
+            self._commit("order_closed", {"client_order_id": client_order_id, "status": status.value})
 
     # ------------------------------------------------------------ internals
+
+    def _save(self) -> None:
+        last = self.audit.last_seq
+        if last < self.state.audit_seq:
+            self._fail(f"audit log shrank to seq {last} below checkpoint {self.state.audit_seq} at runtime")
+            raise RiskStateError(self._fatal or "audit log truncated")
+        self.state.audit_seq = last
+        self.store.save(self.state)
+
+    def _transact(self, event: str, payload: dict[str, Any]) -> None:
+        """Write-ahead commit: persist mutation + pending marker, append audit, then clear the marker.
+
+        A crash or failure between the steps leaves ``pending`` on disk, which blocks trading at the
+        next start-up. The final save also checkpoints the audit ``seq`` including this record.
+        """
+        if self.state.pending:
+            raise RiskStateError(f"transaction {self.state.pending!r} is still pending; reconcile first")
+        self.state.pending = event
+        self._save()
+        self.audit.append(event, payload)
+        self.state.pending = None
+        self._save()
+
+    def _commit(self, event: str, payload: dict[str, Any]) -> None:
+        """Commit a lifecycle change; any failure latches the engine closed."""
+        if self._fatal:
+            raise RiskStateError(f"risk engine latched: {self._fatal}")
+        try:
+            self._transact(event, payload)
+        except Exception as exc:
+            self._fail(f"could not persist {event}: {exc}")
+            raise
 
     def _find_record(self, client_order_id: str) -> tuple[AccountState, OrderRecord] | None:
         for acct in self.state.accounts.values():
@@ -190,6 +359,21 @@ class DefaultRiskEngine:
             if record is not None:
                 return acct, record
         return None
+
+    def _risk_day(self, now: datetime) -> date:
+        boundary = self.config.portfolio.day_boundary
+        local = now.astimezone(self._portfolio_tz)
+        return (local - timedelta(hours=boundary.hour, minutes=boundary.minute)).date()
+
+    def _durable_missing(self) -> tuple[str, ...]:
+        missing = []
+        if self.store.path is None:
+            missing.append("state_path")
+        if self.audit.path is None:
+            missing.append("audit_log_path")
+        if self.kill_switch.state_path is None:
+            missing.append("kill_switch_state_path")
+        return tuple(missing)
 
     def _now_for(self, order: Order) -> datetime:
         if order.mode is TradingMode.BACKTEST and self.config.use_order_time_in_backtest:
@@ -204,53 +388,64 @@ class DefaultRiskEngine:
         rate = self._fx_rate(from_ccy, to_ccy)
         return rate if rate is not None and rate > 0 else None
 
-    def _sector(self, instrument: Instrument) -> str | None:
+    def _sector_of(self, key: str) -> str | None:
         sector_map = self.config.portfolio.sectors.sector_map
-        return sector_map.get(instrument_key(instrument).upper(), sector_map.get(instrument.symbol.upper()))
+        return sector_map.get(key.upper(), sector_map.get(key.split(":", 1)[-1].upper()))
 
-    def _valuation(self, account: AccountSnapshot, prices: dict[str, Decimal]
-                   ) -> tuple[dict[str, Decimal], dict[str, int], dict[str, Instrument], list[str]]:
+    def _valuation(self, account: AccountSnapshot, prices: dict[str, Decimal]) -> Valuation:
         values: dict[str, Decimal] = {}
         qty: dict[str, int] = {}
         instruments: dict[str, Instrument] = {}
-        warnings: list[str] = []
+        missing: list[str] = []
         for pos in account.positions:
             key = instrument_key(pos.instrument)
             if pos.quantity < 0:
                 raise ValueError(f"short position {key} ({pos.quantity}) in a long-only account")
+            if pos.quantity == 0:
+                continue
             price = lookup_price(prices, pos.instrument)
             if price is None or price <= 0:
                 price = pos.avg_cost
-                warnings.append(f"valuation: no price for {key}; using avg cost {pos.avg_cost}")
+                missing.append(key)
             fx = self._fx(pos.instrument.currency, account.currency)
             if fx is None:
                 raise ValueError(f"no FX rate {pos.instrument.currency}->{account.currency} to value {key}")
             values[key] = values.get(key, ZERO) + price * pos.quantity * fx
             qty[key] = qty.get(key, 0) + pos.quantity
             instruments[key] = pos.instrument
-        return values, qty, instruments, warnings
+        return values, qty, instruments, tuple(missing)
 
     def _observe(self, account: AccountSnapshot, prices: dict[str, Decimal], now: datetime
-                 ) -> tuple[PortfolioRiskStatus, tuple[dict[str, Decimal], dict[str, int], dict[str, Instrument]]]:
+                 ) -> tuple[PortfolioRiskStatus, Valuation]:
         cfg = self.config.portfolio
         acct = self.state.account(account.account_id)
-        today = now.astimezone(self._portfolio_tz).date()
+        today = self._risk_day(now)
         equity = account.equity
         if acct.sod_day != today:
-            acct.sod_day, acct.sod_equity = today, equity
+            earlier = [d for d in acct.equity_history if d < today]
+            if earlier:
+                acct.sod_equity, acct.sod_source = acct.equity_history[max(earlier)], "previous_observation"
+            else:
+                acct.sod_equity, acct.sod_source = equity, "first_observation"
+            acct.sod_day = today
         if equity > 0 and (acct.high_water_mark is None or equity > acct.high_water_mark):
             acct.high_water_mark, acct.high_water_mark_at = equity, now.isoformat()
         if equity > 0:
             acct.equity_history[today] = equity
             for old in sorted(acct.equity_history)[:-cfg.equity_history_days]:
                 del acct.equity_history[old]
-        self._expire_records(acct, now)
-        values, qty, instruments, warnings = self._valuation(account, prices)
+        self._prune_records(acct, now)
+        valuation = self._valuation(account, prices)
+        values, _, _, missing = valuation
+        warnings = [f"valuation: no price for {k}; valued at avg cost" for k in missing]
+        if acct.sod_source != "pinned":
+            warnings.append(f"daily loss baseline inferred ({acct.sod_source}); pin the broker's prior close "
+                            "with set_start_of_day_equity")
         gross = sum(values.values(), ZERO)
         sector_weights: dict[str, Decimal] = {}
         if equity > 0 and (cfg.sectors.sector_map or cfg.sectors.max_unclassified_weight is not None):
             for key, mv in values.items():
-                label = self._sector(instruments[key]) or "UNCLASSIFIED"
+                label = self._sector_of(key) or "UNCLASSIFIED"
                 sector_weights[label] = sector_weights.get(label, ZERO) + mv / equity
         status = evaluate_controls(
             account_id=account.account_id, equity=equity, high_water_mark=acct.high_water_mark,
@@ -266,24 +461,23 @@ class DefaultRiskEngine:
         if status.kill_switch_required and not self.kill_switch_active():
             reason = "; ".join(status.buy_block_reasons) or "portfolio control breach"
             self.kill_switch.activate(f"auto: {reason}", actor="risk_engine", source="portfolio_control")
-        return status, (values, qty, instruments)
+        return status, valuation
 
-    def _expire_records(self, acct: AccountState, now: datetime) -> None:
-        paths = self.config.paths
-        ttl = timedelta(hours=paths.reservation_ttl_hours)
-        retention = timedelta(days=paths.order_record_retention_days)
+    def _prune_records(self, acct: AccountState, now: datetime) -> None:
+        retention = timedelta(days=self.config.paths.order_record_retention_days)
         for cid, record in list(acct.orders.items()):
-            age = now - record.approved_at
-            if record.open and age > ttl:
-                record.open = False
-            if not record.open and age > retention:
+            if not record.open and now - record.approved_at > retention:
                 del acct.orders[cid]
+
+    def _reject_early(self, order: Order, account: AccountSnapshot, reason: str,
+                      metrics: dict[str, Any] | None = None, warnings: tuple[str, ...] = ()) -> RiskDecision:
+        decision = RiskDecision(False, order, (reason,))
+        self._safe_audit_decision(decision, account, metrics or {}, warnings)
+        return decision
 
     def _check(self, order: Order, account: AccountSnapshot, prices: dict[str, Decimal]) -> RiskDecision:
         if self._fatal:
-            decision = RiskDecision(False, order, (f"risk state unavailable: {self._fatal}",))
-            self._safe_audit_decision(decision, account, {}, ())
-            return decision
+            return self._reject_early(order, account, f"risk engine unavailable: {self._fatal}")
         ks: KillSwitchStatus | None
         try:
             ks = self.kill_switch.status()
@@ -291,18 +485,15 @@ class DefaultRiskEngine:
             ks = None
         if ks is None or ks.active:
             why = ks.reason if ks is not None else "status unavailable"
-            decision = RiskDecision(False, order, (f"kill switch active: {why}",))
-            self._safe_audit_decision(decision, account, {}, ())
-            return decision
+            return self._reject_early(order, account, f"kill switch active: {why}")
 
         now = self._now_for(order)
-        status, (values, held, instruments) = self._observe(account, prices, now)
+        status, valuation = self._observe(account, prices, now)
         if self.kill_switch_active():
-            decision = RiskDecision(False, order, (f"kill switch active: {self.kill_switch.status().reason}",))
-            self.store.save(self.state)
-            self._safe_audit_decision(decision, account, self._status_metrics(status), status.warnings)
-            return decision
-        ctx = self._context(order, account, prices, now, status, values, held, instruments)
+            self._save()
+            return self._reject_early(order, account, f"kill switch active: {self.kill_switch.status().reason}",
+                                      self._status_metrics(status), status.warnings)
+        ctx = self._context(order, account, prices, now, status, valuation)
 
         reasons = [r for rule in GATE_RULES for r in rule(ctx)]
         sizing_ready = ctx.unit_price is not None and ctx.fx is not None and ctx.equity > 0 and ctx.market is not None
@@ -332,23 +523,41 @@ class DefaultRiskEngine:
             decision = RiskDecision(True, order, tuple(text + list(status.warnings)), adjusted)
             self._record_approval(ctx, approved_qty, now)
         metrics = self._metrics(ctx, approved_qty)
+        acct = self.state.account(account.account_id)
+        self.state.pending = "decision"
         try:
-            self.store.save(self.state)
+            self._save()
         except Exception as exc:  # noqa: BLE001
-            if decision.approved:
-                self.state.account(account.account_id).orders.pop(order.client_order_id, None)
-            decision = RiskDecision(False, order, (f"risk state could not be persisted: {exc}",))
+            return self._rollback(decision, account, acct, metrics, status.warnings,
+                                  f"risk state could not be persisted: {exc}", audit=True)
         try:
             self.audit.append("decision", self._decision_payload(decision, account, metrics, status.warnings))
         except Exception as exc:  # noqa: BLE001
-            if decision.approved:
-                self.state.account(account.account_id).orders.pop(order.client_order_id, None)
-                try:
-                    self.store.save(self.state)
-                except Exception:  # noqa: BLE001
-                    self._fatal = "state save failed after audit failure"
-            decision = RiskDecision(False, order, (f"risk audit log unavailable: {exc}",))
+            return self._rollback(decision, account, acct, metrics, status.warnings,
+                                  f"risk audit log unavailable: {exc}", audit=False)
+        self.state.pending = None
+        try:
+            self._save()
+        except Exception as exc:  # noqa: BLE001
+            # The decision is audited and its record is durable (with the pending marker), so it stands;
+            # the engine stops approving until restart resolves the marker.
+            self._fail(f"risk state could not be persisted after audit: {exc}")
         return decision
+
+    def _rollback(self, decision: RiskDecision, account: AccountSnapshot, acct: AccountState,
+                  metrics: dict[str, Any], warnings: tuple[str, ...], reason: str, audit: bool) -> RiskDecision:
+        """Nothing was submitted: drop the reservation and turn the outcome into a rejection."""
+        if decision.approved:
+            acct.orders.pop(decision.order.client_order_id, None)
+        self.state.pending = None
+        try:
+            self._save()
+        except Exception:  # noqa: BLE001
+            self._fail(reason)
+        rejected = RiskDecision(False, decision.order, (reason,))
+        if audit:
+            self._safe_audit_decision(rejected, account, metrics, warnings)
+        return rejected
 
     def _max_quantity(self, ctx: CheckContext) -> int:
         lot = max(1, ctx.order.instrument.lot_size)
@@ -362,12 +571,18 @@ class DefaultRiskEngine:
         return lo * lot
 
     def _context(self, order: Order, account: AccountSnapshot, prices: dict[str, Decimal], now: datetime,
-                 status: PortfolioRiskStatus, values: dict[str, Decimal], held: dict[str, int],
-                 instruments: dict[str, Instrument]) -> CheckContext:
+                 status: PortfolioRiskStatus, valuation: Valuation) -> CheckContext:
+        values, held, _, missing = valuation
         acct = self.state.account(account.account_id)
         inst = order.instrument
         key = instrument_key(inst)
-        today = now.astimezone(self._portfolio_tz).date()
+        today = self._risk_day(now)
+        clock = self._clocks.get(inst.market)
+        market_day = now.astimezone(clock.tz).date() if clock is not None else today
+        if clock is not None and order.order_type is OrderType.MOO and not clock.in_session(now):
+            target = clock.next_open(now)  # MOO orders count against the session they will trade in
+            if target is not None:
+                market_day = target.date()
         market_cfg = self.config.markets.get(inst.market)
         ref = lookup_price(prices, inst)
         fx = self._fx(inst.currency, account.currency)
@@ -380,48 +595,57 @@ class DefaultRiskEngine:
             else:
                 unit_local = ref
         unit = unit_local * fx if unit_local is not None and fx is not None else None
-        sector = self._sector(inst)
+        sector = self._sector_of(key)
         open_records = [r for r in acct.orders.values() if r.remaining > 0]
+        stale_after = timedelta(hours=self.config.paths.stale_order_hours)
+        stale = tuple(r.client_order_id for r in open_records if now - r.approved_at > stale_after)
 
         def pending_value(r: OrderRecord) -> Decimal:
             return r.notional * r.remaining / r.quantity
 
-        def record_sector(r: OrderRecord) -> str | None:
-            sector_map = self.config.portfolio.sectors.sector_map
-            return sector_map.get(r.instrument_key.upper(), sector_map.get(r.symbol.upper()))
-
         buys = [r for r in open_records if r.side == Side.BUY.value]
+        sells = [r for r in open_records if r.side == Side.SELL.value and r.instrument_key == key]
         held_keys = {k for k, q in held.items() if q > 0}
         strategy_mv = ZERO
         for book_key, book_qty in acct.strategy_books.get(order.strategy_id, {}).items():
             if held.get(book_key):
                 strategy_mv += values[book_key] * min(book_qty, held[book_key]) / held[book_key]
-        sector_mv = sum((mv for k, mv in values.items() if self._sector(instruments[k]) == sector), ZERO)
-        today_records = [r for r in acct.orders.values() if r.trading_day == today]
+        unattributed: tuple[str, ...] = ()
+        if self.config.strategies.allocations:
+            unattributed = tuple(sorted(
+                k for k in held_keys
+                if held[k] > sum(book.get(k, 0) for book in acct.strategy_books.values())))
+        market_records = [r for r in acct.orders.values()
+                          if r.market == inst.market.value and r.trading_day == market_day]
         return CheckContext(
             order=order, account=account, config=self.config, now=now, today=today,
-            market=market_cfg, clock=self._clocks.get(inst.market), key=key,
+            market=market_cfg, clock=clock, key=key,
             ref_price_local=ref, fx=fx, unit_price_local=unit_local, unit_price=unit,
             equity=account.equity, cash=account.cash,
             held_qty=held.get(key, 0), instrument_mv=values.get(key, ZERO), gross_mv=sum(values.values(), ZERO),
             pending_buy_total=sum((pending_value(r) for r in buys), ZERO),
             pending_buy_instrument=sum((pending_value(r) for r in buys if r.instrument_key == key), ZERO),
             pending_buy_strategy=sum((pending_value(r) for r in buys if r.strategy_id == order.strategy_id), ZERO),
-            pending_buy_sector=sum((pending_value(r) for r in buys if record_sector(r) == sector), ZERO),
-            pending_sell_qty=sum(r.remaining for r in open_records
-                                 if r.side == Side.SELL.value and r.instrument_key == key),
+            pending_buy_sector=sum((pending_value(r) for r in buys if self._sector_of(r.instrument_key) == sector),
+                                   ZERO),
+            pending_sell_qty=sum(r.remaining for r in sells),
             reserved_cash=sum((r.est_cost * r.remaining / r.quantity for r in buys), ZERO),
-            orders_today=len(today_records),
-            turnover_today=sum((r.notional for r in today_records), ZERO),
+            orders_today=len(market_records),
+            turnover_today=sum((r.notional for r in market_records), ZERO),
             turnover_base=acct.sod_equity if acct.sod_equity and acct.sod_equity > 0 else account.equity,
-            strategy_mv=strategy_mv, sector=sector, sector_mv=sector_mv,
+            strategy_mv=strategy_mv, sector=sector,
+            sector_mv=sum((mv for k, mv in values.items() if self._sector_of(k) == sector), ZERO),
             position_count=len(held_keys),
             pending_new_instruments=len({r.instrument_key for r in buys} - held_keys),
             status=status, duplicate_reason=self._duplicate_reason(acct, account.account_id, order, now),
+            stale_orders=stale, missing_prices=missing, unattributed=unattributed,
+            strategy_book_qty=acct.book_quantity(order.strategy_id, key),
+            pending_sell_qty_strategy=sum(r.remaining for r in sells if r.strategy_id == order.strategy_id),
+            sod_source=acct.sod_source, market_day=market_day, durable_missing=self._durable_missing(),
         )
 
     def _duplicate_reason(self, acct: AccountState, account_id: str, order: Order, now: datetime) -> str | None:
-        if order.client_order_id in acct.orders:
+        if self._find_record(order.client_order_id) is not None:
             return f"duplicate: client_order_id {order.client_order_id!r} was already approved"
         window = timedelta(seconds=self.config.limits.duplicate_window_seconds)
         if window <= timedelta(0):
@@ -442,7 +666,7 @@ class DefaultRiskEngine:
             client_order_id=order.client_order_id, strategy_id=order.strategy_id,
             market=order.instrument.market.value, symbol=order.instrument.symbol, side=order.side.value,
             quantity=qty, order_type=order.order_type.value, limit_price=order.limit_price,
-            approved_at=now, trading_day=ctx.today, notional=notional,
+            approved_at=now, trading_day=ctx.market_day or ctx.today, notional=notional,
             est_cost=notional + fees if ctx.is_buy else fees,
             fingerprint=_fingerprint(ctx.account.account_id, order),
         )
@@ -461,11 +685,12 @@ class DefaultRiskEngine:
         qty = approved_qty if approved_qty is not None else ctx.order.quantity
         sized = ctx.unit_price is not None and ctx.fx is not None and ctx.market is not None and qty > 0
         metrics.update({
-            "now": ctx.now, "trading_day": ctx.today, "reference_price": ctx.ref_price_local, "fx": ctx.fx,
+            "now": ctx.now, "market_day": ctx.market_day, "reference_price": ctx.ref_price_local, "fx": ctx.fx,
             "unit_price": ctx.unit_price, "cash": ctx.cash, "reserved_cash": ctx.reserved_cash,
             "orders_today": ctx.orders_today, "turnover_today": ctx.turnover_today,
             "notional": ctx.notional(qty) if sized else None, "est_fees": ctx.fees(qty) if sized else None,
             "held_qty": ctx.held_qty, "pending_sell_qty": ctx.pending_sell_qty, "sector": ctx.sector,
+            "account_as_of": ctx.account.as_of, "sod_source": ctx.sod_source,
         })
         return metrics
 
@@ -485,8 +710,4 @@ class DefaultRiskEngine:
             pass
 
 
-def build_engine(config: RiskConfig, **kwargs: Any) -> DefaultRiskEngine:
-    return DefaultRiskEngine(config, **kwargs)
-
-
-__all__ = ["DefaultRiskEngine", "build_engine", "instrument_key", "lookup_price"]
+__all__ = ["DefaultRiskEngine", "instrument_key", "lookup_price"]

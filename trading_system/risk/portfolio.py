@@ -57,8 +57,11 @@ def vol_target_scale(returns: Sequence[float], cfg: VolTargetConfig) -> tuple[De
     realized = realized_annual_vol(window, cfg.annualization_days)
     if realized is None or realized <= 0:
         return ONE, realized
-    scale = Decimal(str(float(cfg.target_annual_vol) / realized)).quantize(_SIX, rounding=ROUND_DOWN)
-    return max(cfg.min_scale, min(ONE, scale)), realized
+    ratio = float(cfg.target_annual_vol) / realized
+    if ratio >= 1:
+        return ONE, realized
+    scale = Decimal(str(ratio)).quantize(_SIX, rounding=ROUND_DOWN)
+    return max(cfg.min_scale, scale), realized
 
 
 @dataclass(frozen=True)

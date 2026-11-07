@@ -16,6 +16,8 @@ Regulatory assumptions (verify before relying on any figure):
 
 The ledger is append-only JSONL and fails closed: malformed records, duplicate
 identifiers or remittances that would breach the annual limit raise errors.
+``record()`` takes an exclusive inter-process lock on a sibling ``<ledger>.lock``
+file and reloads the ledger from disk under it before checking and appending.
 """
 
 from __future__ import annotations
@@ -23,8 +25,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
-from collections.abc import Callable, Iterable
+import time
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -243,6 +248,72 @@ def _tcs_for(rate: Decimal, threshold: Decimal, before: Decimal, after: Decimal)
     return (rate * taxable).quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+@dataclass(frozen=True)
+class _TcsItem:
+    remitted_on: date
+    inr_amount: Decimal
+    purpose: str
+
+
+def _chronological(items: Iterable[_TcsItem]) -> list[_TcsItem]:
+    """Order by date; ties keep insertion order (sorted() is stable)."""
+    return sorted(items, key=lambda item: item.remitted_on)
+
+
+def _chronological_tcs_total(items: Iterable[_TcsItem], config: LRSConfig) -> Decimal:
+    cumulative = _ZERO
+    total = _ZERO.quantize(_CENT)
+    for item in _chronological(items):
+        before = cumulative
+        cumulative += item.inr_amount
+        total += _tcs_for(config.tcs_rate_for(item.purpose), config.tcs_threshold_inr, before, cumulative)
+    return total
+
+
+def _as_tcs_item(remittance: Remittance) -> _TcsItem:
+    return _TcsItem(remittance.remitted_on, remittance.inr_amount, remittance.purpose)
+
+
+def _lock_path(path: Path) -> Path:
+    return path.with_name(path.name + ".lock")
+
+
+@contextmanager
+def _exclusive_file_lock(lock_path: Path, timeout_s: float = 30.0) -> Iterator[None]:
+    """Hold an exclusive inter-process lock on ``lock_path`` (created if missing)."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            deadline = time.monotonic() + timeout_s
+            while True:
+                os.lseek(fd, 0, os.SEEK_SET)
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise LRSLedgerError(f"timed out acquiring ledger lock {lock_path}") from exc
+                    time.sleep(0.01)
+            try:
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 class LRSLedger:
     """Per-financial-year LRS usage and TCS estimates backed by an append-only JSONL file."""
 
@@ -261,7 +332,8 @@ class LRSLedger:
         self._entries: list[Remittance] = []
         self._ids: set[str] = set()
         if self._path is not None and self._path.exists():
-            self._load(self._path)
+            with _exclusive_file_lock(_lock_path(self._path)):
+                self._reload_locked(self._path)
 
     @property
     def config(self) -> LRSConfig:
@@ -324,14 +396,14 @@ class LRSLedger:
         if existing and remitted_on < max(r.remitted_on for r in existing):
             warnings.append(
                 "remittance is dated before an existing remittance in the same financial year; "
-                "summary TCS is re-attributed in chronological order"
+                "estimated TCS is the change in chronologically re-attributed FY TCS"
             )
 
-        tcs = (
-            _tcs_for(cfg.tcs_rate_for(purpose), cfg.tcs_threshold_inr, inr_before, inr_after)
-            if inr > 0
-            else _ZERO.quantize(_CENT)
-        )
+        tcs = _ZERO.quantize(_CENT)
+        if inr > 0:
+            current = [_as_tcs_item(r) for r in existing]
+            candidate = _TcsItem(remitted_on, inr, purpose)
+            tcs = _chronological_tcs_total([*current, candidate], cfg) - _chronological_tcs_total(current, cfg)
         return LRSCheck(
             allowed=not reasons,
             financial_year=fy,
@@ -349,34 +421,26 @@ class LRSLedger:
         if not isinstance(remittance, Remittance):
             raise TypeError(f"expected Remittance, got {type(remittance).__name__}")
         with self._lock:
-            if remittance.remittance_id in self._ids:
-                raise LRSLedgerError(f"duplicate remittance_id {remittance.remittance_id!r}")
-            result = self.check(
-                remittance.inr_amount,
-                remittance.usd_amount,
-                remittance.remitted_on,
-                remittance.purpose,
-            )
-            if not result.allowed:
-                raise LRSLimitError("; ".join(result.reasons))
-            if self._path is not None:
-                self._append(self._path, remittance)
-            self._entries.append(remittance)
-            self._ids.add(remittance.remittance_id)
-            return result
+            if self._path is None:
+                return self._record_locked(remittance, None)
+            with _exclusive_file_lock(_lock_path(self._path)):
+                self._reload_locked(self._path)
+                return self._record_locked(remittance, self._path)
+
+    def reload(self) -> None:
+        """Re-read the ledger file from disk under the inter-process lock."""
+        if self._path is None:
+            return
+        with self._lock, _exclusive_file_lock(_lock_path(self._path)):
+            self._reload_locked(self._path)
 
     def summary(self, financial_year: str) -> LRSSummary:
         cfg = self._config
         financial_year_bounds(financial_year, cfg.fy_start_month)
-        ordered = sorted(self._in_year(financial_year), key=lambda r: r.remitted_on)
-        inr_total = _ZERO
-        usd_total = _ZERO
-        tcs_total = _ZERO.quantize(_CENT)
-        for r in ordered:
-            before = inr_total
-            inr_total += r.inr_amount
-            usd_total += r.usd_amount
-            tcs_total += _tcs_for(cfg.tcs_rate_for(r.purpose), cfg.tcs_threshold_inr, before, inr_total)
+        entries = self._in_year(financial_year)
+        inr_total = sum((r.inr_amount for r in entries), _ZERO)
+        usd_total = sum((r.usd_amount for r in entries), _ZERO)
+        tcs_total = _chronological_tcs_total((_as_tcs_item(r) for r in entries), cfg)
         warnings = self._standing_warnings()
         if usd_total > cfg.annual_limit_usd:
             warnings.append(
@@ -385,7 +449,7 @@ class LRSLedger:
             )
         return LRSSummary(
             financial_year=financial_year,
-            remittance_count=len(ordered),
+            remittance_count=len(entries),
             usd_total=usd_total,
             usd_headroom=max(_ZERO, cfg.annual_limit_usd - usd_total),
             inr_total=inr_total,
@@ -405,21 +469,27 @@ class LRSLedger:
         start_month = self._config.fy_start_month
         return [r for r in self._entries if financial_year(r.remitted_on, start_month) == label]
 
-    def _load(self, path: Path) -> None:
-        with path.open("r", encoding="utf-8") as handle:
-            for lineno, line in enumerate(handle, start=1):
-                if not line.strip():
-                    continue
-                try:
-                    remittance = _parse_line(line)
-                except (ValueError, TypeError, KeyError, InvalidOperation) as exc:
-                    raise LRSLedgerError(f"{path}: malformed ledger line {lineno}: {exc}") from exc
-                if remittance.remittance_id in self._ids:
-                    raise LRSLedgerError(
-                        f"{path}: duplicate remittance_id {remittance.remittance_id!r} on line {lineno}"
-                    )
-                self._entries.append(remittance)
-                self._ids.add(remittance.remittance_id)
+    def _record_locked(self, remittance: Remittance, path: Path | None) -> LRSCheck:
+        if remittance.remittance_id in self._ids:
+            raise LRSLedgerError(f"duplicate remittance_id {remittance.remittance_id!r}")
+        result = self.check(
+            remittance.inr_amount,
+            remittance.usd_amount,
+            remittance.remitted_on,
+            remittance.purpose,
+        )
+        if not result.allowed:
+            raise LRSLimitError("; ".join(result.reasons))
+        if path is not None:
+            self._append(path, remittance)
+        self._entries.append(remittance)
+        self._ids.add(remittance.remittance_id)
+        return result
+
+    def _reload_locked(self, path: Path) -> None:
+        entries = _read_ledger(path) if path.exists() else []
+        self._entries = entries
+        self._ids = {r.remittance_id for r in entries}
 
     @staticmethod
     def _append(path: Path, remittance: Remittance) -> None:
@@ -437,6 +507,26 @@ class LRSLedger:
             handle.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
+
+
+def _read_ledger(path: Path) -> list[Remittance]:
+    entries: list[Remittance] = []
+    ids: set[str] = set()
+    with path.open("r", encoding="utf-8") as handle:
+        for lineno, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                remittance = _parse_line(line)
+            except (ValueError, TypeError, KeyError, InvalidOperation) as exc:
+                raise LRSLedgerError(f"{path}: malformed ledger line {lineno}: {exc}") from exc
+            if remittance.remittance_id in ids:
+                raise LRSLedgerError(
+                    f"{path}: duplicate remittance_id {remittance.remittance_id!r} on line {lineno}"
+                )
+            entries.append(remittance)
+            ids.add(remittance.remittance_id)
+    return entries
 
 
 def _parse_line(line: str) -> Remittance:

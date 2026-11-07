@@ -444,13 +444,108 @@ def test_on_order_closed_rejects_non_terminal_status():
         env.engine.on_order_closed("x", OrderStatus.SUBMITTED)
 
 
-def test_reservations_expire_after_ttl():
-    env = Env({"paths": {"reservation_ttl_hours": 1}})
+def test_stale_open_orders_block_until_reconciled():
+    env = Env({"paths": {"stale_order_hours": 1}})
     acct = env.account(cash=1000, positions=(position(TCS, 9990),))
-    assert env.check(env.order(qty=10), acct).approved
-    assert not env.check(env.order(qty=1), acct).approved
+    first = env.order(qty=10)
+    assert env.check(first, acct).approved
     env.now = NOW + timedelta(hours=1, seconds=1)
-    assert env.check(env.order(qty=10, created=env.now), acct).approved
+    fresh = env.account(cash=1000, positions=(position(TCS, 9990),))
+    d = env.check(env.order(qty=1, side=Side.SELL, instrument=TCS, created=env.now), fresh)
+    assert not d.approved and "reconciliation required" in reasons_text(d)
+    env.engine.on_order_closed(first.client_order_id, OrderStatus.EXPIRED)
+    assert env.check(env.order(qty=10, created=env.now), fresh).approved
+
+
+@pytest.mark.parametrize("age_s,ok", [(300, True), (301, False), (-60, True), (-61, False)])
+def test_account_snapshot_freshness(age_s, ok):
+    env = Env()
+    acct = env.account()
+    from dataclasses import replace
+    d = env.check(account=replace(acct, as_of=NOW - timedelta(seconds=age_s)))
+    assert d.approved is ok
+    if not ok:
+        assert "account snapshot" in reasons_text(d)
+
+
+def test_naive_account_snapshot_rejected():
+    from dataclasses import replace
+    env = Env()
+    d = env.check(account=replace(env.account(), as_of=datetime(2026, 11, 9, 5, 0)))
+    assert not d.approved and "timezone-aware" in reasons_text(d)
+
+
+def test_backtest_skips_snapshot_freshness():
+    from dataclasses import replace
+    env = Env(now=_at(2030, 1, 1))
+    acct = replace(env.account(mode=TradingMode.BACKTEST), as_of=_at(2020, 1, 1))
+    assert env.check(env.order(mode=TradingMode.BACKTEST, created=NOW), acct).approved
+
+
+@pytest.mark.parametrize("overrides,kwargs,ok", [
+    ({}, {}, False),
+    ({}, {"trading_day": lambda m, d: True}, True),
+    ({"markets": {"IN": {"holidays": ["2026-11-10"]}}}, {}, True),
+    ({"markets": {"IN": {"holidays": ["2025-11-10"]}}}, {}, False),
+    ({"markets": {"IN": {"enforce_hours": False}}}, {}, True),
+])
+def test_calendar_required_in_paper_mode(overrides, kwargs, ok):
+    env = Env({"require_calendar_in": ["PAPER", "SANDBOX", "LIVE"], **overrides}, **kwargs)
+    d = env.check()
+    assert d.approved is ok
+    if not ok:
+        assert "calendar:" in reasons_text(d)
+
+
+def test_calendar_not_required_for_backtest():
+    env = Env({"require_calendar_in": ["PAPER", "LIVE"]})
+    assert env.check(env.order(mode=TradingMode.BACKTEST), env.account(mode=TradingMode.BACKTEST)).approved
+
+
+def test_order_count_uses_exchange_session_day():
+    """A U.S. session spans midnight IST; both orders belong to the same NYSE day."""
+    before = _at(2026, 11, 9, 18, 25)   # 23:55 IST, 13:25 EST
+    after = _at(2026, 11, 9, 18, 35)    # 00:05 IST next day, 13:35 EST
+    env = Env({"limits": {"max_orders_per_day": 1}}, now=before)
+    usd = dict(currency="USD", cash=100_000)
+    assert env.check(env.order(instrument=SPY, limit="500.00"), env.account(**usd)).approved
+    env.now = after
+    d = env.check(env.order(instrument=SPY, limit="500.00", created=after), env.account(**usd))
+    assert not d.approved and "order count" in reasons_text(d)
+
+
+def test_order_count_is_per_market():
+    env = Env({"limits": {"max_orders_per_day": 1}}, now=_at(2026, 11, 9, 9, 0),
+              fx_rate=lambda a, b: Decimal("85"))
+    assert env.check(env.order(created=env.now)).approved
+    env.now = _at(2026, 11, 9, 15, 0)
+    assert env.check(env.order(instrument=SPY, limit="500.00", created=env.now)).approved
+
+
+@pytest.mark.parametrize("lead_hours,ok", [("66", False), ("66.5", True)])
+def test_moo_lead_uses_elapsed_time_across_dst(lead_hours, ok):
+    friday_close = _at(2026, 10, 30, 20, 0)   # 16:00 EDT; DST ends Sun 1 Nov; Monday open 14:30 UTC
+    env = Env({"markets": {"US": {"moo_max_lead_hours": lead_hours}}}, now=friday_close)
+    d = env.check(env.order(instrument=SPY, order_type=OrderType.MOO, limit=None),
+                  env.account(currency="USD", cash=100_000))
+    assert d.approved is ok, d.reasons
+
+
+def test_moo_orders_count_against_target_session():
+    friday_evening = _at(2026, 11, 6, 12, 0)   # 17:30 IST Friday -> targets Monday 9 Nov
+    env = Env({"limits": {"max_orders_per_day": 1}}, now=friday_evening)
+    assert env.check(env.order(order_type=OrderType.MOO, limit=None)).approved
+    env.now = _at(2026, 11, 9, 1, 0)           # Monday 06:30 IST pre-market, same target session
+    d = env.check(env.order(order_type=OrderType.MOO, limit=None, created=env.now))
+    assert not d.approved and "2026-11-09" in reasons_text(d)
+
+
+def test_moo_calendar_must_cover_target_session_year():
+    new_year_eve = _at(2026, 12, 31, 12, 0)    # Thursday 17:30 IST -> next open in 2027
+    env = Env({"require_calendar_in": ["PAPER"], "markets": {"IN": {"holidays": ["2026-12-25"]}}},
+              now=new_year_eve)
+    d = env.check(env.order(order_type=OrderType.MOO, limit=None))
+    assert not d.approved and "holiday calendar for 2027" in reasons_text(d)
 
 
 def test_negative_cash_blocks_buys_but_not_sells():
@@ -524,6 +619,26 @@ def test_strategy_book_tracks_fills():
     assert env.check(env.order(qty=400), acct).approved
     assert not env.check(env.order(qty=1), acct).approved
     assert env.check(env.order(qty=1000, strategy="s2"), acct).approved
+
+
+def test_unattributed_holdings_block_buys_until_attributed():
+    env = Env({"strategies": {"allocations": {"s1": "0.5", "s2": "0.5"}}})
+    acct = env.account(cash=990_000, positions=(position(INFY, 100),))
+    d = env.check(env.order(instrument=TCS), acct)
+    assert not d.approved and "not attributed" in reasons_text(d)
+    env.engine.attribute_position("acct", "s1", "IN:INFY", 100, "seed pre-existing holding", "harsh")
+    assert env.check(env.order(instrument=TCS), acct).approved
+
+
+@pytest.mark.parametrize("strategy,qty,ok", [("s1", 100, True), ("s1", 101, False), ("s2", 1, False)])
+def test_sells_limited_to_strategy_book(strategy, qty, ok):
+    env = Env({"strategies": {"allocations": {"s1": "0.5", "s2": "0.5"}}})
+    env.engine.attribute_position("acct", "s1", "IN:INFY", 100, "seed pre-existing holding", "harsh")
+    acct = env.account(cash=990_000, positions=(position(INFY, 100),))
+    d = env.check(env.order(qty=qty, side=Side.SELL, strategy=strategy), acct)
+    assert d.approved is ok
+    if not ok:
+        assert "no shorting" in reasons_text(d) or "strategy book" in reasons_text(d)
 
 
 # ------------------------------------------------------------------ sector & concentration

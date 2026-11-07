@@ -15,13 +15,14 @@ from __future__ import annotations
 import json
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ._io import atomic_write_json
+from ._io import LockTimeout, atomic_write_json, file_lock
 from .audit import RiskAuditLog
 
 MIN_RESET_REASON_LENGTH = 5
@@ -54,12 +55,17 @@ class KillSwitch:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.RLock()
         self._memory: dict[str, Any] = {"active": False}
+        self._seen_file = False
 
     def _read(self) -> dict[str, Any]:
         if self.state_path is None:
             return dict(self._memory)
         if not self.state_path.exists():
+            if self._seen_file:
+                return {"active": True, "reason": f"kill switch state file {self.state_path} disappeared; "
+                        "failing closed", "source": "missing_state", "_corrupt": True}
             return {"active": False}
+        self._seen_file = True
         try:
             data = json.loads(self.state_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or not isinstance(data.get("active"), bool):
@@ -74,6 +80,7 @@ class KillSwitch:
             self._memory = dict(data)
         else:
             atomic_write_json(self.state_path, data)
+            self._seen_file = True
 
     def _flag_reason(self) -> str | None:
         if self.flag_path is None or not self.flag_path.exists():
@@ -108,20 +115,23 @@ class KillSwitch:
     def activate(self, reason: str, actor: str = "system", source: str = "programmatic") -> KillSwitchStatus:
         if not reason or not reason.strip():
             raise KillSwitchError("kill switch activation requires a reason")
-        with self._lock:
-            current = self._read()
-            if current.get("active") and not current.get("_corrupt"):
-                return self._status_from(current)
-            data = {k: v for k, v in current.items() if k.startswith("last_reset")}
-            data.update({
-                "active": True, "reason": reason.strip(), "source": source,
-                "activated_at": self._clock().isoformat(), "activated_by": actor,
-            })
-            self._write(data)
-            if self._audit is not None:
-                self._audit.append("kill_switch_activated",
-                                   {"reason": reason.strip(), "actor": actor, "source": source})
-            return self._status_from(data)
+        with self._transition():
+            return self._activate_locked(reason, actor, source)
+
+    def _activate_locked(self, reason: str, actor: str, source: str) -> KillSwitchStatus:
+        current = self._read()
+        if current.get("active") and not current.get("_corrupt"):
+            return self._status_from(current)
+        data = {k: v for k, v in current.items() if k.startswith("last_reset")}
+        data.update({
+            "active": True, "reason": reason.strip(), "source": source,
+            "activated_at": self._clock().isoformat(), "activated_by": actor,
+        })
+        self._write(data)
+        if self._audit is not None:
+            self._audit.append("kill_switch_activated",
+                               {"reason": reason.strip(), "actor": actor, "source": source})
+        return self._status_from(data)
 
     def reset(self, reason: str, actor: str) -> KillSwitchStatus:
         reason = (reason or "").strip()
@@ -130,20 +140,15 @@ class KillSwitch:
             raise KillSwitchError(f"reset requires an explicit reason of at least {MIN_RESET_REASON_LENGTH} characters")
         if not actor:
             raise KillSwitchError("reset requires the operator name (actor)")
-        with self._lock:
+        with self._transition():
             previous = self._read()
-            if self.flag_path is not None and self.flag_path.exists():
-                try:
-                    self.flag_path.unlink()
-                except OSError as exc:
-                    raise KillSwitchError(f"cannot remove flag file {self.flag_path}: {exc}") from exc
             data = {
                 "active": False,
                 "last_reset_at": self._clock().isoformat(),
                 "last_reset_by": actor,
                 "last_reset_reason": reason,
             }
-            self._write(data)
+            # Audit before clearing: if the audit append fails the switch stays active.
             if self._audit is not None:
                 self._audit.append("kill_switch_reset", {
                     "reason": reason, "actor": actor,
@@ -151,7 +156,45 @@ class KillSwitch:
                     "previous_reason": previous.get("reason"),
                     "previous_source": previous.get("source"),
                 })
+            if self.flag_path is not None and self.flag_path.exists():
+                try:
+                    self.flag_path.unlink()
+                except OSError as exc:
+                    raise KillSwitchError(f"cannot remove flag file {self.flag_path}: {exc}") from exc
+            try:
+                self._write(data)
+            except OSError as exc:
+                if self._audit is not None:
+                    self._audit.append("kill_switch_reset_failed", {"reason": str(exc), "actor": actor})
+                raise KillSwitchError(f"reset not applied, kill switch remains active: {exc}") from exc
             return self._status_from(data)
+
+    def initialize(self, prior_run: bool) -> None:
+        """Create the state file on first run; if it vanished after a prior run, latch active."""
+        if self.state_path is None:
+            return
+        with self._transition():
+            if self.state_path.exists():
+                self._seen_file = True
+                return
+            if prior_run:
+                self._activate_locked(f"kill switch state file {self.state_path} missing after a prior run; "
+                                      "verify nothing was lost, then reset", "risk_engine", "missing_state")
+            else:
+                self._write({"active": False, "initialized_at": self._clock().isoformat()})
+
+    @contextmanager
+    def _transition(self) -> Iterator[None]:
+        """Serialise state transitions across threads and processes (lock order: switch, then audit)."""
+        with self._lock:
+            if self.state_path is None:
+                yield
+                return
+            try:
+                with file_lock(f"{self.state_path}.lock"):
+                    yield
+            except LockTimeout as exc:
+                raise KillSwitchError(str(exc)) from exc
 
     @staticmethod
     def _status_from(data: dict[str, Any]) -> KillSwitchStatus:
