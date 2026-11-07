@@ -55,8 +55,8 @@ class QualityPolicy:
     max_stale_sessions: int = 0         # last bar may lag the last completed session by this many
     flat_run_sessions: int = 5          # identical close + zero volume run length that warns
     zero_volume_fail_sessions: int = 5  # trailing zero-volume bars that fail (suspended / illiquid)
-    jump_up: float = 0.5                # research thresholds for unexplained daily moves
-    jump_down: float = -0.6
+    jump_up: float = 0.5                # unexplained daily moves (research used +50%/-60%;
+    jump_down: float = -0.45            # -45% so an unadjusted 2:1 split is always caught)
     ohlc_tolerance: float = 0.005
     adjustment_tolerance: float = 0.002
     unexplained_adjustment_fail: float = 0.10
@@ -495,11 +495,11 @@ class QualityGatedProvider(CalendarMixin):
         reference_frame, reference_name = None, "reference"
         notes: list[CheckResult] = []
         if self.reference is not None and len(frame):
-            sessions = calendar.sessions(frame.index[0].date(), frame.index[-1].date())
-            ref_start = sessions[-self.reference_window_sessions] if len(sessions) >= self.reference_window_sessions \
-                else frame.index[0].date()
             reference_name = getattr(self.reference, "name", "reference")
             try:
+                sessions = calendar.sessions(frame.index[0].date(), frame.index[-1].date())
+                ref_start = sessions[-self.reference_window_sessions] \
+                    if len(sessions) >= self.reference_window_sessions else frame.index[0].date()
                 reference_frame = self.reference.get_daily_bars(instrument, ref_start, frame.index[-1].date())
                 reference_name = str(reference_frame.attrs.get("provenance", {}).get("source", reference_name))
             except DataError as exc:

@@ -90,7 +90,7 @@ class BaseProvider(CalendarMixin, ABC):
             frame, provenance,
             symbol=instrument.symbol, market=instrument.market.value,
             corporate_actions=None if result.actions is None else [
-                a for a in result.actions if start - timedelta(days=7) <= a.ex_date <= end],
+                a for a in result.actions if start - timedelta(days=7) <= a.ex_date <= effective_end],
             rejected_non_session_dates=rejected, dropped_unfinished=dropped_unfinished,
         )
 
