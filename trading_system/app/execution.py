@@ -29,6 +29,8 @@ from .corporate_actions import describe_frozen
 
 log = logging.getLogger("trading_system.app.execution")
 OPEN = frozenset({OrderStatus.NEW, OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED})
+SETTLED_META = "paper_settled_through"
+MAX_CATCHUP_SESSIONS = 5  # replay at most a week of missed paper sessions; older orders are cancelled
 
 
 class PlanningError(RuntimeError):
@@ -134,9 +136,10 @@ class Settler:
     3. Holdings maintenance (``CorporateActionProcessor``): paper - migrate renamed symbols and apply
        splits/bonuses and cash dividends with ex-date on/before ``session_date`` (before the open, so
        a sale at the ex-date open still collects the dividend); real brokers - report only.
-    4. Paper only: cancel orders whose intended session already passed (missed fills are never backdated),
-       simulate ``session_date``'s open with real bars (MOO fill at the open + slippage + statutory costs),
-       mark positions at the close, and expire anything unfilled (MOO is a day order).
+    4. Paper only: replay every session since the last settled one (bounded catch-up, e.g. after the
+       machine slept) in order: simulate the open with real bars (MOO fill at the open + slippage +
+       statutory costs), mark positions at the close and expire anything unfilled (MOO is a day order).
+       Orders older than the catch-up horizon are cancelled as missed, never filled late.
     5. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
     """
 
@@ -193,6 +196,28 @@ class Settler:
                                     int(vol) if vol == vol and vol is not None else None)
         return bars
 
+    def _maintain(self, day: date, out: dict[str, Any]) -> None:
+        # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run).
+        maintained = dict(self.holdings.process(day))
+        out["cancelled"] += len(maintained.get("cancelled", []))
+        for key in ("renames", "actions", "reported"):
+            if maintained.get(key):
+                out.setdefault(f"corporate_{key}", []).extend(maintained[key])
+
+    def _sessions_to_simulate(self, session_date: date) -> list[date]:
+        """Sessions after the last settled one up to ``session_date`` (bounded catch-up)."""
+        last = self.oms.store.meta(SETTLED_META)
+        if last is None:
+            return [session_date]
+        last_day = date.fromisoformat(last)
+        if last_day >= session_date:
+            return []
+        sessions = [s for s in self.provider.trading_calendar(self.market, last_day + timedelta(days=1),
+                                                              session_date) if s <= session_date]
+        if session_date not in sessions:
+            sessions.append(session_date)
+        return sorted(sessions)[-MAX_CATCHUP_SESSIONS:]
+
     def settle(self, market: Market, session_date: date) -> dict[str, Any]:
         out: dict[str, Any] = {"fills": 0, "expired": 0, "cancelled": 0}
         self.oms.initialize_ledger()
@@ -203,31 +228,38 @@ class Settler:
             out["cancelled"] += len(cancelled)
             out["kill_switch"] = "active: open orders cancelled before the session"
         broker = self.oms.broker
-        if isinstance(broker, PaperBroker):
-            for record in self.oms.store.orders(OPEN):
-                if record.order.created_at < self._session_open(self._previous_session(session_date)):
-                    self.oms.cancel(record.client_order_id, f"missed its intended session (before {session_date})")
-                    out["cancelled"] += 1
-        if self.holdings is not None:
-            # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run).
-            maintained = dict(self.holdings.process(session_date))
-            out["cancelled"] += len(maintained.get("cancelled", []))
-            for key in ("renames", "actions", "reported"):
-                if maintained.get(key):
-                    out[f"corporate_{key}"] = maintained[key]
-        if isinstance(broker, PaperBroker):
-            open_at = self._session_open(session_date)
-            symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
-            symbols |= {p.instrument.symbol for p in broker.get_account().positions}
-            bars = self._bars(symbols, session_date)
-            missing = sorted(s for s in symbols if s not in bars)
-            if missing:
-                out["missing_bars"] = missing
-            fills = broker.process_session(open_at, bars)
-            out["fills"] = len(fills)
-            expired = broker.expire_open_orders(f"MOO not filled at the {session_date} open",
-                                                created_before=open_at)
-            out["expired"] = len(expired)
+        if not isinstance(broker, PaperBroker):
+            if self.holdings is not None:
+                self._maintain(session_date, out)
+        else:
+            sessions = self._sessions_to_simulate(session_date)
+            out["simulated_sessions"] = [s.isoformat() for s in sessions]
+            if sessions:
+                # Orders older than the catch-up horizon missed their open long ago: never backdated.
+                horizon = self._session_open(self._previous_session(sessions[0]))
+                for record in self.oms.store.orders(OPEN):
+                    if record.order.created_at < horizon:
+                        self.oms.cancel(record.client_order_id,
+                                        f"missed its intended session (before {sessions[0]})")
+                        out["cancelled"] += 1
+            missing_all: set[str] = set()
+            for day in sessions:
+                # A real broker fills MOO orders at the open whether or not this machine was awake, so
+                # sessions missed while asleep are replayed in order with their real bars.
+                if self.holdings is not None:
+                    self._maintain(day, out)
+                open_at = self._session_open(day)
+                symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
+                symbols |= {p.instrument.symbol for p in broker.get_account().positions}
+                bars = self._bars(symbols, day)
+                missing_all |= {s for s in symbols if s not in bars}
+                out["fills"] += len(broker.process_session(open_at, bars))
+                out["expired"] += len(broker.expire_open_orders(f"MOO not filled at the {day} open",
+                                                                created_before=open_at))
+            if missing_all:
+                out["missing_bars"] = sorted(missing_all)
+            if sessions:
+                self.oms.store.set_meta(SETTLED_META, session_date.isoformat())
         sync = self.oms.sync()
         if sync.errors:
             out["sync_errors"] = list(sync.errors)
