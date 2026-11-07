@@ -94,11 +94,13 @@ class SyntheticPriceSource:
 
 
 class TargetWeightPlanner:
-    """Simple rebalance planner: target notional / price, rounded down to lot size, MOO orders."""
+    """Simple rebalance planner: target notional / price, rounded down to lot size, MOO orders.
+
+    Client order ids are deterministic per day/symbol/side so a broker can reject duplicates.
+    """
 
     def __init__(self, min_trade_value: Decimal = Decimal("0")) -> None:
         self.min_trade_value = min_trade_value
-        self._seq = 0
 
     def plan(self, targets: Sequence[TargetWeight], account: AccountSnapshot, prices: Mapping[str, Decimal],
              *, as_of: datetime, mode: TradingMode) -> list[Order]:
@@ -122,8 +124,7 @@ class TargetWeightPlanner:
             delta = target_qty - (held[sym].quantity if sym in held else 0)
             if delta == 0 or abs(delta) * price < self.min_trade_value:
                 continue
-            self._seq += 1
-            orders.append(Order(f"{as_of:%Y%m%d}-{sym}-{self._seq}", "planner", inst,
+            orders.append(Order(f"{as_of:%Y%m%d}-{sym}-{'B' if delta > 0 else 'S'}", "planner", inst,
                                 Side.BUY if delta > 0 else Side.SELL, abs(delta), OrderType.MOO, None, as_of, mode))
         return orders
 

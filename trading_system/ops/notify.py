@@ -193,31 +193,41 @@ class MemoryNotifier:
 
 
 def build_notifier(settings: Settings, secrets: SecretProvider | None = None, *,
-                   stream: TextIO | None = None) -> CompositeNotifier:
+                   stream: TextIO | None = None, strict: bool = True) -> CompositeNotifier:
+    """Build configured channels. ``strict=False`` skips channels whose secrets are missing (with a warning)."""
     n = settings.notifications
     secrets = secrets or settings.secret_provider()
     channels: list[Notifier] = []
     for ch in n.channels:
-        if ch == "console":
-            channels.append(LevelFilter(ConsoleNotifier(stream), n.min_level))
-        elif ch == "file":
-            channels.append(LevelFilter(FileNotifier(n.file_path), n.min_level))
-        elif ch == "email":
-            e = n.email
-            channels.append(LevelFilter(EmailNotifier(
-                host=e.smtp_host, port=e.smtp_port, sender=e.sender, recipients=e.recipients,
-                username=secrets.get(e.username_secret) or e.sender, password=secrets.require(e.password_secret),
-                use_tls=e.use_tls, use_ssl=e.use_ssl, timeout=e.timeout_seconds,
-            ), max(n.min_level, e.min_level, key=level_value)))
-        elif ch == "webhook":
-            w = n.webhook
-            channels.append(LevelFilter(WebhookNotifier(
-                secrets.require(w.url_secret), format=w.format, timeout=w.timeout_seconds, retries=w.retries,
-                source=f"trading-system/{settings.environment}",
-            ), max(n.min_level, w.min_level, key=level_value)))
-        else:  # pragma: no cover - guarded by config validation
-            raise ConfigError(f"unknown channel {ch}")
+        try:
+            channels.append(_build_channel(ch, settings, secrets, stream))
+        except (ConfigError, ValueError) as exc:
+            if strict:
+                raise
+            log.warning("notification channel %s disabled: %s", ch, exc)
     return CompositeNotifier(channels)
+
+
+def _build_channel(ch: str, settings: Settings, secrets: SecretProvider, stream: TextIO | None) -> Notifier:
+    n = settings.notifications
+    if ch == "console":
+        return LevelFilter(ConsoleNotifier(stream), n.min_level)
+    if ch == "file":
+        return LevelFilter(FileNotifier(n.file_path), n.min_level)
+    if ch == "email":
+        e = n.email
+        return LevelFilter(EmailNotifier(
+            host=e.smtp_host, port=e.smtp_port, sender=e.sender, recipients=e.recipients,
+            username=secrets.get(e.username_secret) or e.sender, password=secrets.require(e.password_secret),
+            use_tls=e.use_tls, use_ssl=e.use_ssl, timeout=e.timeout_seconds,
+        ), max(n.min_level, e.min_level, key=level_value))
+    if ch == "webhook":
+        w = n.webhook
+        return LevelFilter(WebhookNotifier(
+            secrets.require(w.url_secret), format=w.format, timeout=w.timeout_seconds, retries=w.retries,
+            source=f"trading-system/{settings.environment}",
+        ), max(n.min_level, w.min_level, key=level_value))
+    raise ConfigError(f"unknown channel {ch}")  # pragma: no cover - guarded by config validation
 
 
 class AlertManager:

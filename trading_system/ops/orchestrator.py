@@ -81,8 +81,6 @@ class Orchestrator:
         steps_factory: Callable[[], Sequence[Step]] = default_steps,
         on_finished: Callable[[RunOutcome], None] | None = None,
     ) -> None:
-        if settings.mode is TradingMode.LIVE and not settings.allow_live:
-            raise ConfigError("refusing to orchestrate LIVE mode without trading.allow_live = true")
         self.settings = settings
         self.store = store
         self.alerts = alerts
@@ -112,9 +110,17 @@ class Orchestrator:
             decision = due_decision(sched, self.calendar, now)
             if not decision.due:
                 return None, decision.reason
-            if decision.session_date and self.store.has_succeeded("daily", market.value, decision.session_date,
-                                                                  self.mode.value):
-                return None, f"session {decision.session_date} already completed"
+            if decision.session_date:
+                for dead in self.store.reap_stale(kind="daily", market=market.value,
+                                                  session_date=decision.session_date, mode=self.mode.value,
+                                                  stale_after=self.settings.lock_stale_after):
+                    self._alert_abandoned(market, dead.run_id, decision.session_date, dead.orders_submitted)
+                settled = self.store.session_settled("daily", market.value, decision.session_date, self.mode.value)
+                if settled == "succeeded":
+                    return None, f"session {decision.session_date} already completed"
+                if settled == "orders_submitted":
+                    return None, (f"session {decision.session_date}: orders already submitted by an earlier "
+                                  f"attempt; automatic retry disabled (reconcile, then --force if needed)")
             return decision.session_date, "due"
         session = latest_session(sched, self.calendar, now)
         return session, "latest completed session" if session else "no recent trading session"
@@ -159,6 +165,13 @@ class Orchestrator:
             return self.components_factory(self.settings, market, session_date=session_date)  # type: ignore[call-arg]
         return self.components_factory(self.settings, market)
 
+    def _alert_abandoned(self, market: Market, run_id: str, session_date: date, orders_submitted: bool) -> None:
+        error = ("previous run stopped heartbeating AFTER submitting orders; marked abandoned. Reconcile with the "
+                 "broker before any --force re-run" if orders_submitted
+                 else "previous run stopped heartbeating; marked abandoned")
+        self.alerts.failure(market=market.value, run_id=run_id, step="(abandoned)", error=error,
+                            session_date=session_date)
+
     def _skip(self, kind: str, market: Market, session_date: date | None, reason: str) -> RunOutcome:
         run_id = new_run_id(kind, market.value, self.clock())
         self.store.record_skip(run_id=run_id, kind=kind, market=market.value, session_date=session_date,
@@ -168,6 +181,8 @@ class Orchestrator:
 
     def _execute(self, kind: str, market: Market, session_date: date, steps: Sequence[Step], *, force: bool,
                  dry_run: bool, notify_summary: bool = True) -> RunOutcome:
+        if self.mode is TradingMode.LIVE and not self.settings.allow_live:
+            raise ConfigError("refusing to run in LIVE mode without trading.allow_live = true")
         started = self.clock()
         run_id = new_run_id(kind, market.value, started)
         with log_context(run_id=run_id, market=market.value, kind=kind, session_date=session_date.isoformat(),
@@ -175,18 +190,24 @@ class Orchestrator:
             lock = self.store.acquire_run(run_id=run_id, kind=kind, market=market.value, session_date=session_date,
                                           mode=self.mode.value, stale_after=self.settings.lock_stale_after,
                                           force=force)
+            if lock.takeover_of:
+                log.warning("took over stale run %s", lock.takeover_of)
+                prior = self.store.get_run(lock.takeover_of)
+                self._alert_abandoned(market, lock.takeover_of, session_date,
+                                      bool(prior and prior.orders_submitted))
             if not lock.acquired:
                 reason = f"{lock.reason} (run {lock.existing_run_id})"
                 log.info("run not started: %s", reason)
                 if lock.reason == "in_progress":
                     self.alerts.info("Run already in progress; duplicate trigger ignored", reason,
                                      market=market.value)
+                if lock.reason == "orders_already_submitted":
+                    self.alerts.failure(
+                        market=market.value, run_id=lock.existing_run_id, step="(retry refused)",
+                        error="orders were already submitted for this session; reconcile, then use --force "
+                              "only after verifying positions", session_date=session_date)
+                    return RunOutcome(BLOCKED, kind, market.value, None, session_date, reason)
                 return RunOutcome(SKIPPED, kind, market.value, None, session_date, reason)
-            if lock.takeover_of:
-                log.warning("took over stale run %s", lock.takeover_of)
-                self.alerts.failure(market=market.value, run_id=lock.takeover_of, step="(abandoned)",
-                                    error="previous run stopped heartbeating; marked abandoned",
-                                    session_date=session_date)
             log.info("run started", extra={"force": force, "dry_run": dry_run})
             if self.heartbeat is not None:
                 self.heartbeat.beat("running", run_id=run_id, market=market.value, kind=kind)
@@ -219,10 +240,11 @@ class Orchestrator:
             }
             if ctx is not None:
                 summary.update(ctx.summary)
-                if ctx.trading_halted:
+                withheld = int(ctx.artifacts.get("withheld_orders", 0) or 0)
+                if withheld:
                     summary.update(trading_halted=True, halt_reason=ctx.halt_reason)
-                    # Orders were withheld: keep the session retryable after the switch is released.
-                    if status == SUCCEEDED and ctx.artifacts.get("approved"):
+                    # Orders were withheld (none sent): keep the session retryable after release.
+                    if status == SUCCEEDED:
                         status = BLOCKED
                         summary["status"] = status
                         error = f"kill switch: {ctx.halt_reason}"
@@ -230,7 +252,14 @@ class Orchestrator:
                 summary["failed_step"] = failed_step
             if dry_run:
                 summary["dry_run"] = True
-            self.store.finish_run(run_id, status, error=error, summary=summary)
+            if status in (FAILED, BLOCKED) and summary.get("orders_submitted"):
+                self.alerts.failure(
+                    market=market.value, run_id=run_id, step=f"{failed_step or 'run'} (after order submission)",
+                    error="orders were already submitted; automatic retries are disabled for this session. "
+                          "Reconcile with the broker; use run-daily --force only after verifying positions.",
+                    session_date=session_date)
+            if not self.store.finish_run(run_id, status, error=error, summary=summary):
+                log.error("run %s no longer owned its lock; final status %s not recorded", run_id, status)
             if self.heartbeat is not None:
                 self.heartbeat.beat("failed" if status == FAILED else "idle", run_id=run_id, market=market.value,
                                     last_status=status, error=error)

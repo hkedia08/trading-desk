@@ -151,9 +151,23 @@ are no-ops. Holidays: `schedule.<M>.holidays_file` (one ISO date per line) and/o
 
 * Run key `kind:market:session:mode` in `var/<env>/state/ops.sqlite`. Acquisition
   uses `BEGIN IMMEDIATE`, so concurrent triggers cannot both run. `succeeded`
-  blocks re-runs (use `--force`); `failed`/`blocked` runs are retryable.
+  blocks re-runs (use `--force`); `failed`/`blocked` runs are retryable **unless
+  orders were already submitted**.
+* Before the executor sends anything, the run is durably flagged
+  `orders_submitted`. Any session with submitted orders is never retried
+  automatically (scheduler, `--if-due`, or plain `run-daily`): a failure after
+  submission (e.g. a reconcile break while MOO orders are still open) raises a
+  "manual intervention" alert. Reconcile, then use `--force` only after verifying
+  positions. Planners should also emit deterministic `client_order_id`s per
+  session/symbol/side so brokers can reject duplicates.
 * A `running` run whose heartbeat is older than `locks.stale_after_minutes`
-  (120; live 240) is marked `abandoned` on the next trigger, with an alert.
+  (120; live 240) is marked `abandoned` on the next trigger, with an alert. The
+  original process re-checks lock ownership before every step and immediately
+  before submitting orders, and stops (`LockLostError`) if it lost the lock; its
+  late status update cannot overwrite `abandoned`. Keep the threshold longer than
+  your slowest step. `--if-due` triggers also reap such dead runs and alert once
+  (flagging if orders had already been sent); a manual `run-daily` on a session
+  with submitted orders is refused with exit code 2 and an alert.
 * Every step is recorded (`steps` table) with timings, output and traceback.
 * `heartbeat.json` is updated at each step and by the scheduler loop.
 * Logs: JSON lines in `var/<env>/logs/trading-system.jsonl` (rotating) with
@@ -207,15 +221,22 @@ python -m trading_system kill-switch off --reason "resolved; reconcile clean"
 ```
 
 Effective immediately for any run that has not reached `execute`. Data,
-targets, risk, reconcile and report still run; the run ends `blocked` and is
-retried on the next trigger once released (or `run-daily --market M` manually).
-A corrupt `KILL_SWITCH.json` is treated as **engaged**.
+targets, risk, reconcile and report still run; if orders were withheld the run
+ends `blocked` and is retried on the next trigger once released (or
+`run-daily --market M` manually). A corrupt `KILL_SWITCH.json` is treated as
+**engaged**. `kill-switch` never needs broker/notifier secrets or live
+authorisation: the switch is written first and alerting is best effort (channels
+whose secrets are missing in the current shell are skipped). The same applies
+to the other read-only commands (`status`, `schedule`, `health`, `report`,
+`backup`, `config show`); only `run-daily`, `reconcile`, `scheduler` and
+`report --refresh` validate secrets and live authorisation.
 
 ### Recovery
 
 | Symptom | Action |
 |---|---|
-| `failed` run | Read `status`, the alert, and `trading-system.jsonl` for the `run_id`; fix; re-run `run-daily --market M` (failed runs are retryable). |
+| `failed` run | Read `status`, the alert, and `trading-system.jsonl` for the `run_id`; fix; re-run `run-daily --market M` (failed runs are retryable if no orders were sent). |
+| "after order submission" alert | Orders went out but a later step failed. Do **not** blindly re-run: `reconcile --market M`, compare with the broker, then `run-daily --market M --force` only if a rebalance is still needed. |
 | `blocked` by data quality | Inspect issues in alert/dashboard; refresh data; re-run. Do not `--force` past bad data. |
 | `in_progress` but the process died | Wait for `locks.stale_after_minutes` or confirm the PID is gone; the next trigger marks it `abandoned`. |
 | Reconciliation breaks | Engage kill switch; compare broker statement with positions; fix ledger via OMS tools; `reconcile --market M` until clean; release. |

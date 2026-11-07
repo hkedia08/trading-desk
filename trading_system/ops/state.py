@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS runs (
     host TEXT,
     pid INTEGER,
     forced INTEGER NOT NULL DEFAULT 0,
+    orders_submitted INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     summary TEXT
 );
@@ -141,6 +142,7 @@ class RunRecord:
     forced: bool
     error: str | None
     summary: dict[str, Any]
+    orders_submitted: bool = False
 
     @property
     def duration_seconds(self) -> float | None:
@@ -174,6 +176,9 @@ class StateStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+            if "orders_submitted" not in columns:  # pre-release databases
+                conn.execute("ALTER TABLE runs ADD COLUMN orders_submitted INTEGER NOT NULL DEFAULT 0")
             conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
     @contextmanager
@@ -213,26 +218,40 @@ class StateStore:
         stale_after: timedelta,
         force: bool = False,
     ) -> LockResult:
+        """Acquire the run lock for a run key.
+
+        Refused when a fresh run holds it (even with ``force``), when the key already
+        succeeded, or when any earlier attempt already submitted orders (a retry could
+        double-trade); the latter two can be overridden with ``force``.
+        """
         key = run_key(kind, market, session_date, mode)
         now = self._clock()
         takeover: str | None = None
         with self._tx() as conn:
             rows = conn.execute(
-                "SELECT run_id, status, heartbeat_at FROM runs WHERE run_key = ? AND status IN (?, ?) "
-                "ORDER BY started_at DESC",
+                "SELECT run_id, status, heartbeat_at, orders_submitted FROM runs WHERE run_key = ? "
+                "AND (status IN (?, ?) OR orders_submitted = 1) ORDER BY started_at DESC",
                 (key, RUNNING, SUCCEEDED),
             ).fetchall()
             for row in rows:
+                if row["status"] == RUNNING and now - _parse(row["heartbeat_at"]) < stale_after:
+                    return LockResult(False, "in_progress", row["run_id"])
+            refusal: LockResult | None = None
+            for row in rows:
                 if row["status"] == RUNNING:
-                    if now - _parse(row["heartbeat_at"]) < stale_after:
-                        return LockResult(False, "in_progress", row["run_id"])
                     conn.execute(
                         "UPDATE runs SET status = ?, finished_at = ?, error = ? WHERE run_id = ?",
                         (ABANDONED, _iso(now), "stale heartbeat; lock taken over", row["run_id"]),
                     )
                     takeover = row["run_id"]
-                elif row["status"] == SUCCEEDED and not force:
-                    return LockResult(False, "already_succeeded", row["run_id"])
+                if force or refusal is not None:
+                    continue
+                if row["status"] == SUCCEEDED:
+                    refusal = LockResult(False, "already_succeeded", row["run_id"], takeover)
+                elif row["orders_submitted"]:
+                    refusal = LockResult(False, "orders_already_submitted", row["run_id"], takeover)
+            if refusal is not None:
+                return refusal
             conn.execute(
                 "INSERT INTO runs(run_id, run_key, kind, market, session_date, mode, status, started_at, "
                 "heartbeat_at, host, pid, forced) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -241,20 +260,46 @@ class StateStore:
             )
         return LockResult(True, "acquired", run_id, takeover)
 
-    def heartbeat(self, run_id: str) -> None:
+    def reap_stale(self, *, kind: str, market: str | None, session_date: date | None, mode: str,
+                   stale_after: timedelta) -> list[RunRecord]:
+        """Mark ``running`` rows for this key whose heartbeat is stale as abandoned; return them."""
+        key = run_key(kind, market, session_date, mode)
+        now = self._clock()
         with self._tx() as conn:
-            conn.execute("UPDATE runs SET heartbeat_at = ? WHERE run_id = ? AND status = ?",
-                         (_iso(self._clock()), run_id, RUNNING))
+            rows = [r for r in conn.execute("SELECT * FROM runs WHERE run_key = ? AND status = ?",
+                                            (key, RUNNING)).fetchall()
+                    if now - _parse(r["heartbeat_at"]) >= stale_after]
+            for r in rows:
+                conn.execute("UPDATE runs SET status = ?, finished_at = ?, error = ? WHERE run_id = ?",
+                             (ABANDONED, _iso(now), "stale heartbeat; reaped", r["run_id"]))
+        return [self._run(r) for r in rows]
+
+    def heartbeat(self, run_id: str) -> bool:
+        """Refresh the lock; False means this run no longer owns it (taken over/finished)."""
+        with self._tx() as conn:
+            cur = conn.execute("UPDATE runs SET heartbeat_at = ? WHERE run_id = ? AND status = ?",
+                               (_iso(self._clock()), run_id, RUNNING))
+            return cur.rowcount == 1
+
+    def mark_orders_submitted(self, run_id: str) -> bool:
+        """Durably flag that this run is about to send orders. False if the lock was lost."""
+        with self._tx() as conn:
+            cur = conn.execute(
+                "UPDATE runs SET orders_submitted = 1, heartbeat_at = ? WHERE run_id = ? AND status = ?",
+                (_iso(self._clock()), run_id, RUNNING))
+            return cur.rowcount == 1
 
     def finish_run(self, run_id: str, status: str, *, error: str | None = None,
-                   summary: dict[str, Any] | None = None) -> None:
+                   summary: dict[str, Any] | None = None) -> bool:
+        """Finalise a running run. Returns False (no change) if it was already finalised/abandoned."""
         if status not in FINAL_STATUSES:
             raise ValueError(f"invalid final status {status!r}")
         with self._tx() as conn:
-            conn.execute(
-                "UPDATE runs SET status = ?, finished_at = ?, error = ?, summary = ? WHERE run_id = ?",
-                (status, _iso(self._clock()), error, _dumps(summary or {}), run_id),
+            cur = conn.execute(
+                "UPDATE runs SET status = ?, finished_at = ?, error = ?, summary = ? WHERE run_id = ? AND status = ?",
+                (status, _iso(self._clock()), error, _dumps(summary or {}), run_id, RUNNING),
             )
+            return cur.rowcount == 1
 
     def record_skip(self, *, run_id: str, kind: str, market: str | None, session_date: date | None,
                     mode: str, reason: str) -> None:
@@ -287,6 +332,7 @@ class StateStore:
             finished_at=_parse(row["finished_at"]) if row["finished_at"] else None,
             host=row["host"], pid=row["pid"], forced=bool(row["forced"]), error=row["error"],
             summary=json.loads(row["summary"]) if row["summary"] else {},
+            orders_submitted=bool(row["orders_submitted"]),
         )
 
     def get_run(self, run_id: str) -> RunRecord | None:
@@ -324,6 +370,18 @@ class StateStore:
             row = conn.execute("SELECT 1 FROM runs WHERE run_key = ? AND status = ? LIMIT 1",
                                (run_key(kind, market, session_date, mode), SUCCEEDED)).fetchone()
         return row is not None
+
+    def session_settled(self, kind: str, market: str, session_date: date, mode: str) -> str | None:
+        """Why a session must not be retried automatically ('succeeded' / 'orders_submitted'), else None."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(status = ?) AS ok, MAX(orders_submitted) AS sub FROM runs WHERE run_key = ?",
+                (SUCCEEDED, run_key(kind, market, session_date, mode))).fetchone()
+        if row and row["ok"]:
+            return "succeeded"
+        if row and row["sub"]:
+            return "orders_submitted"
+        return None
 
     def steps(self, run_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:

@@ -29,6 +29,7 @@ from .schedule import WeekdayCalendar, due_decision
 from .state import StateStore
 
 EXIT_CONFIG = 3
+TRADING_COMMANDS = frozenset({"run-daily", "reconcile", "scheduler"})
 log = logging.getLogger("trading_system.ops.cli")
 
 
@@ -44,10 +45,11 @@ class Runtime:
 
 def build_runtime(settings: Settings, *, demo: bool = False, factory: ComponentsFactory | None = None,
                   clock: Callable[[], datetime] | None = None, stream: TextIO | None = None,
-                  write_report: bool = True, environ: dict[str, str] | None = None) -> Runtime:
+                  write_report: bool = True, environ: dict[str, str] | None = None,
+                  strict_notifiers: bool = True) -> Runtime:
     ensure_dirs(settings)
     secrets = settings.secret_provider(environ)
-    notifier = build_notifier(settings, secrets, stream=stream)
+    notifier = build_notifier(settings, secrets, stream=stream, strict=strict_notifiers)
     store = StateStore(settings.paths.state_db)
     alerts = AlertManager(notifier, environment=settings.environment, store=store)
     kill_switch = FileKillSwitch(settings.paths.kill_switch_file)
@@ -191,6 +193,8 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
             "latest_session": due.session_date.isoformat() if due.session_date else None,
             "latest_session_done": bool(due.session_date and rt.store.has_succeeded(
                 "daily", m.value, due.session_date, s.mode.value)),
+            "latest_session_state": (rt.store.session_settled("daily", m.value, due.session_date, s.mode.value)
+                                     or "pending") if due.session_date else None,
             "next_run": None if not nxt else {"session_date": nxt[0].isoformat(), "at": nxt[1].isoformat(),
                                               "at_display": _fmt_dt(nxt[1], s)},
         }
@@ -204,15 +208,18 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
         last = info["last_run"]
         _print(out, f"[{m}] last run: " + (f"{last['status']} session={last['session_date']} ({last['run_id']})"
                                             if last else "none"))
-        _print(out, f"[{m}] latest session {info['latest_session']} done={info['latest_session_done']}; next: "
+        _print(out, f"[{m}] latest session {info['latest_session']} ({info['latest_session_state']}); next: "
                     + (f"{info['next_run']['session_date']} at {info['next_run']['at_display']}"
                        if info["next_run"] else "-"))
     return 0
 
 
-def cmd_kill_switch(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
+def cmd_kill_switch(settings: Settings, args: argparse.Namespace, out: TextIO,
+                    environ: dict[str, str] | None) -> int:
+    """Emergency control: writes the switch *first*; alerting is best effort and can never block it."""
+    ks = FileKillSwitch(settings.paths.kill_switch_file)
     if args.action == "status":
-        st = rt.kill_switch.state()
+        st = ks.state()
         _print(out, json.dumps({"active": st.active, "reason": st.reason, "changed_by": st.changed_by,
                                 "changed_at": st.changed_at.isoformat() if st.changed_at else None}))
         return 0
@@ -220,9 +227,15 @@ def cmd_kill_switch(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
         _print(out, "error: --reason is required to change the kill switch")
         return EXIT_CONFIG
     active = args.action == "on"
-    st = rt.kill_switch.engage(args.reason) if active else rt.kill_switch.release(args.reason)
-    rt.alerts.kill_switch(active=active, reason=args.reason, actor=st.changed_by)
+    st = ks.engage(args.reason) if active else ks.release(args.reason)
     _print(out, f"kill switch {'ENGAGED' if active else 'released'}: {args.reason}")
+    try:
+        notifier = build_notifier(settings, settings.secret_provider(environ), strict=False)
+        store = StateStore(settings.paths.state_db)
+        AlertManager(notifier, environment=settings.environment, store=store).kill_switch(
+            active=active, reason=args.reason, actor=st.changed_by)
+    except Exception as exc:
+        _print(out, f"warning: kill switch changed but alerting failed: {exc}")
     return 0
 
 
@@ -264,14 +277,18 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
     out = stdout or sys.stdout
     args = build_parser().parse_args(argv)
     overrides = {"logging": {"level": args.log_level}} if args.log_level else None
+    # Only commands that trade/contact brokers need secrets and live authorisation; read-only and
+    # emergency commands (kill-switch, status, health, report, backup) must work in a bare shell.
+    trading = args.command in TRADING_COMMANDS or (args.command == "report" and args.refresh is not None)
     try:
         settings = load_settings(args.env, config_file=args.config, environ=environ, overrides=overrides,
-                                 validate_secrets=args.command not in {"config", "health"} or
-                                 getattr(args, "action", "") == "validate")
+                                 validate_secrets=trading or (args.command == "config" and args.action == "validate"))
     except ConfigError as exc:
         _print(out, f"configuration error: {exc}")
         return EXIT_CONFIG
 
+    if args.command == "kill-switch":
+        return cmd_kill_switch(settings, args, out, environ)
     if args.command == "config":
         if args.action == "show":
             _print(out, json.dumps({"environment": settings.environment, "sources": list(settings.sources),
@@ -307,8 +324,7 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
     configure_logging(level=s.level, json_format=s.json, console=s.console,
                       log_file=settings.paths.log_dir / s.file_name, max_bytes=s.max_bytes,
                       backup_count=s.backup_count, secrets=secrets.resolved_values())
-    needs_components = args.command in {"run-daily", "reconcile", "scheduler"} or (
-        args.command == "report" and args.refresh is not None)
+    needs_components = trading
     if needs_components and factory is None and not getattr(args, "demo", False) \
             and not settings.components_factory:
         _print(out, "configuration error: pipeline.components_factory is not configured; set it in your config "
@@ -316,7 +332,7 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
         return EXIT_CONFIG
     try:
         rt = build_runtime(settings, demo=getattr(args, "demo", False), factory=factory, clock=clock,
-                           environ=environ)
+                           environ=environ, strict_notifiers=trading)
     except ConfigError as exc:
         _print(out, f"configuration error: {exc}")
         return EXIT_CONFIG
@@ -335,8 +351,6 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
             return 0
         if args.command == "status":
             return cmd_status(rt, args, out)
-        if args.command == "kill-switch":
-            return cmd_kill_switch(rt, args, out)
         if args.command == "schedule":
             return cmd_schedule(rt, out)
         if args.command == "backup":
