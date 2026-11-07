@@ -25,6 +25,8 @@ from trading_system.core.models import (
 from trading_system.oms import OrderManager, PlannerConfig, plan_rebalance
 from trading_system.ops.components import ExecutionReport, ReconcileResult
 
+from .corporate_actions import describe_frozen
+
 log = logging.getLogger("trading_system.app.execution")
 OPEN = frozenset({OrderStatus.NEW, OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED})
 
@@ -43,16 +45,28 @@ class OmsPlanner:
       changed): a second, different plan on top of pending orders could double-trade.
     """
 
-    def __init__(self, oms: OrderManager, config: PlannerConfig, *, order_type: OrderType = OrderType.MOO) -> None:
+    def __init__(self, oms: OrderManager, config: PlannerConfig, *, order_type: OrderType = OrderType.MOO,
+                 frozen: Callable[[], Mapping[str, str]] | None = None) -> None:
         self.oms, self.config, self.order_type = oms, config, order_type
+        self._frozen = frozen
         self.last: dict[str, Any] = {}
 
     def plan(self, targets: Sequence[TargetWeight], account: AccountSnapshot, prices: Mapping[str, Decimal],
              *, as_of: datetime, mode: TradingMode) -> list[Order]:
         if mode is not self.oms.broker.mode:
             raise PlanningError(f"run mode {mode.value} != broker mode {self.oms.broker.mode.value}")
-        plan = plan_rebalance(targets, account, prices, config=self.config)
-        orders = self.oms.orders_from_plan(plan, order_type=self.order_type)
+        frozen = dict(self._frozen()) if self._frozen is not None else {}
+        kwargs: dict[str, Any] = {}
+        if frozen:
+            # Frozen holdings (stale/delisted) are never traded: no target, no price for the planner
+            # (so it neither buys nor liquidates them); their value stays in equity at the last mark.
+            if targets:
+                kwargs = {"strategy_id": targets[0].strategy_id, "as_of": targets[0].as_of}
+            targets = [t for t in targets if t.instrument.symbol not in frozen]
+            prices = {s: p for s, p in prices.items() if s not in frozen}
+        plan = plan_rebalance(targets, account, prices, config=self.config, **kwargs)
+        orders = [o for o in self.oms.orders_from_plan(plan, order_type=self.order_type)
+                  if o.instrument.symbol not in frozen]
         planned = {o.client_order_id for o in orders}
         stray = [r.client_order_id for r in self.oms.store.orders(OPEN) if r.client_order_id not in planned]
         if stray:
@@ -63,13 +77,16 @@ class OmsPlanner:
         key = plan.as_of.isoformat()
         if self.oms.store.get_run(plan.strategy_id, key) is None:
             self.oms.store.save_run(plan.strategy_id, key, plan.plan_hash)
+        skipped = [(s.symbol, s.reason) for s in plan.skipped if s.symbol not in frozen]
+        skipped += [(s, f"frozen holding, not traded: {r}") for s, r in sorted(frozen.items())]
         self.oms.audit.append("rebalance_planned", strategy_id=plan.strategy_id, as_of=key,
                               plan_hash=plan.plan_hash, mode=mode.value,
                               intents=[(i.instrument.symbol, i.side.value, i.quantity, i.reason) for i in plan.intents],
-                              skipped=[(s.symbol, s.reason) for s in plan.skipped], already_known=known)
+                              skipped=skipped, already_known=known)
         self.last = {"intents": len(plan.intents), "new_orders": len(fresh), "already_known": len(known),
-                     "skipped": [(s.symbol, s.reason) for s in plan.skipped],
-                     "estimated_cash_after": str(plan.estimated_cash_after)}
+                     "skipped": skipped, "estimated_cash_after": str(plan.estimated_cash_after)}
+        if frozen:
+            self.last["frozen"] = sorted(frozen)
         return fresh
 
 
@@ -114,18 +131,22 @@ class Settler:
 
     1. Pin the risk engine's start-of-day equity with the broker's prior-close equity (once per risk day).
     2. If the kill switch is active, cancel every open order first (as if it was engaged before the open).
-    3. Paper only: cancel orders whose intended session already passed (missed fills are never backdated),
+    3. Holdings maintenance (``CorporateActionProcessor``): paper - migrate renamed symbols and apply
+       splits/bonuses and cash dividends with ex-date on/before ``session_date`` (before the open, so
+       a sale at the ex-date open still collects the dividend); real brokers - report only.
+    4. Paper only: cancel orders whose intended session already passed (missed fills are never backdated),
        simulate ``session_date``'s open with real bars (MOO fill at the open + slippage + statutory costs),
        mark positions at the close, and expire anything unfilled (MOO is a day order).
-    4. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
+    5. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
     """
 
     def __init__(self, oms: OrderManager, risk: Any, provider: Any, *, market: Market, account_id: str,
                  session_open: Callable[[date], datetime], previous_session: Callable[[date], date],
-                 clock: Callable[[], datetime]) -> None:
+                 clock: Callable[[], datetime], holdings: Any | None = None) -> None:
         self.oms, self.risk, self.provider = oms, risk, provider
         self.market, self.account_id = market, account_id
         self._session_open, self._previous_session, self._clock = session_open, previous_session, clock
+        self.holdings = holdings
 
     def _pin_start_of_day(self, out: dict[str, Any]) -> None:
         cfg = self.risk.config.portfolio
@@ -183,11 +204,19 @@ class Settler:
             out["kill_switch"] = "active: open orders cancelled before the session"
         broker = self.oms.broker
         if isinstance(broker, PaperBroker):
-            open_at = self._session_open(session_date)
             for record in self.oms.store.orders(OPEN):
                 if record.order.created_at < self._session_open(self._previous_session(session_date)):
                     self.oms.cancel(record.client_order_id, f"missed its intended session (before {session_date})")
                     out["cancelled"] += 1
+        if self.holdings is not None:
+            # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run).
+            maintained = dict(self.holdings.process(session_date))
+            out["cancelled"] += len(maintained.get("cancelled", []))
+            for key in ("renames", "actions", "reported"):
+                if maintained.get(key):
+                    out[f"corporate_{key}"] = maintained[key]
+        if isinstance(broker, PaperBroker):
+            open_at = self._session_open(session_date)
             symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
             symbols |= {p.instrument.symbol for p in broker.get_account().positions}
             bars = self._bars(symbols, session_date)
@@ -204,6 +233,11 @@ class Settler:
             out["sync_errors"] = list(sync.errors)
         if sync.unknown_fills:
             out["unknown_fills"] = [f.client_order_id for f in sync.unknown_fills]
+        guard = getattr(self.holdings, "guard", None)
+        if guard is not None:
+            frozen = describe_frozen(guard)
+            if frozen:
+                out["frozen"] = frozen
         return out
 
 

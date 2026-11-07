@@ -72,12 +72,22 @@ class Harness:
     def factory(self, settings: Settings, market: Market, session_date: date | None = None) -> Components:
         app = load_app_config("paper", market)
         provider = self.fx.provider(self.failures)
-        components = assemble(app, settings, reconciled=provider, scan=None, universe=self.fx.universe(),
-                              clock=self.clock)
+        components = assemble(app, settings, reconciled=self.wrap_provider(provider), scan=None,
+                              universe=self.universe(), clock=self.clock, symbol_changes=self.symbol_changes,
+                              alerts=self.alerts)
         if self.crash_after_submits is not None:
-            components.broker.submit = _crashing(components.broker.submit, self.crash_after_submits)  # type: ignore[union-attr]
+            components.broker.submit = _crashing(components.broker.submit, self.crash_after_submits)  # type: ignore[union-attr,method-assign]
         self.last_components = components
         return components
+
+    # Hooks for scenario tests (corporate actions, renames, delistings); identity by default.
+    symbol_changes: Any = None
+
+    def wrap_provider(self, provider: Any) -> Any:
+        return provider
+
+    def universe(self) -> Any:
+        return self.fx.universe()
 
     def orchestrator(self) -> Orchestrator:
         return Orchestrator(self.settings, store=self.store, alerts=self.alerts, kill_switch=self.kill_switch,
