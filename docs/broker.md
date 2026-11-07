@@ -153,8 +153,16 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
   same `client_order_id`; if attempts are exhausted the order stays `NEW` and
   `resume_pending()` retries it later without re-running risk. Permanent broker errors ->
   `REJECTED`.
-* **Rate limit**: a sliding-window `RateLimiter` (default 8/s; values >= 10/s are refused) gates
-  every submission and cancel, below SEBI's 10 orders/second algo threshold.
+* **Ambiguous sends are never assumed absent**: once any attempt may have reached the broker,
+  the OMS only finalises a `NEW` order (kill switch, cancel, or a later non-rejection error)
+  after the broker confirms it is unknown or cancelled. If the broker reports it working, the
+  order is adopted as `SUBMITTED` (so `sync`/`enforce_kill_switch` keep managing it); if the
+  broker cannot be reached it stays `NEW` with `last_error` set and an `order_state_unresolved`
+  audit event.
+* **Fill de-duplication**: fills are keyed on order, broker id, time, side, quantity and price,
+  plus an occurrence index for genuinely identical trades in the same batch (auction fills).
+* **Rate limit**: a sliding-window `RateLimiter` (default 8/s; `max_per_second` must be < 10 and
+  `window` >= 1 s) gates every submission and cancel, below SEBI's 10 orders/second algo threshold.
 * **Ledger and reconciliation**: the OMS keeps its own ledger seeded once from the broker and
   updated only from de-duplicated fills. `reconcile()` compares broker vs ledger positions
   (exact) and cash (within `cash_tolerance`) and returns a `ReconciliationReport` listing every
