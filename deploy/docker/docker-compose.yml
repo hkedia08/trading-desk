@@ -1,0 +1,132 @@
+# Docker Compose deployment for the trading-system ops layer.
+#
+#   cd deploy/docker
+#   cp ../../.env.example .env         # fill in secrets; .env is git-ignored, never commit it
+#   docker compose up -d --build      # scheduler + read-only HTML dashboard on http://127.0.0.1:8080
+#   docker compose --profile streamlit up -d dashboard-streamlit   # optional Streamlit UI on :8501
+#   docker compose --profile tools run --rm backup                 # one-shot backup (cron it on the host)
+#
+# The scheduler service runs the long-lived loop. Do not also run Windows Task Scheduler
+# tasks or systemd timers against the same data directory.
+
+name: trading-system
+
+x-build: &build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile
+  args:
+    EXTRAS: keyring
+
+x-env: &env
+  TS_ENV: ${TS_ENV:-paper}
+  TS_HOME: /data
+  # Root filesystem is read-only; give libraries (keyring, streamlit) a writable HOME.
+  HOME: /tmp
+
+x-common: &common
+  image: trading-system:${TS_IMAGE_TAG:-latest}
+  build: *build
+  env_file:
+    - path: .env
+      required: false
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=128m,mode=1777
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  scheduler:
+    <<: *common
+    command: ["python", "-m", "trading_system", "scheduler"]
+    environment:
+      <<: *env
+    volumes:
+      - ts-data:/data
+    restart: unless-stopped
+    # Give an in-flight run time to reach a safe point on `docker compose stop`.
+    stop_grace_period: 2m
+
+  dashboard:
+    <<: *common
+    # Snapshots the read-only state, runs `python -m trading_system report` every
+    # REFRESH_SECONDS and serves the HTML with the stdlib http.server.
+    command: ["python", "/opt/trading-deploy/dashboard_refresh.py"]
+    environment:
+      <<: *env
+      REFRESH_SECONDS: "300"
+      DASHBOARD_BIND: 0.0.0.0
+      DASHBOARD_PORT: "8080"
+    volumes:
+      - ts-data:/data:ro
+    depends_on:
+      - scheduler
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/dashboard.html', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  dashboard-streamlit:
+    <<: *common
+    profiles: [streamlit]
+    image: trading-system-dashboard:${TS_IMAGE_TAG:-latest}
+    build:
+      <<: *build
+      args:
+        EXTRAS: keyring,dashboard
+    command:
+      - sh
+      - -c
+      - >-
+        exec streamlit run
+        "$$(python -c 'import importlib.util as u; print(u.find_spec("trading_system.ops.streamlit_app").origin)')"
+        --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+        --browser.gatherUsageStats=false
+    environment:
+      <<: *env
+    # The app opens the SQLite state store in read-only mode (mode=ro), so a read-only mount is enough.
+    volumes:
+      - ts-data:/data:ro
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      start_period: 1m
+      retries: 3
+
+  backup:
+    <<: *common
+    profiles: [tools]
+    # Retention defaults come from [backup] in config; override via TS__BACKUP__KEEP_LAST /
+    # TS__BACKUP__MAX_AGE_DAYS in .env, or replace the command:
+    #   docker compose --profile tools run --rm backup python -m trading_system backup --keep-last 30
+    command: ["python", "-m", "trading_system", "backup"]
+    environment:
+      <<: *env
+    volumes:
+      - ts-data:/data
+      - ts-backups:/data/var/backups
+    restart: "no"
+    healthcheck:
+      disable: true
+
+volumes:
+  ts-data:
+  # Separate volume so archives can be copied off-host independently of live state, e.g.
+  #   docker run --rm -v trading-system_ts-backups:/b -v "$PWD":/out alpine cp -a /b/. /out/
+  ts-backups:

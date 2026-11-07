@@ -1,0 +1,9 @@
+# Backtest: no notifications beyond console, no scheduler side effects.
+[notifications]
+channels = ["console"]
+min_level = "WARNING"
+
+[paths]
+state_dir = "var/backtest/state"
+log_dir = "var/backtest/logs"
+report_dir = "var/backtest/reports"
