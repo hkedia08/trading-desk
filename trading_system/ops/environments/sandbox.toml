@@ -1,0 +1,8 @@
+# Sandbox: broker sandbox/test endpoints. Treat alerts seriously.
+[paths]
+state_dir = "var/sandbox/state"
+log_dir = "var/sandbox/logs"
+report_dir = "var/sandbox/reports"
+
+[notifications]
+min_level = "INFO"

@@ -1,0 +1,5 @@
+# Paper: default operating mode. Simulated fills only.
+[paths]
+state_dir = "var/paper/state"
+log_dir = "var/paper/logs"
+report_dir = "var/paper/reports"

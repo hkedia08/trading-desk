@@ -38,3 +38,7 @@ id_ed25519
 
 # Independent third-party clone; retain its own Git history
 /backtesting.py/
+
+# Ops runtime state (ledgers, logs, reports, backups) - back up with 'python -m trading_system backup'
+/var/
+

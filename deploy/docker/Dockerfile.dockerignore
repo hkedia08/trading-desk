@@ -1,0 +1,24 @@
+# Build-context filter for deploy/docker/Dockerfile (BuildKit: "<Dockerfile>.dockerignore").
+# Patterns are relative to the build context, i.e. the repository root.
+# Allow-list approach: ignore everything, then re-include only what the image needs.
+# This keeps .git, virtualenvs, var/ state, backups, research CSV/JSON files,
+# honest-test data, caches and any local .env/secrets out of the context.
+
+*
+
+!pyproject.toml
+!README.md
+!trading_system/
+!deploy/docker/dashboard_refresh.py
+
+# Never ship caches or local artefacts that may sit inside the package tree.
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.sqlite
+**/*.sqlite-*
+**/.env
+**/.env.*
+**/var
