@@ -10,6 +10,7 @@ Typical use::
 See ``docs/data.md`` for sources, guarantees and known gaps.
 """
 
+from .bse import BseCorporateAction, BseCorporateActionFeed, map_to_nse, parse_bse_corporate_actions
 from .calendar_sync import coverage_alerts, load_calendars
 from .calendars import (
     ET,
@@ -42,6 +43,16 @@ from .errors import (
 from .factory import build_market_data
 from .frames import BAR_COLUMNS, Provenance, frame_sha256, normalize_bars
 from .http import HttpClient, HttpResponse, RateLimiter, RetryPolicy
+from .nifty_indices import NseIndexSnapshotArchive, TotalReturnIndexSource, estimate_total_return_index
+from .nse_archive import (
+    DelistedSecurity,
+    NseBhavcopyArchive,
+    NseDelistedFeed,
+    PointInTimeNseUniverse,
+    adjustment_factors,
+    build_nse_panel,
+    parse_nse_delisted,
+)
 from .providers import (
     BaseProvider,
     FallbackProvider,
@@ -60,6 +71,8 @@ from .quality import (
     check_bars,
     reconcile_closes,
 )
+from .sec_edgar import SecEdgarClient, fundamental_factors, parse_form_index
+from .sp500 import Sp500Membership
 from .store import BarStore, MemoryDocumentCache, StoredDocument, WriteResult
 from .universe import (
     LiquidityResult,
@@ -88,4 +101,9 @@ __all__ = [
     "fetch_nse_universe", "fetch_us_universe", "frame_sha256", "liquidity_filter", "load_calendars",
     "normalize_bars", "nse_session_liquidity_filter",
     "parse_nse_holiday_master", "parse_yahoo_events", "reconcile_closes",
+    # free survivorship / corporate-action / fundamentals sources
+    "BseCorporateAction", "BseCorporateActionFeed", "DelistedSecurity", "NseBhavcopyArchive", "NseDelistedFeed",
+    "NseIndexSnapshotArchive", "PointInTimeNseUniverse", "SecEdgarClient", "Sp500Membership",
+    "TotalReturnIndexSource", "adjustment_factors", "build_nse_panel", "estimate_total_return_index",
+    "fundamental_factors", "map_to_nse", "parse_bse_corporate_actions", "parse_form_index", "parse_nse_delisted",
 ]

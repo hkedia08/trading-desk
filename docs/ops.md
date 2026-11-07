@@ -74,6 +74,7 @@ enabled channels, non-HTTPS webhooks, and live-mode guards. Config files and
 | `TS_SMTP_USERNAME`, `TS_SMTP_PASSWORD` | Email channel (secret) |
 | `TS_WEBHOOK_URL` | Webhook channel (secret; HTTPS) |
 | `TS_LIVE_CONFIRM` | Must equal `I_UNDERSTAND_LIVE_RISK` for live |
+| `TS_SEC_CONTACT` | Optional, not a secret: `"<name> <email>"` sent in the SEC EDGAR User-Agent (SEC requires a contact). Without it the SEC part of `reference_data_refresh` is skipped. |
 
 Secrets resolve from environment variables first, then the OS keyring
 (Windows Credential Manager / macOS Keychain / Secret Service), service
@@ -221,6 +222,8 @@ recovery. Inspect with `maintenance --list` or `status`; run one now with
 | `disk_space` | daily | WARNING when the `var/` volume has less than `[health] min_free_gb` (2) free. |
 | `daily_heartbeat` | daily | INFO "still alive" summary: last/next run per market, kill switch, free disk. |
 | calendar / rate jobs | per module | Calendar sync and rate-staleness checks owned by the data/reference packages. |
+| `universe_refresh` | 30 days | Official NSE/Nasdaq listings + NSE symbol changes -> snapshots, diffs, held-symbol alerts (now with official delisting evidence from the reference data below). |
+| `reference_data_refresh` | daily tick, per-source cadence | Free, no-signup reference data under `var/<env>/state/reference/`: NSE `delisted.xlsx` (30 d), BSE corporate actions + scrip master (7/30 d), Nifty 50/200/200 Momentum 30 TRI (official when niftyindices allows, else labelled estimate from official NSE snapshots; daily), S&P 500 point-in-time membership (30 d), SEC ticker->CIK history and Form 25 delistings (7 d, only with `TS_SEC_CONTACT`). Failed sources back off 1 day (3 days after an access denial) and keep their cached copy; stale sources alert WARNING once a day. Never trades. See [data.md](data.md#free-reference-data-survivorship-corporate-actions-benchmarks-fundamentals). |
 
 The tick also writes `heartbeat.json` (`last_tick`, outcomes, jobs run, next
 runs); `health` fails when it is older than `[health] stale_after_minutes` (30).

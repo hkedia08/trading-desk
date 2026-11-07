@@ -62,3 +62,68 @@ def test_live_gated_stack_end_to_end(tmp_path):
         assert len(frame) > 50
     again, _ = data.evaluate(SPY, start, end)
     assert again.attrs["provenance"]["extra"]["update_log"] == []
+
+
+# --------------------------------------------------------------------------- free reference sources
+
+
+def test_live_nse_delisted_list(tmp_path):
+    from trading_system.data.nse_archive import NseDelistedFeed
+    from trading_system.data.providers.nse import nse_http
+
+    feed = NseDelistedFeed(tmp_path, nse_http)
+    assert feed.refresh()["refreshed"], feed.status
+    items = feed.securities()
+    assert len(items) > 300 and any(i.reason.startswith("Compulsory") for i in items)
+
+
+def test_live_nse_archive_both_formats():
+    from trading_system.data.nse_archive import NseBhavcopyArchive
+
+    archive = NseBhavcopyArchive()
+    legacy = archive.session(date(2022, 7, 28)).set_index("symbol")
+    assert archive.sources[date(2022, 7, 28)]["format"] == "legacy" and legacy.at["TATASTEEL", "close"] == 100.35
+    udiff = archive.session(date(2024, 10, 28))
+    assert archive.sources[date(2024, 10, 28)]["format"] == "udiff" and len(udiff) > 2000
+
+
+def test_live_bse_corporate_actions(tmp_path):
+    from trading_system.data.bse import BseCorporateActionFeed, bse_http
+
+    feed = BseCorporateActionFeed(tmp_path, bse_http)
+    status = feed.refresh([2024], include_scrips=False)
+    if "AccessDenied" in status.get("error", ""):
+        pytest.skip(f"BSE (Akamai) refused this client right now: {status['error']}")
+    actions = feed.actions([2024])
+    assert len(actions) > 1000 and any(a.bse_symbol == "RELIANCE" and a.ratio == 2.0 for a in actions)
+
+
+def test_live_nifty_tri_official_or_labelled_estimate():
+    from trading_system.data.nifty_indices import NseIndexSnapshotArchive, TotalReturnIndexSource, nifty_http
+
+    end = default_calendars()[Market.IN].last_completed_session(datetime.now(UTC)) - timedelta(days=1)
+    series, provenance = TotalReturnIndexSource(NseIndexSnapshotArchive(), nifty_http()).get(
+        "NIFTY 50", end - timedelta(days=10), end)
+    assert len(series) >= 3 and provenance["basis"] in ("official_tri", "estimated_tri_from_official_price_and_yield")
+
+
+def test_live_sp500_membership_refresh(tmp_path):
+    from trading_system.data.sp500 import Sp500Membership, github_http, refresh_sp500
+
+    status = refresh_sp500(github_http(), tmp_path, force=True)
+    assert status.get("refreshed"), status
+    assert Sp500Membership.load(tmp_path).last_date >= Sp500Membership.vendored().last_date
+
+
+def test_live_sec_edgar_point_in_time_factors():
+    import os
+
+    from trading_system.data.sec_edgar import SecEdgarClient, fundamental_factors
+
+    if not os.environ.get("TS_SEC_CONTACT"):
+        pytest.skip("set TS_SEC_CONTACT='<name> <email>' to run the SEC smoke test")
+    client = SecEdgarClient()
+    cik = client.company_tickers()["AAPL"]
+    factors = fundamental_factors(client.company_facts(cik), date(2024, 11, 15), price=225.0)
+    assert 0.3 < factors["gross_profitability"] < 0.7 and factors["book_to_market"] > 0
+    assert client.form_index(2024, 1)

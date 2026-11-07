@@ -1,0 +1,23 @@
+{
+  "source": "https://github.com/fja05680/sp500",
+  "license": "MIT (c) 2019-2020 Farrell J. Aultman; see LICENSE-fja05680-sp500.txt",
+  "fetched_at": "2026-11-07T19:21:54+00:00",
+  "files": {
+    "historical": {
+      "file": "sp500_historical_components.csv.xz",
+      "url": "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv",
+      "sha256": "36326709d46d6cd25834de5df457b16f5f96fad3a06b9beac28f7b88aa0b0d54",
+      "bytes": 5530907,
+      "rows": 2720,
+      "first_date": "1996-01-02",
+      "last_date": "2026-08-18"
+    },
+    "current": {
+      "file": "sp500_current_constituents.csv.xz",
+      "url": "https://raw.githubusercontent.com/fja05680/sp500/master/sp500.csv",
+      "sha256": "e06b473e4679074b2aaa49da67dfc154338b466ca66102935d93486c34e16883",
+      "bytes": 53646,
+      "rows": 503
+    }
+  }
+}

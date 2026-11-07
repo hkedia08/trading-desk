@@ -1,0 +1,214 @@
+{
+  "generated_at_utc": "2026-11-07T20:37:41+00:00",
+  "frozen_cutoff": "2026-11-05",
+  "first_execution_not_before": "2022-12-01",
+  "trials_tested": 78,
+  "prior_documented_trials": 74,
+  "new_trials": [
+    {
+      "name": "IN liquid stock momentum, point-in-time NSE universe incl. delisted (bhavcopy archive)",
+      "count": 1
+    },
+    {
+      "name": "IN liquid stock momentum, same data restricted to end-of-sample survivors (control)",
+      "count": 1
+    },
+    {
+      "name": "US liquid stock momentum, point-in-time S&P 500 members",
+      "count": 1
+    },
+    {
+      "name": "US liquid stock momentum, today's S&P 500 members back-tested (control)",
+      "count": 1
+    }
+  ],
+  "dsr_dispersion": 0.014441693616171087,
+  "dsr_note": "Empirical daily-Sharpe dispersion of earlier comparable stock runs plus these four; correlated runs and mixed samples make DSR approximate.",
+  "survivorship_bias": {
+    "IN": {
+      "cumulative_return_percent_control_minus_pit": -0.788907784547817,
+      "cagr_percent_control_minus_pit": -0.11370636608143414,
+      "sharpe_ratio_control_minus_pit": -0.001709263989443155,
+      "max_drawdown_percent_control_minus_pit": 0.6019267979876659
+    },
+    "US": {
+      "cumulative_return_percent_control_minus_pit": 81.31012172351626,
+      "cagr_percent_control_minus_pit": 11.654712099199283,
+      "sharpe_ratio_control_minus_pit": 0.34237808064030884,
+      "max_drawdown_percent_control_minus_pit": -4.0107375750828105
+    }
+  },
+  "performance": {
+    "IN_pit_including_delisted": {
+      "start_date": "2022-12-01",
+      "end_date": "2026-11-05",
+      "sessions": 975,
+      "ending_equity": 2202019.628302675,
+      "cumulative_return_percent": 120.20196283026752,
+      "cagr_percent": 22.632643779272676,
+      "annualized_volatility_percent": 25.341449424701867,
+      "sharpe_ratio": 0.9335055961939159,
+      "max_drawdown_percent": -34.81505192263427,
+      "estimated_transaction_costs": 71452.2604837878,
+      "cumulative_one_way_turnover": 20.347283806127088,
+      "average_annual_one_way_turnover": 5.258990276045155,
+      "dsr_probability": 0.7610282015334622,
+      "trials_tested": 78,
+      "average_gross_exposure_percent": 100.0,
+      "missing_held_close_count": 0
+    },
+    "IN_survivors_only_control": {
+      "start_date": "2022-12-01",
+      "end_date": "2026-11-05",
+      "sessions": 975,
+      "ending_equity": 2194130.5504571972,
+      "cumulative_return_percent": 119.4130550457197,
+      "cagr_percent": 22.518937413191242,
+      "annualized_volatility_percent": 25.266075297597375,
+      "sharpe_ratio": 0.9317963322044728,
+      "max_drawdown_percent": -34.2131251246466,
+      "estimated_transaction_costs": 71780.00366038588,
+      "cumulative_one_way_turnover": 20.48701991260223,
+      "average_annual_one_way_turnover": 5.295106685103345,
+      "dsr_probability": 0.7602719653674395,
+      "trials_tested": 78,
+      "average_gross_exposure_percent": 100.0,
+      "missing_held_close_count": 0
+    },
+    "US_pit_sp500_members": {
+      "start_date": "2022-12-01",
+      "end_date": "2026-11-05",
+      "sessions": 986,
+      "ending_equity": 179021.74653167345,
+      "cumulative_return_percent": 79.02174653167344,
+      "cagr_percent": 16.04787158415064,
+      "annualized_volatility_percent": 22.154133576877733,
+      "sharpe_ratio": 0.7829863576372483,
+      "max_drawdown_percent": -24.60819909639056,
+      "estimated_transaction_costs": 1228.3200654736322,
+      "cumulative_one_way_turnover": 17.09453042696708,
+      "average_annual_one_way_turnover": 4.3689874924905725,
+      "dsr_probability": 0.6689106898831672,
+      "trials_tested": 78,
+      "average_gross_exposure_percent": 100.0,
+      "missing_held_close_count": 0
+    },
+    "US_todays_members_control": {
+      "start_date": "2022-12-01",
+      "end_date": "2026-11-05",
+      "sessions": 986,
+      "ending_equity": 260331.8682551897,
+      "cumulative_return_percent": 160.3318682551897,
+      "cagr_percent": 27.702583683349925,
+      "annualized_volatility_percent": 24.390020682496573,
+      "sharpe_ratio": 1.1253644382775572,
+      "max_drawdown_percent": -28.61893667147337,
+      "estimated_transaction_costs": 1595.7758306896937,
+      "cumulative_one_way_turnover": 17.14792464073196,
+      "average_annual_one_way_turnover": 4.382633883838189,
+      "dsr_probability": 0.8640075739721151,
+      "trials_tested": 78,
+      "average_gross_exposure_percent": 100.0,
+      "missing_held_close_count": 0
+    }
+  },
+  "diagnostics": {
+    "IN": {
+      "archive": {
+        "sessions": 1244,
+        "unavailable_sessions": 0,
+        "unavailable": {},
+        "formats": {
+          "legacy": 665,
+          "udiff": 579
+        }
+      },
+      "universe": {
+        "sessions": 1244,
+        "first_session": "2021-11-01",
+        "last_session": "2026-11-05",
+        "securities_seen": 2954,
+        "survivors": 2586,
+        "no_longer_trading": 368,
+        "officially_delisted": 11,
+        "renamed_series_merged": 134
+      },
+      "symbol_changes": {
+        "rows": 1071,
+        "series_merged": 134,
+        "status": {}
+      },
+      "delisted_list": {
+        "rows": 559,
+        "status": {
+          "refreshed": false,
+          "reason": "cache fresh",
+          "fetched_at": "2026-11-07T20:10:42.149116+00:00"
+        }
+      },
+      "corporate_actions": {
+        "bse_status": {
+          "2021": "cached",
+          "2022": "cached",
+          "2023": "cached",
+          "2024": "cached",
+          "2025": "cached",
+          "2026": "cached",
+          "scrips_active": "cached",
+          "scrips_suspended": "cached",
+          "scrips_delisted": "cached"
+        },
+        "mapped": 10110,
+        "applied": 7816,
+        "rejected": 58,
+        "unmapped": 2001,
+        "informational": 534
+      },
+      "residual_unexplained_jumps": 118,
+      "held_then_stopped_trading": [
+        {
+          "symbol": "IDFC",
+          "last_traded": "2024-10-09",
+          "still_trading": false,
+          "official_delisting": null
+        }
+      ],
+      "end_value_in_names_no_longer_trading": {
+        "inr": 0,
+        "percent_of_equity": 0.0,
+        "symbols": []
+      },
+      "runtime_seconds": 111.8
+    },
+    "US": {
+      "membership": {
+        "origin": "refreshed",
+        "first_date": "1996-01-02",
+        "last_date": "2026-08-18",
+        "refresh": {
+          "refreshed": false,
+          "reason": "cache fresh",
+          "fetched_at": "2026-11-07T20:11:49.966766+00:00"
+        },
+        "note": "dates after last_date carry the last known membership"
+      },
+      "window_tickers": 607,
+      "renames_applied": 15,
+      "renames_skipped": 1,
+      "yahoo_symbols_requested": 593,
+      "yahoo_failures": 37,
+      "pit_member_coverage_mean_percent": 96.89,
+      "runtime_seconds": 194.8
+    }
+  },
+  "limitations": [
+    "India: last traded price is used for names that stopped trading (delisting payouts, open offers and suspension losses are not modelled); see india_held_names_that_stopped_trading.csv.",
+    "India: corporate actions from BSE mapped by ISIN/symbol and applied only when the ex-date price confirms them; rejected or unmapped events leave raw jumps that the frozen jump filter excludes.",
+    "India: traded value proxy is adjusted close x volume as in the frozen rule; SME/other series excluded.",
+    "U.S.: Yahoo has no history for most acquired/delisted S&P 500 members, so the PIT run cannot hold them; us_pit_coverage.csv reports the residual (unmeasured) bias.",
+    "U.S.: membership is community-maintained (fja05680/sp500), ends at its last row; renames inferred.",
+    "Both: already-inspected period, estimated costs, fractional units, no taxes; research only."
+  ],
+  "runtime_seconds": 307.1,
+  "non_finite_values_reported_as_null": []
+}

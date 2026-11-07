@@ -1,0 +1,38 @@
+symbol,error
+ABMD,HTTPError: HTTP Error 404: Not Found
+ANSS,HTTPError: HTTP Error 404: Not Found
+ATVI,HTTPError: HTTP Error 404: Not Found
+CDAY,HTTPError: HTTP Error 404: Not Found
+CERN,HTTPError: HTTP Error 404: Not Found
+CMA,ValueError: No adjusted close for CMA; cannot fabricate total returns.
+CTLT,HTTPError: HTTP Error 404: Not Found
+CTRA,ValueError: No adjusted close for CTRA; cannot fabricate total returns.
+CTXS,HTTPError: HTTP Error 404: Not Found
+DAY,HTTPError: HTTP Error 404: Not Found
+DFS,HTTPError: HTTP Error 404: Not Found
+DISCA,HTTPError: HTTP Error 404: Not Found
+DISCK,HTTPError: HTTP Error 404: Not Found
+DISH,HTTPError: HTTP Error 404: Not Found
+DRE,HTTPError: HTTP Error 404: Not Found
+FBHS,HTTPError: HTTP Error 404: Not Found
+FI,ValueError: No adjusted close for FI; cannot fabricate total returns.
+FRC,HTTPError: HTTP Error 404: Not Found
+GPS,HTTPError: HTTP Error 404: Not Found
+HBI,ValueError: No adjusted close for HBI; cannot fabricate total returns.
+HES,HTTPError: HTTP Error 404: Not Found
+HOLX,HTTPError: HTTP Error 404: Not Found
+IPG,ValueError: No adjusted close for IPG; cannot fabricate total returns.
+JNPR,HTTPError: HTTP Error 404: Not Found
+K,ValueError: No adjusted close for K; cannot fabricate total returns.
+KSU,HTTPError: HTTP Error 404: Not Found
+MRO,HTTPError: HTTP Error 404: Not Found
+NLSN,HTTPError: HTTP Error 404: Not Found
+PBCT,HTTPError: HTTP Error 404: Not Found
+PXD,HTTPError: HTTP Error 404: Not Found
+SEE,ValueError: No adjusted close for SEE; cannot fabricate total returns.
+SIVB,HTTPError: HTTP Error 404: Not Found
+TWTR,HTTPError: HTTP Error 404: Not Found
+WBA,HTTPError: HTTP Error 404: Not Found
+WBD,ValueError: Nonpositive price for WBD.
+WRK,HTTPError: HTTP Error 404: Not Found
+XLNX,HTTPError: HTTP Error 404: Not Found
