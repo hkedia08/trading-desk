@@ -48,6 +48,10 @@ class RunCachedProvider:
             raise hit
         return hit.copy()
 
+    @property
+    def can_evaluate(self) -> bool:
+        return hasattr(self.inner, "evaluate")
+
     def evaluate(self, instrument: Instrument, start: date, end: date) -> tuple[pd.DataFrame, Any]:
         """``(frame, QualityReport)`` without raising on quality (only if the inner provider supports it)."""
         key = (instrument.market.value, instrument.symbol, start, end)
@@ -88,6 +92,10 @@ class TieredProvider:
             return self.primary.get_daily_bars(instrument, start, end)
         return self.scan.get_daily_bars(instrument, start, end)
 
+    @property
+    def can_evaluate(self) -> bool:
+        return self.primary.can_evaluate
+
     def evaluate(self, instrument: Instrument, start: date, end: date) -> tuple[pd.DataFrame, Any]:
         return self.primary.evaluate(instrument, start, end)
 
@@ -123,7 +131,7 @@ class QualityGate:
         for inst in self.required():
             details["checked"].append(inst.symbol)
             try:
-                if hasattr(self.provider, "evaluate"):
+                if getattr(self.provider, "can_evaluate", hasattr(self.provider, "evaluate")):
                     frame, report = self.provider.evaluate(inst, start, session_date)
                     if not report.tradeable:
                         failures = "; ".join(f"{c.name}: {c.message}" for c in report.failures) or report.status
@@ -214,7 +222,7 @@ class DataRefresher:
         start = session_date - timedelta(days=self.lookback_days)
         for inst in self.required():
             try:
-                fetch = getattr(self.provider, "evaluate", None)
+                fetch = getattr(self.provider, "evaluate", None) if getattr(self.provider, "can_evaluate", True) else None
                 if fetch is not None:
                     fetch(inst, start, session_date)
                 else:
