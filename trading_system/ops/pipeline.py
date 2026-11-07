@@ -267,7 +267,10 @@ def step_order_planning(ctx: RunContext) -> dict[str, Any]:
         raise PipelineError(f"planner produced orders for a different mode: {wrong_mode}")
     ctx.artifacts.update(account=account, prices=prices, orders=orders)
     ctx.summary["orders_planned"] = len(orders)
-    return {"orders": len(orders), "equity": str(account.equity), "cash": str(account.cash)}
+    details = dict(getattr(planner, "last", None) or {})
+    if details.get("skipped"):
+        ctx.summary["targets_skipped"] = len(details["skipped"])
+    return {"orders": len(orders), "equity": str(account.equity), "cash": str(account.cash), **details}
 
 
 def step_risk(ctx: RunContext) -> dict[str, Any]:
