@@ -75,7 +75,10 @@ Deterministic, persistent (SQLite) and idempotent.
 
 ### Cost models (`costs.py`)
 
-Current-rate estimates, dated and sourced, overridable via `IndiaRates` / `USRates`.
+Current-rate estimates, dated and sourced, overridable via `IndiaRates` / `USRates`. Default
+values come from the single dated registry `trading_system/reference/rates.toml`; a monthly
+`rate_staleness` job alerts (never edits) when a rate is overdue for re-verification or a source
+page changed. See [reference-rates.md](reference-rates.md).
 
 **India delivery (CNC), Zerodha schedule** - mirrors `honest-test/india_momentum.trade_cost`:
 zero brokerage; STT 0.1% buy and sell on stocks (rounded to the rupee as on contract notes),
@@ -89,7 +92,8 @@ Security class defaults to *stock* (the most expensive STT case) unless mapped.
 2026-04-04, FY2026 order) and FINRA TAF $0.000195/share capped at $9.79 per trade (2026 schedule),
 each rounded up to the cent. Default slippage 5 bp.
 
-Sources are listed in `IndiaRates.sources` / `USRates.sources`; re-verify before relying on them.
+Sources are listed in `IndiaRates.sources` / `USRates.sources` (derived from the registry);
+re-verify them when the staleness job asks (see [reference-rates.md](reference-rates.md)).
 
 ## Real-broker adapters
 
