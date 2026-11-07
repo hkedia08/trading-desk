@@ -574,10 +574,10 @@ def test_require_reference_without_reference_fails():
 
 
 def test_uncovered_calendar_year_fails_closed():
-    dates = pd.bdate_range("2023-06-01", "2023-06-30")
+    dates = pd.bdate_range("2019-06-03", "2019-06-28")
     report = run(make_bars(dates, closes_for(len(dates))))
     assert sev(report, "calendar") is Severity.FAIL
-    assert "2023" in report.check("calendar").message
+    assert "2019" in report.check("calendar").message
 
 
 # ------------------------------------------------------------------ report

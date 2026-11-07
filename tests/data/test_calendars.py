@@ -23,10 +23,10 @@ def et(*args: int) -> datetime:
     return datetime(*args, tzinfo=ET)  # type: ignore[misc]
 
 
-def test_nse_calendar_matches_official_archive_2024_to_2026():
-    """Regression against a full scan of NSE bhavcopy DATE1 values (2024-01-01..2026-11-06)."""
-    fixture = json.loads((FIXTURES / "nse_sessions_2024_2026.json").read_text())
-    sessions = [d.isoformat() for d in NSE.sessions(date(2024, 1, 1), date(2026, 11, 6))]
+def test_nse_calendar_matches_official_archive_2020_to_2026():
+    """Regression against a full scan of NSE bhavcopy DATE1 values (2020-01-01..2026-11-06)."""
+    fixture = json.loads((FIXTURES / "nse_sessions_2020_2026.json").read_text())
+    sessions = [d.isoformat() for d in NSE.sessions(date(2020, 1, 1), date(2026, 11, 6))]
     assert sessions == fixture["sessions"]
 
 
@@ -47,6 +47,10 @@ def test_us_calendar_matches_spy_trading_days_since_2000():
     (date(2026, 11, 10), False),  # Diwali Balipratipada
     (date(2026, 11, 7), False),   # ordinary Saturday
     (date(2026, 11, 6), True),
+    (date(2021, 11, 4), True),    # Muhurat (archived under the next day's filename)
+    (date(2022, 8, 8), True),     # session archived as XLSX
+    (date(2020, 2, 1), True),     # Saturday budget session
+    (date(2022, 8, 9), False),    # Muharram
 ])
 def test_nse_sessions(day, expected):
     assert NSE.is_session(day) is expected
@@ -83,7 +87,7 @@ def test_nse_last_completed_session():
 
 def test_nse_refuses_unverified_years():
     with pytest.raises(CalendarCoverageError):
-        NSE.is_session(date(2023, 6, 1))
+        NSE.is_session(date(2019, 6, 3))
     with pytest.raises(CalendarCoverageError):
         NSE.sessions(date(2027, 1, 1), date(2027, 1, 10))
 

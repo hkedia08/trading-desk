@@ -13,7 +13,7 @@ import csv
 import io
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -51,6 +51,8 @@ def nse_http(**overrides: Any) -> HttpClient:
 
 def parse_bhavcopy(text: str, expected: date) -> pd.DataFrame:
     """Parse a full bhavcopy into a whole-market frame; rejects wrong-date (holiday) files."""
+    if text.startswith("PK\x03\x04"):
+        raise SchemaError(f"NSE archived the {expected} bhavcopy as a zip/XLSX file; not parsed.")
     if "<html" in text[:300].lower():
         raise SchemaError(f"NSE served HTML instead of the {expected} bhavcopy.")
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
@@ -109,16 +111,24 @@ class NseBhavcopyProvider(BaseProvider):
         if cached is not None:
             table = parse_bhavcopy(cached.text, d)
         else:
-            url = BHAVCOPY_URL.format(d=d)
-            try:
-                response = self.http.get(url)
-                table = parse_bhavcopy(response.text, d)
-            except AccessDeniedError:
-                raise
-            except DataUnavailableError as exc:
-                self._unavailable[d] = str(exc)
-                raise
-            self.documents.put_document(self.name, key, url, response.content, response.fetched_at)
+            table = None
+            errors: list[str] = []
+            # The archive occasionally files a session under the next day's name (2021-11-04 Muhurat).
+            for candidate in (d, d + timedelta(days=1)):
+                url = BHAVCOPY_URL.format(d=candidate)
+                try:
+                    response = self.http.get(url)
+                    table = parse_bhavcopy(response.text, d)
+                except AccessDeniedError:
+                    raise
+                except (DataUnavailableError, SchemaError) as exc:
+                    errors.append(f"{url}: {exc}")
+                    continue
+                self.documents.put_document(self.name, key, url, response.content, response.fetched_at)
+                break
+            if table is None:
+                self._unavailable[d] = f"No valid NSE bhavcopy for {d}: " + " | ".join(errors)
+                raise DataUnavailableError(self._unavailable[d])
         self._sessions[d] = table
         while len(self._sessions) > self.session_cache_size:
             self._sessions.popitem(last=False)

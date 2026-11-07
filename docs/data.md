@@ -57,7 +57,9 @@ python -m trading_system.data calendar --market IN --start 2026-11-01 --end 2026
 | Provider | Markets | Source | Notes |
 |---|---|---|---|
 | `YahooProvider` | IN (`.NS`, `.BO` for BSE), US | v8 chart API | Requires `dataGranularity == "1d"`, rejects downsampled series and missing `adjclose`; parses split/dividend events; corrects an unadjusted split jump only when it matches the announced ratio (research rule). |
-| `NseBhavcopyProvider` | IN | `nsearchives.nseindia.com` `sec_bhavdata_full_DDMMYYYY.csv` | Official raw EOD for EQ/BE series. **The archive returns HTTP 200 with the previous session's file on holidays**, so the embedded `DATE1` must equal the requested date. Also `market_snapshot(d)` / `recent_snapshots(n)` for whole-market liquidity screens. Files are cached (sha256) in the document store. |
+| `NseBhavcopyProvider` | IN | `nsearchives.nseindia.com` `sec_bhavdata_full_DDMMYYYY.csv` | Official raw EOD for EQ/BE series. **The archive returns HTTP 200 with the previous session's file on holidays**, so the embedded `DATE1` must equal the requested date. Archive quirks handled: a session filed under the next day's name (2021-11-04 Muhurat
+is archived as `..._05112021.csv`) is recovered by also trying the next filename; a session archived as XLSX
+(2022-08-08) is rejected and reported as unavailable (no openpyxl dependency). Also `market_snapshot(d)` / `recent_snapshots(n)` for whole-market liquidity screens. Files are cached (sha256) in the document store. |
 | `NasdaqProvider` | US | `api.nasdaq.com/api/quote/{sym}/historical` | Free US fallback; tries `assetclass=stocks` then `etf`. |
 | `FallbackProvider` | any | ordered list | First successful source wins; attempts in `attrs["fallback_attempts"]`. Only source errors trigger fallback, never quality errors. |
 | `MarketRouter` | any | per-market routing | Used for reconciliation references. |
@@ -82,12 +84,14 @@ calls `reset_block()`. Nothing is ever bypassed.
 
 * `NSECalendar` (IST, 09:15–15:30, completion buffer 30 min). Built from the official NSE
   cash-market holiday list (bundled in `resources/nse_calendar.json`: 2026 from the official
-  `holiday-master` snapshot with its sha256; 2024–2025 curated). **The bundled 2024-01-01..2026-11-06
-  calendar was verified against a scan of every NSE bhavcopy archive file's embedded date** (708
-  sessions, exact match; regression test `test_nse_calendar_matches_official_archive_2024_to_2026`).
-  Special sessions override holidays/weekends: Muhurat (2024-11-01 18:00–19:00, 2025-10-21
+  `holiday-master` snapshot with its sha256; 2020–2025 curated). **The bundled 2020-01-01..2026-11-06
+  calendar was verified against a scan of every NSE bhavcopy archive file's embedded date** (1,702
+  sessions, exact match; regression test `test_nse_calendar_matches_official_archive_2020_to_2026`).
+  2019 is excluded because the archive itself has gaps (Aug–Sep 2019 files missing).
+  Special sessions override holidays/weekends: Muhurat (2020-11-14, 2021-11-04, 2022-10-24 and
+  2023-11-12 18:15–19:15, 2024-11-01 18:00–19:00, 2025-10-21
   13:45–14:45, 2026-11-08 14:20–16:15), Saturday sessions 2024-01-20 / 2024-03-02 / 2024-05-18,
-  Budget sessions 2025-02-01 (Sat) and 2026-02-01 (Sun). Years without a verified list raise
+  Budget sessions 2020-02-01 (Sat), 2025-02-01 (Sat) and 2026-02-01 (Sun). Years without a verified list raise
   `CalendarCoverageError` — nothing is guessed. Extend with
   `NSECalendar.bundled().with_holiday_master(payload)` (from `fetch_nse_holiday_master`, which may be
   refused without browser cookies) or `with_special_session(...)`.
@@ -176,7 +180,7 @@ reports it as a missing session (WARN when isolated and older than 20 sessions).
   unless a matching Yahoo split is supplied).
 * Nasdaq fallback has no dividend adjustment; Yahoo `adjclose` methodology is the provider's own and is
   checked for internal consistency, not independently audited.
-* NSE calendars before 2024 or after 2026 need an official holiday-master payload; US ad-hoc closures
+* NSE calendars before 2020 or after 2026 need an official holiday-master payload; US ad-hoc closures
   after 2026-11-06 are unknown until announced.
 * Daily bars only; no intraday, no corporate-action-aware volume beyond split scaling.
 * Yahoo and Nasdaq endpoints are unofficial and may change or rate-limit without notice; failures are
