@@ -127,8 +127,12 @@ class NseBhavcopyProvider(BaseProvider):
                 self.documents.put_document(self.name, key, url, response.content, response.fetched_at)
                 break
             if table is None:
-                self._unavailable[d] = f"No valid NSE bhavcopy for {d}: " + " | ".join(errors)
-                raise DataUnavailableError(self._unavailable[d])
+                message = f"No valid NSE bhavcopy for {d}: " + " | ".join(errors)
+                # Only remember absence once the file is overdue by a day; today's bhavcopy is
+                # published hours after the close and must be retried.
+                if self.now_fn() - calendar.session_close(d) > timedelta(days=1):
+                    self._unavailable[d] = message
+                raise DataUnavailableError(message)
         self._sessions[d] = table
         while len(self._sessions) > self.session_cache_size:
             self._sessions.popitem(last=False)

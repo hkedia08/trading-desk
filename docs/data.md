@@ -59,7 +59,7 @@ python -m trading_system.data calendar --market IN --start 2026-11-01 --end 2026
 | `YahooProvider` | IN (`.NS`, `.BO` for BSE), US | v8 chart API | Requires `dataGranularity == "1d"`, rejects downsampled series and missing `adjclose`; parses split/dividend events; corrects an unadjusted split jump only when it matches the announced ratio (research rule). |
 | `NseBhavcopyProvider` | IN | `nsearchives.nseindia.com` `sec_bhavdata_full_DDMMYYYY.csv` | Official raw EOD for EQ/BE series. **The archive returns HTTP 200 with the previous session's file on holidays**, so the embedded `DATE1` must equal the requested date. Archive quirks handled: a session filed under the next day's name (2021-11-04 Muhurat
 is archived as `..._05112021.csv`) is recovered by also trying the next filename; a session archived as XLSX
-(2022-08-08) is rejected and reported as unavailable (no openpyxl dependency). Also `market_snapshot(d)` / `recent_snapshots(n)` for whole-market liquidity screens. Files are cached (sha256) in the document store. |
+(2022-08-08) is rejected and reported as unavailable (no openpyxl dependency). Also `market_snapshot(d)` / `recent_snapshots(n)` for whole-market liquidity screens. Files are cached (sha256) in the document store; absence is remembered only once a file is a day overdue (the bhavcopy is published hours after the close). |
 | `NasdaqProvider` | US | `api.nasdaq.com/api/quote/{sym}/historical` | Free US fallback; tries `assetclass=stocks` then `etf`. |
 | `FallbackProvider` | any | ordered list | First successful source wins; attempts in `attrs["fallback_attempts"]`. Only source errors trigger fallback, never quality errors. |
 | `MarketRouter` | any | per-market routing | Used for reconciliation references. |
@@ -137,12 +137,12 @@ last bar actually received, so a lagging source is retried on the next run.
 | `ohlc_consistency` | open/close outside high/low by > 0.5% | marginal breach |
 | `unfinished_session` | bar dated after the last completed session | |
 | `non_session_bars` | bar on a non-session date | |
-| `missing_sessions` | any missing in the last 20 sessions, or > 1% overall | older isolated gaps |
-| `staleness` | last bar lags last completed session by > `max_stale_sessions` (0) | lag within tolerance |
+| `missing_sessions` | any regular session missing in the last 20, or > 1% overall | older isolated gaps; special sessions (Muhurat, weekend budget/DR) not published by the source |
+| `staleness` | last bar lags the last completed *regular* session by > `max_stale_sessions` (0) | lag within tolerance, or only special sessions missing |
 | `stale_prices` | last 5 bars zero volume (suspended/dead feed) | ≥ 5 unchanged zero-volume closes |
-| `unexplained_jumps` | daily close or adj_close move > +50% / < −60% without matching split | jump explained by a split |
+| `unexplained_jumps` | daily close or adj_close move > +50% / < −45% without matching split (−45% so an unadjusted 2:1 split is always caught) | jump explained by a split |
 | `adjustment_consistency` | `adj_close > close`; factor decreasing; unexplained step > 10% | final factor ≠ 1; small unexplained step; dividend step ≠ amount |
-| `reconciliation` | closes differ from reference by > 1% (split-basis differences accepted) | dates only in reference; reference unavailable |
+| `reconciliation` | closes differ from reference by > 1% (split-basis differences accepted); latest bar unreconciled when `require_reference` | dates only in one source (e.g. bhavcopy not yet published for the latest bar); reference unavailable |
 
 Strategies refuse to trade by letting `DataQualityError` propagate (or catching it and emitting no
 target). `QualityPolicy(block_on_warn=True)` makes warnings blocking too. Live check (2026-11-07): Yahoo
