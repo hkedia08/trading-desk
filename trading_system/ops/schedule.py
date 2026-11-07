@@ -133,7 +133,10 @@ def trading_calendar(settings: Any) -> TradingCalendar:
     """Calendar used by the scheduler: exchange calendars (holidays, special sessions, actual closes)
     plus ``holidays_file`` overrides; weekday calendar if the data layer is unavailable."""
     try:
-        return ExchangeTradingCalendar.from_schedules(settings.schedules)
+        from trading_system.data.calendar_sync import load_calendars
+
+        calendars = load_calendars(settings.paths.state_dir)  # bundled + automatically synced snapshots
+        return ExchangeTradingCalendar.from_schedules(settings.schedules, calendars)
     except Exception as exc:
         log.warning("exchange calendars unavailable (%s); scheduling on weekdays only", exc)
         return WeekdayCalendar.from_schedules(settings.schedules)
