@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timezone, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -85,7 +85,7 @@ class EodStatement:
                  f"Generated {self.generated_at.isoformat()}. Paper/sandbox figures are simulated." if
                  self.mode is not TradingMode.LIVE else f"Generated {self.generated_at.isoformat()}.", "",
                  "## Summary", "",
-                 f"- Orders: " + (", ".join(f"{k} {v}" for k, v in sorted(self.order_counts.items())) or "none"),
+                 "- Orders: " + (", ".join(f"{k} {v}" for k, v in sorted(self.order_counts.items())) or "none"),
                  f"- Fills: {len(self.fills)}; bought {c} {self.gross_bought}, sold {c} {self.gross_sold}",
                  f"- Fees and taxes: {c} {self.fees}",
                  f"- Realized P&L (gross of fees): {c} {self.realized_pnl}",
@@ -118,7 +118,7 @@ class EodStatement:
         return json_path, md_path
 
 
-def build_statement(store: OmsStore, session_date: date, *, tz: tzinfo = timezone.utc,
+def build_statement(store: OmsStore, session_date: date, *, tz: tzinfo = UTC,
                     marks: Mapping[str, Decimal], reconciliation: ReconciliationReport | None,
                     mode: TradingMode, generated_at: datetime) -> EodStatement:
     def local_day(moment: datetime) -> date:

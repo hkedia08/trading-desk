@@ -15,10 +15,11 @@ Integration contract for the OMS (see docs/risk.md):
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import threading
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -102,7 +103,7 @@ class DefaultRiskEngine:
                  fx_rate: FxRateFn | None = None) -> None:
         self.config = config or RiskConfig()
         paths = self.config.paths
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self.audit = audit_log or RiskAuditLog(paths.audit_log_path, clock=self._clock)
         self.kill_switch = kill_switch or KillSwitch(paths.kill_switch_state_path, paths.kill_switch_flag_path,
                                                      audit=self.audit, clock=self._clock)
@@ -146,7 +147,7 @@ class DefaultRiskEngine:
                        f"{self.state.audit_seq}; the audit log was truncated")
         try:
             self.kill_switch.initialize(prior_run)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._fail(f"kill switch could not be initialised: {exc}")
         self.audit.append("engine_started", {"config_fingerprint": self._config_fp, "fatal": self._fatal})
 
@@ -158,7 +159,7 @@ class DefaultRiskEngine:
             return self.audit.last_seq > 0
         try:
             records = list(iter_audit_log(self.audit.path))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._fail(f"audit log unreadable: {exc}")
             return True
         result = verify_records(records)
@@ -190,14 +191,14 @@ class DefaultRiskEngine:
     def kill_switch_active(self) -> bool:
         try:
             return self.kill_switch.is_active()
-        except Exception:  # noqa: BLE001 - fail closed
+        except Exception:  # fail closed
             return True
 
     def check(self, order: Order, account: AccountSnapshot, prices: dict[str, Decimal]) -> RiskDecision:
         with self._lock:
             try:
                 return self._check(order, account, prices)
-            except Exception as exc:  # noqa: BLE001 - every failure must become a rejection
+            except Exception as exc:  # every failure must become a rejection
                 decision = RiskDecision(False, order, (f"risk engine error: {type(exc).__name__}: {exc}",))
                 self._safe_audit_decision(decision, account, {}, ())
                 return decision
@@ -481,7 +482,7 @@ class DefaultRiskEngine:
         ks: KillSwitchStatus | None
         try:
             ks = self.kill_switch.status()
-        except Exception:  # noqa: BLE001 - fail closed
+        except Exception:  # fail closed
             ks = None
         if ks is None or ks.active:
             why = ks.reason if ks is not None else "status unavailable"
@@ -527,18 +528,18 @@ class DefaultRiskEngine:
         self.state.pending = "decision"
         try:
             self._save()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return self._rollback(decision, account, acct, metrics, status.warnings,
                                   f"risk state could not be persisted: {exc}", audit=True)
         try:
             self.audit.append("decision", self._decision_payload(decision, account, metrics, status.warnings))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return self._rollback(decision, account, acct, metrics, status.warnings,
                                   f"risk audit log unavailable: {exc}", audit=False)
         self.state.pending = None
         try:
             self._save()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # The decision is audited and its record is durable (with the pending marker), so it stands;
             # the engine stops approving until restart resolves the marker.
             self._fail(f"risk state could not be persisted after audit: {exc}")
@@ -552,7 +553,7 @@ class DefaultRiskEngine:
         self.state.pending = None
         try:
             self._save()
-        except Exception:  # noqa: BLE001
+        except Exception:
             self._fail(reason)
         rejected = RiskDecision(False, decision.order, (reason,))
         if audit:
@@ -704,10 +705,8 @@ class DefaultRiskEngine:
 
     def _safe_audit_decision(self, decision: RiskDecision, account: AccountSnapshot,
                              metrics: dict[str, Any], warnings: tuple[str, ...]) -> None:
-        try:
+        with contextlib.suppress(Exception):  # a rejection is already the safe outcome
             self.audit.append("decision", self._decision_payload(decision, account, metrics, warnings))
-        except Exception:  # noqa: BLE001 - a rejection is already the safe outcome
-            pass
 
 
 __all__ = ["DefaultRiskEngine", "instrument_key", "lookup_price"]

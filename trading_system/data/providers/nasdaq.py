@@ -58,7 +58,8 @@ def decode_nasdaq(payload: dict[str, Any]) -> pd.DataFrame | None:
     if not rows:
         return None
     try:
-        records = [{"date": datetime.strptime(row["date"], "%m/%d/%Y"), "open": _number(row["open"]),
+        # Session dates are deliberately naive here; the frame normaliser assigns the market's index semantics.
+        records = [{"date": datetime.strptime(row["date"], "%m/%d/%Y"), "open": _number(row["open"]),  # noqa: DTZ007
                     "high": _number(row["high"]), "low": _number(row["low"]), "close": _number(row["close"]),
                     "volume": _number(row["volume"])} for row in rows]
     except (KeyError, ValueError) as exc:

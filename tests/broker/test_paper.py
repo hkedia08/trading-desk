@@ -1,18 +1,26 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-
 import pytest
 
 from trading_system.broker.audit import AuditLog
 from trading_system.broker.errors import (
-    DuplicateOrderError, LiveTradingNotAuthorizedError, OrderNotCancellableError, OrderRejectedError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderNotCancellableError,
+    OrderRejectedError,
     UnknownOrderError,
 )
 from trading_system.broker.paper import PaperBroker, PriceBar, paper_broker_order_id
 from trading_system.core.interfaces import Broker
 from trading_system.core.models import (
-    Instrument, Market, Order, OrderStatus, OrderType, Side, TradingMode,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Side,
+    TradingMode,
 )
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -138,7 +146,7 @@ def test_partial_fills_carry_over(tmp_path):
     assert broker.get_order_status("p") is OrderStatus.PARTIALLY_FILLED
     second = broker.process_session(OPEN3, {"LOTTY": bar("100", volume=1000)})
     assert second[0].quantity == 25
-    assert broker.get_order(("p")).filled_quantity == 50
+    assert broker.get_order("p").filled_quantity == 50
     assert broker.get_order_status("p") is OrderStatus.FILLED
 
 

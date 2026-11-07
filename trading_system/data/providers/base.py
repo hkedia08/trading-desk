@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -16,12 +16,18 @@ from ..calendars import CalendarMixin, CalendarRegistry, default_calendars
 from ..corporate_actions import CorporateAction
 from ..errors import DataUnavailableError
 from ..frames import (
-    Provenance, attach_provenance, frame_sha256, keep_sessions, normalize_bars, slice_dates, to_timestamp,
+    Provenance,
+    attach_provenance,
+    frame_sha256,
+    keep_sessions,
+    normalize_bars,
+    slice_dates,
+    to_timestamp,
 )
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass

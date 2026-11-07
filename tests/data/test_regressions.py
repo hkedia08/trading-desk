@@ -7,8 +7,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
-
 from data_testkit import FIXTURES, make_bars, utc
+
 from trading_system.core.models import Instrument, Market
 from trading_system.data.calendars import NSECalendar, USCalendar
 from trading_system.data.errors import DataQualityError, DataUnavailableError
@@ -140,6 +140,7 @@ def test_latest_bar_missing_from_reference_is_not_silently_ok():
 
 def test_nse_todays_missing_bhavcopy_is_retried_later():
     from data_testkit import FakeResponse, FakeSession, fake_http
+
     from trading_system.data.providers import NseBhavcopyProvider
     session = FakeSession()
     clock = {"now": utc(2026, 11, 6, 11)}  # 16:30 IST: session complete, file not yet published

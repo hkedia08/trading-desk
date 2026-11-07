@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from trading_system.core.models import Instrument, Market
 
@@ -49,16 +49,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "calendar":
         calendar = default_calendars()[market]
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for day in calendar.sessions(args.start, args.end):
             hours = calendar.session_hours(day)
-            assert hours is not None
+            if hours is None:
+                raise RuntimeError(f"{market.value} calendar has no session hours for session {day}")
             print(json.dumps({"date": str(day), "open": str(hours.open), "close": str(hours.close),
                               "kind": hours.kind, "complete": calendar.is_session_complete(day, now)}))
         return 0
 
     data = build_market_data(args.store, reconcile=not args.no_reconcile)
-    end = args.end or datetime.now(timezone.utc).date()
+    end = args.end or datetime.now(UTC).date()
     failed = 0
     for symbol in args.symbols:
         instrument = _instrument(symbol, market)

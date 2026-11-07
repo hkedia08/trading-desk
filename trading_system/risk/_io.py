@@ -49,10 +49,10 @@ def atomic_write_json(path: str | os.PathLike[str], payload: Any) -> None:
             json.dump(to_jsonable(payload), handle, indent=2, sort_keys=True, ensure_ascii=False)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp, target)
+        Path(tmp).replace(target)
     except BaseException:
         try:
-            os.unlink(tmp)
+            Path(tmp).unlink()
         except OSError:
             pass
         raise
@@ -61,7 +61,7 @@ def atomic_write_json(path: str | os.PathLike[str], payload: Any) -> None:
 def append_jsonl(path: str | os.PathLike[str], line: str) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "a", encoding="utf-8", newline="\n") as handle:
+    with target.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(line.rstrip("\n") + "\n")
         handle.flush()
         os.fsync(handle.fileno())
@@ -71,7 +71,7 @@ def read_last_line(path: str | os.PathLike[str], chunk: int = 65536) -> str | No
     target = Path(path)
     if not target.exists():
         return None
-    with open(target, "rb") as handle:
+    with target.open("rb") as handle:
         handle.seek(0, os.SEEK_END)
         end = handle.tell()
         buffer = b""
@@ -133,7 +133,7 @@ class ProcessLock:
         if self._handle is not None:
             return True
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(self.path, "a+b")
+        handle = self.path.open("a+b")  # held open for the lifetime of the lock
         if handle.seek(0, os.SEEK_END) == 0:
             handle.write(b"\0")
             handle.flush()

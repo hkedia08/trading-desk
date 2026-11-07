@@ -1,5 +1,5 @@
 import hashlib
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -10,11 +10,26 @@ from trading_system.core.models import Market
 from trading_system.data.errors import DataError, DataUnavailableError, SchemaError
 from trading_system.data.http import HttpClient, RetryPolicy
 from trading_system.data.universe import (
-    IN_DEFAULT_MIN_PRICE, IN_DEFAULT_MIN_TRADED_VALUE, NASDAQ_LISTED_URL, NSE_EQUITY_LIST_URL,
-    NSE_ETF_LIST_URL, NSE_NIFTY500_URL, OTHER_LISTED_URL, US_DEFAULT_MIN_DOLLAR_VOLUME,
-    US_DEFAULT_MIN_PRICE, UniverseMember, build_nse_etf_universe, build_nse_universe,
-    build_us_universe, fetch_nse_etf_universe, fetch_nse_universe, fetch_us_universe,
-    liquidity_filter, nse_session_liquidity_filter, parse_csv_table, parse_pipe_table,
+    IN_DEFAULT_MIN_PRICE,
+    IN_DEFAULT_MIN_TRADED_VALUE,
+    NASDAQ_LISTED_URL,
+    NSE_EQUITY_LIST_URL,
+    NSE_ETF_LIST_URL,
+    NSE_NIFTY500_URL,
+    OTHER_LISTED_URL,
+    US_DEFAULT_MIN_DOLLAR_VOLUME,
+    US_DEFAULT_MIN_PRICE,
+    UniverseMember,
+    build_nse_etf_universe,
+    build_nse_universe,
+    build_us_universe,
+    fetch_nse_etf_universe,
+    fetch_nse_universe,
+    fetch_us_universe,
+    liquidity_filter,
+    nse_session_liquidity_filter,
+    parse_csv_table,
+    parse_pipe_table,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "universe"
@@ -342,7 +357,7 @@ class FakeSession:
         return FakeResponse(status, body)
 
 
-FETCHED_AT = datetime(2026, 11, 7, 10, 0, tzinfo=timezone.utc)
+FETCHED_AT = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
 
 
 def client(routes):

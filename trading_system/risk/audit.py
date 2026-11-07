@@ -13,7 +13,7 @@ import os
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +37,7 @@ class RiskAuditLog:
     def __init__(self, path: str | os.PathLike[str] | None = None,
                  clock: Callable[[], datetime] | None = None) -> None:
         self.path = Path(path) if path is not None else None
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
         self._memory: list[dict[str, Any]] = []
         self._seq = 0
@@ -46,7 +46,8 @@ class RiskAuditLog:
             self._seq, self._last_hash = self._read_tail()
 
     def _read_tail(self) -> tuple[int, str]:
-        assert self.path is not None
+        if self.path is None:
+            raise RuntimeError("in-memory audit log has no tail to read")
         last = read_last_line(self.path)
         if not last:
             return 0, GENESIS_HASH
@@ -105,7 +106,7 @@ def iter_audit_log(path: str | os.PathLike[str]) -> Iterator[dict[str, Any]]:
     target = Path(path)
     if not target.exists():
         return
-    with open(target, encoding="utf-8") as handle:
+    with target.open(encoding="utf-8") as handle:
         for number, line in enumerate(handle, start=1):
             if not line.strip():
                 continue

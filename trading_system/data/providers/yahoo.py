@@ -9,7 +9,7 @@ match an announced split ratio.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -86,8 +86,8 @@ class YahooProvider(BaseProvider):
 
     def _request(self, instrument: Instrument, start: date, end: date) -> tuple[dict[str, Any], str, datetime]:
         symbol = yahoo_symbol(instrument)
-        period1 = int(datetime.combine(start - timedelta(days=3), datetime.min.time(), timezone.utc).timestamp())
-        period2 = int(datetime.combine(end + timedelta(days=2), datetime.min.time(), timezone.utc).timestamp())
+        period1 = int(datetime.combine(start - timedelta(days=3), datetime.min.time(), UTC).timestamp())
+        period2 = int(datetime.combine(end + timedelta(days=2), datetime.min.time(), UTC).timestamp())
         url = YAHOO_CHART_URL.format(symbol=quote(symbol, safe=""))
         params = {"period1": period1, "period2": period2, "interval": "1d",
                   "events": "div,splits", "includeAdjustedClose": "true"}

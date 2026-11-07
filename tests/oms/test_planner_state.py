@@ -1,17 +1,28 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
 from trading_system.core.models import (
-    AccountSnapshot, Instrument, Market, OrderStatus, Position, Side, TargetWeight, TradingMode,
+    AccountSnapshot,
+    Instrument,
+    Market,
+    OrderStatus,
+    Position,
+    Side,
+    TargetWeight,
+    TradingMode,
 )
 from trading_system.oms.planner import PlannerConfig, make_client_order_id, plan_rebalance
 from trading_system.oms.state import (
-    TERMINAL, InvalidTransitionError, can_transition, check_transition, is_terminal,
+    TERMINAL,
+    InvalidTransitionError,
+    can_transition,
+    check_transition,
+    is_terminal,
 )
 
-NOW = datetime(2026, 11, 9, 10, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 9, 10, tzinfo=UTC)
 D = date(2026, 11, 9)
 NB = Instrument("NIFTYBEES", Market.IN, "NSE", "INR")
 GB = Instrument("GOLDBEES", Market.IN, "NSE", "INR")
@@ -43,7 +54,7 @@ def test_state_machine():
                 (OrderStatus.CANCELLED, OrderStatus.SUBMITTED)]:
         with pytest.raises(InvalidTransitionError):
             check_transition(*bad)
-    assert TERMINAL == {OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED}
+    assert {OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED} == TERMINAL
     assert is_terminal(OrderStatus.EXPIRED) and not is_terminal(OrderStatus.NEW)
 
 

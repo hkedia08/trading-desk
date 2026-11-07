@@ -22,7 +22,12 @@ from trading_system.core.models import Market
 from .calendars import CalendarRegistry, default_calendars
 from .http import utc_now
 from .providers import (
-    FallbackProvider, MarketRouter, NasdaqProvider, NseBhavcopyProvider, StoreBackedProvider, YahooProvider,
+    FallbackProvider,
+    MarketRouter,
+    NasdaqProvider,
+    NseBhavcopyProvider,
+    StoreBackedProvider,
+    YahooProvider,
 )
 from .quality import QualityGatedProvider, QualityPolicy, QualityReport
 from .store import BarStore, MemoryDocumentCache

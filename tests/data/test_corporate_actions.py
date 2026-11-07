@@ -3,11 +3,17 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
-
 from data_testkit import make_bars
+
 from trading_system.data.corporate_actions import (
-    DIVIDEND, SPLIT, CorporateAction, actions_frame, adjust_verified_splits, back_adjusted_close,
-    cumulative_split_multiplier, parse_yahoo_events,
+    DIVIDEND,
+    SPLIT,
+    CorporateAction,
+    actions_frame,
+    adjust_verified_splits,
+    back_adjusted_close,
+    cumulative_split_multiplier,
+    parse_yahoo_events,
 )
 
 IST = ZoneInfo("Asia/Kolkata")

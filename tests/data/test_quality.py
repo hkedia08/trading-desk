@@ -8,14 +8,18 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 import pytest
-
 from data_testkit import fixed_now, make_bars, utc
+
 from trading_system.core.models import Instrument, Market
 from trading_system.data.calendars import NSECalendar, USCalendar
 from trading_system.data.corporate_actions import DIVIDEND, SPLIT, CorporateAction
 from trading_system.data.errors import DataQualityError, DataUnavailableError
 from trading_system.data.quality import (
-    QualityGatedProvider, QualityPolicy, QualityReport, Severity, check_bars,
+    QualityGatedProvider,
+    QualityPolicy,
+    QualityReport,
+    Severity,
+    check_bars,
 )
 
 NSE = NSECalendar.bundled()
@@ -435,7 +439,7 @@ def _adj_frame(factors: list[float], closes: list[float] | None = None) -> pd.Da
     dates = NSE.sessions(date(2026, 10, 1), LAST)
     assert len(factors) == len(dates), len(dates)
     closes = closes or [100.0] * len(dates)
-    return make_bars(dates, closes, adj=[c * f for c, f in zip(closes, factors)])
+    return make_bars(dates, closes, adj=[c * f for c, f in zip(closes, factors, strict=True)])
 
 
 N_ADJ = len(NSE.sessions(date(2026, 10, 1), LAST))
@@ -466,7 +470,7 @@ def _dividend_frame(fraction: float, *, at: int = 10):
     dates = NSE.sessions(date(2026, 10, 1), LAST)
     closes = [100.0] * at + [100.0 * (1 - fraction)] * (len(dates) - at)
     factors = [1 - fraction] * at + [1.0] * (len(dates) - at)
-    return make_bars(dates, closes, adj=[c * f for c, f in zip(closes, factors)]), dates[at]
+    return make_bars(dates, closes, adj=[c * f for c, f in zip(closes, factors, strict=True)]), dates[at]
 
 
 def test_dividend_step_on_ex_date_matching_amount_passes():

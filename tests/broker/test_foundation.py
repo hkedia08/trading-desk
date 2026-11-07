@@ -1,30 +1,45 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 
 from trading_system.broker.audit import AuditIntegrityError, AuditLog
 from trading_system.broker.costs import (
-    IndiaCostModel, IndiaSecurityKind, USCostModel, USRates, cost_model_for,
+    IndiaCostModel,
+    IndiaSecurityKind,
+    USCostModel,
+    USRates,
+    cost_model_for,
 )
 from trading_system.broker.credentials import get_secret, redact
 from trading_system.broker.errors import (
-    CredentialError, LiveTradingNotAuthorizedError, OrderRejectedError,
+    BrokerHttpError,
+    CredentialError,
+    DuplicateOrderError,
+    LiveTradingNotAuthorizedError,
+    OrderRejectedError,
+    TransientBrokerError,
 )
 from trading_system.broker.http import HttpResponse, raise_for_status
-from trading_system.broker.errors import BrokerHttpError, TransientBrokerError
 from trading_system.broker.idmap import OrderIdMap
 from trading_system.broker.ratelimit import RateLimiter
 from trading_system.broker.rounding import floor_to_lot, is_on_tick, round_fill_price, round_to_tick
 from trading_system.broker.safety import (
-    LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, ensure_order_mode, resolve_mode,
+    LIVE_CONFIRM_ENV,
+    LIVE_CONFIRM_VALUE,
+    ensure_order_mode,
+    resolve_mode,
 )
-from trading_system.broker.errors import DuplicateOrderError
 from trading_system.core.models import (
-    Instrument, Market, Order, OrderType, Side, TradingMode,
+    Instrument,
+    Market,
+    Order,
+    OrderType,
+    Side,
+    TradingMode,
 )
 
-NOW = datetime(2026, 11, 7, 10, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 7, 10, tzinfo=UTC)
 REL = Instrument("RELIANCE", Market.IN, "NSE", "INR")
 NB = Instrument("NIFTYBEES", Market.IN, "NSE", "INR")
 GOLD = Instrument("GOLDBEES", Market.IN, "NSE", "INR")

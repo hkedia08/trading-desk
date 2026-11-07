@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -54,7 +53,7 @@ class UrllibTransport:
         elif request.json_body is not None:
             data = json.dumps(request.json_body).encode()
             headers.setdefault("Content-Type", "application/json")
-        req = urllib.request.Request(url, data=data, headers=headers, method=request.method)
+        req = urllib.request.Request(url, data=data, headers=headers, method=request.method)  # noqa: S310 - fixed https hosts
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 - fixed https hosts
                 return HttpResponse(resp.status, _decode(resp.read()), dict(resp.headers))
@@ -63,7 +62,7 @@ class UrllibTransport:
             if exc.code in RETRYABLE_STATUS:
                 raise TransientBrokerError(f"HTTP {exc.code}: {body}") from exc
             return HttpResponse(exc.code, body, dict(exc.headers or {}))
-        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as exc:
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise TransientBrokerError(f"Network error: {exc}") from exc
 
 

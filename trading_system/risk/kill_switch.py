@@ -16,9 +16,9 @@ import json
 import os
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +52,7 @@ class KillSwitch:
         self.state_path = Path(state_path) if state_path is not None else None
         self.flag_path = Path(flag_path) if flag_path is not None else None
         self._audit = audit
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.RLock()
         self._memory: dict[str, Any] = {"active": False}
         self._seen_file = False
@@ -106,11 +106,11 @@ class KillSwitch:
         with self._lock:
             data = self._read()
             if data.get("_corrupt") and data.get("source") == "missing_state":
-                try:  # persist the latch so a reappearing stale file cannot silently re-enable trading
+                # Persist the latch so a reappearing stale file cannot silently re-enable trading;
+                # failures are suppressed because the synthetic status is already active.
+                with suppress(Exception):
                     self.activate(str(data["reason"]), actor="risk_engine", source="missing_state")
                     data = self._read()
-                except Exception:  # noqa: BLE001 - the synthetic status is already active
-                    pass
             flag = self._flag_reason()
             if flag is not None and not data.get("active"):
                 self.activate(flag, actor="flag_file", source="flag_file")

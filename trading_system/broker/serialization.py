@@ -10,7 +10,14 @@ from enum import Enum
 from typing import Any
 
 from trading_system.core.models import (
-    Fill, Instrument, Market, Order, OrderType, Position, Side, TradingMode,
+    Fill,
+    Instrument,
+    Market,
+    Order,
+    OrderType,
+    Position,
+    Side,
+    TradingMode,
 )
 
 

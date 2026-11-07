@@ -9,8 +9,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
-
 from data_testkit import make_bars, utc
+
 from trading_system.core.models import Market
 from trading_system.data.calendars import NSECalendar, USCalendar
 from trading_system.data.corporate_actions import DIVIDEND, SPLIT, CorporateAction
@@ -262,7 +262,7 @@ def test_corporate_actions_date_filter_and_isolation(store):
 
 
 def test_document_round_trip(store):
-    content = "SYMBOL,SERIES,CLOSE\nRELIANCE,EQ,1450.5\n".encode()
+    content = b"SYMBOL,SERIES,CLOSE\nRELIANCE,EQ,1450.5\n"
     put = store.put_document("nse", "bhav/2026-11-06", "https://nse/bhav.csv", content, FETCHED)
     got = store.get_document("nse", "bhav/2026-11-06")
     assert got == put
@@ -359,7 +359,7 @@ def test_concurrent_writes_are_serialized(store):
             write(store, frame, symbol=f"SYM{i}")
             store.read_bars(Market.IN, "SHARED", "yahoo")
             store.write_corporate_actions(Market.IN, ACTIONS)
-        except BaseException as exc:  # noqa: BLE001
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(8)]

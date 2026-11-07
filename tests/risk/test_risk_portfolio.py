@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -215,16 +215,16 @@ def test_inferred_baseline_blocks_buys_by_default():
 
 
 def test_daily_loss_latch_survives_ist_midnight_during_us_session():
-    us_evening = datetime(2026, 11, 9, 17, 0, tzinfo=timezone.utc)   # 22:30 IST, 12:00 EST
+    us_evening = datetime(2026, 11, 9, 17, 0, tzinfo=UTC)   # 22:30 IST, 12:00 EST
     env = Env({"portfolio": {"daily_loss_limit_pct": "0.03"}}, now=us_evening)
     usd = dict(currency="USD", cash=100_000)
     env.engine.set_start_of_day_equity("acct", D("100000"), date(2026, 11, 9))
     assert not env.check(env.order(instrument=SPY, limit="500.00"),
                          env.account(currency="USD", cash=96_000)).approved
-    env.now = datetime(2026, 11, 9, 19, 0, tzinfo=timezone.utc)      # 00:30 IST next calendar day
+    env.now = datetime(2026, 11, 9, 19, 0, tzinfo=UTC)      # 00:30 IST next calendar day
     d = env.check(env.order(instrument=SPY, limit="500.00", created=env.now), env.account(**usd))
     assert not d.approved and "daily loss limit" in reasons_text(d)
-    env.now = datetime(2026, 11, 10, 1, 0, tzinfo=timezone.utc)      # 06:30 IST: new risk day
+    env.now = datetime(2026, 11, 10, 1, 0, tzinfo=UTC)      # 06:30 IST: new risk day
     assert env.engine.portfolio_status(env.account(**usd), env.prices).daily_loss_breached is False
 
 

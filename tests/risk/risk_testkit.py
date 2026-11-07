@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import itertools
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -18,7 +18,7 @@ from trading_system.core.models import (
 )
 from trading_system.risk import DefaultRiskEngine, RiskConfig, parse_config
 
-UTC = timezone.utc
+UTC = UTC
 NOW = datetime(2026, 11, 9, 5, 0, tzinfo=UTC)  # Monday 10:30 IST
 INFY = Instrument("INFY", Market.IN, "NSE", "INR")
 TCS = Instrument("TCS", Market.IN, "NSE", "INR")

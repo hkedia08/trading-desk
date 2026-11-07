@@ -52,12 +52,20 @@ import os
 import urllib.parse
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Final
 
 from trading_system.core.models import (
-    AccountSnapshot, Fill, Instrument, Market, Order, OrderStatus, OrderType, Position, Side,
+    AccountSnapshot,
+    Fill,
+    Instrument,
+    Market,
+    Order,
+    OrderStatus,
+    OrderType,
+    Position,
+    Side,
     TradingMode,
 )
 
@@ -65,7 +73,10 @@ from .audit import AuditLog
 from .costs import IndiaCostModel
 from .credentials import get_secret
 from .errors import (
-    BrokerHttpError, CredentialError, OrderNotCancellableError, OrderRejectedError,
+    BrokerHttpError,
+    CredentialError,
+    OrderNotCancellableError,
+    OrderRejectedError,
     UnknownOrderError,
 )
 from .http import RETRYABLE_STATUS, HttpRequest, HttpResponse, HttpTransport, UrllibTransport, raise_for_status
@@ -89,8 +100,8 @@ TAG_PREFIX_LEN: Final = 12
 TAG_HASH_LEN: Final = 8
 
 ENV_API_KEY: Final = "KITE_API_KEY"
-ENV_ACCESS_TOKEN: Final = "KITE_ACCESS_TOKEN"
-ENV_API_SECRET: Final = "KITE_API_SECRET"
+ENV_ACCESS_TOKEN: Final = "KITE_ACCESS_TOKEN"  # noqa: S105 - env var name, not a secret
+ENV_API_SECRET: Final = "KITE_API_SECRET"  # noqa: S105 - env var name, not a secret
 ENV_USER_ID: Final = "KITE_USER_ID"
 
 _TERMINAL_STATUSES: Final = frozenset({"COMPLETE", "CANCELLED", "REJECTED"})
@@ -111,7 +122,7 @@ IST: Final = timezone(timedelta(hours=5, minutes=30))
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _sha256_hex(value: str) -> str:
@@ -123,7 +134,8 @@ def kite_tag(order: Order) -> str:
     source = order.tag or order.strategy_id
     prefix = "".join(ch for ch in source if ch.isascii() and ch.isalnum())[:TAG_PREFIX_LEN]
     tag = prefix + _sha256_hex(order.client_order_id)[:TAG_HASH_LEN]
-    assert len(tag) <= TAG_MAX_LEN and tag.isalnum()
+    if len(tag) > TAG_MAX_LEN or not tag.isalnum():
+        raise RuntimeError(f"generated Kite tag {tag!r} violates the {TAG_MAX_LEN}-alphanumeric limit")
     return tag
 
 
@@ -169,7 +181,8 @@ def exchange_request_token(
         raise ValueError("request_token must be non-empty")
     key = api_key or get_secret(ENV_API_KEY, env=env, use_keyring=use_keyring)
     secret = api_secret or get_secret(ENV_API_SECRET, env=env, use_keyring=use_keyring)
-    assert key is not None and secret is not None
+    if key is None or secret is None:
+        raise RuntimeError("Kite API key/secret could not be resolved")
     checksum = _sha256_hex(key + request_token + secret)
     request = HttpRequest(
         "POST", f"{base_url.rstrip('/')}/session/token", headers={"X-Kite-Version": KITE_VERSION},
