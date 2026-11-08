@@ -692,11 +692,19 @@ designs. Notifications remain restricted to failures/data problems and
 three-line monthly rebalance summaries; ordinary success/skips stay silent.
 The Indian frozen source/config/ledgers remain byte-for-byte unchanged.
 
-On 8 November 2026, a separate U.S. version was created with the same
-strategy rules and fresh $100,000 accounts because the India V2 fix changed
-shared imported code covered by the U.S. version's integrity hash. The prior
-U.S. version and its ledger remain preserved; performance is not combined
-across versions. Its first eligible next-open fill is 9 November 2026.
+U.S. V2 is `20261108T181106-6633ad399979`, frozen at 18:11:06 IST with
+config/code SHA-256
+`6633ad39997945067fb172f24caedc6695ba2eb051d13242d32d27e71f396de9`.
+It keeps the same rules, parameters, costs and benchmarks, starts fresh
+$100,000 accounts, and hashes only its own runner plus the local modules in
+its actual import dependency tree; it no longer imports the India runner.
+Both preserved earlier U.S. versions had no fills; their files and ledgers
+remain untouched and are marked superseded. Performance is not combined
+across versions. V2's first eligible next-open fill is 9 November 2026,
+09:30 New York / 20:00 IST. Only the top-500 liquidity candidates, current
+holdings, and ETF symbols require adjusted histories; failures for other
+raw-universe symbols are recorded in the scan failure file and daily data
+issues without stopping the run. Missing required histories still fail closed.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_us_forward_paper.py

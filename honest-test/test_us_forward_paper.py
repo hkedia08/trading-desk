@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import india_forward_paper as india_forward
 import us_forward_paper as forward
 
 
@@ -189,4 +190,37 @@ def test_idempotent_sqlite_runner_exports_and_hash_guard(tmp_path, monkeypatch):
 def test_source_tree_covers_decision_cost_and_persistence():
     sources = forward.code_sources()
     assert {"us_forward_paper.py", "momentum_improvements.py", "momentum_portfolio.py",
-            "india_forward_paper.py", "us_market_scan.py"} <= sources.keys()
+            "us_market_scan.py"} <= sources.keys()
+    assert "india_forward_paper.py" not in sources
+    assert "us_forward_paper.py" not in india_forward.code_sources()
+
+
+def test_non_required_raw_failures_do_not_block_but_required_history_does(monkeypatch, tmp_path):
+    cutoff = pd.Timestamp("2026-11-06")
+    index = pd.bdate_range(end=cutoff, periods=260)
+    close = pd.Series(np.linspace(80., 110., len(index)), index=index)
+    raw = {"GOOD": pd.DataFrame({"Close": close, "Volume": 1_000_000.}, index=index)}
+    failure = [{"symbol": "OPTIONAL", "error": "persistent 404"}]
+    monkeypatch.setattr(forward, "raw_universe", lambda *_: (
+        raw, failure, {"counts": {"listed": 2}, "sources": {}, "sha256": {}}))
+
+    def adjusted(symbol, *_):
+        price = close if symbol == "GOOD" else pd.Series(100., index=index)
+        frame = pd.DataFrame({"Open": price, "Close": price, "Volume": 1_000_000.,
+                              "AdjustedClose": price, "AdjustedOpen": price}, index=index)
+        return frame, {"sha256": symbol}
+
+    monkeypatch.setattr(forward, "fetch_adjusted", adjusted)
+    monkeypatch.setattr(forward, "CACHE", tmp_path)
+    data = forward.bundle(now("2026-11-07T16:00:00+05:30"), cutoff, True)
+    assert any("OPTIONAL" in issue and "persistent 404" in issue for issue in data["issues"])
+    assert "GOOD" in data["histories"]
+
+    def failed_required(symbol, *_):
+        if symbol == "GOOD":
+            raise OSError("required candidate unavailable")
+        return adjusted(symbol)
+
+    monkeypatch.setattr(forward, "fetch_adjusted", failed_required)
+    with pytest.raises(ValueError, match="Required top-liquidity/ETF/held history failed GOOD"):
+        forward.bundle(now("2026-11-07T16:00:00+05:30"), cutoff, True)

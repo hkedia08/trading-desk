@@ -1,4 +1,5 @@
 symbol,name,series,isin,industry,error
+VEEFIN,Veefin Solutions Limited,EQ,INE0Q0M01015,Unavailable,HTTPError: HTTP Error 404: Not Found
 ELCIDIN,EL CID Investments Limited,BE,INE927X01018,Unavailable,No latest EQ/BE bhavcopy row; stale or not traded.
 KALYANI,Kalyani Commercials Limited,BE,INE610E01010,Unavailable,No latest EQ/BE bhavcopy row; stale or not traded.
 KICL,Kalyani Investment Company Limited,BE,INE029L01018,Unavailable,No latest EQ/BE bhavcopy row; stale or not traded.
