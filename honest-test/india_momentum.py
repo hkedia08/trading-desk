@@ -190,8 +190,9 @@ def features(closes, raw, volume):
     }
 
 
-def stock_rank(f, date):
-    price, adv = f["price"].loc[date], f["adv63"].loc[date]
+def stock_rank(f, date, official_liquidity=None):
+    price = f["price"].loc[date]
+    adv = f["adv63"].loc[date] if official_liquidity is None else official_liquidity
     candidates = adv.loc[price.ge(50) & adv.notna()].sort_values(ascending=False, kind="stable").head(200)
     complete, vol = f["complete"].loc[date], f["vol63"].loc[date]
     quality = complete & vol.le(.8) & ~f["jump"].loc[date] & f["momentum"].loc[date].notna()

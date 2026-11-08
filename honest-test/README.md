@@ -481,25 +481,44 @@ This is a 6-month review / 12-month observation plan, not a promise of return
 or permission to tune a strategy midway. The core/satellite design is not
 part of this forward test. Existing Nifty and U.S. ledgers are untouched.
 
-Initialize once from the repository root:
+V1 is preserved under `india-forward\versions` and marked superseded in
+`india-forward\superseded.json`. It had no fills; a persistent Yahoo 404 for an
+unheld symbol could abort the whole-universe scan. V2 keeps the frozen strategy,
+costs, benchmarks and account sizes, but selects the top 200 liquidity
+candidates from the latest 63 official NSE EQ/BE bhavcopies before requiring
+adjusted Yahoo history for those candidates, existing holdings and ETFs. Its
+liquidity rank uses median official traded value; it does not depend on Yahoo
+volume for candidate selection. Failures for symbols outside that required set
+are recorded in the dated scan output, report and version manifest without
+blocking the ledgers. For a required-symbol failure, the runner checks the NSE
+archive provider as a fallback; its only available history is unadjusted OHLCV
+without corporate-action adjustments, so it is not compatible with this
+ledger's frozen adjusted-return basis and is rejected rather than mixed in. The
+run fails closed when Yahoo has no compatible history. The broader market scan
+remains informational and records failed/missing symbols.
+
+Initialize v2 once from the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe -B .\honest-test\india_forward_paper.py --freeze
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_paper.py --freeze --new-version
 ```
 
-The freeze records the actual IST timestamp, latest completed decision close,
-all fixed design parameters, SHA-256 of canonical config plus the complete
-local imported Python dependency tree, source provenance, and future initial
-targets. It archives the source bytes in `india-forward\versions\<version>\code`.
-No historical positions or P&L are imported. All three accounts enter at the
-same first verified next session's open **after the freeze**, using targets
-persisted before that open. Today is 7 November 2026 (Saturday), but
-**8 November is an official Sunday Muhurat session**, not an ordinary weekend:
+The V2 freeze records the actual IST timestamp, latest completed decision
+close, all fixed design parameters, SHA-256 of canonical config plus the
+complete local imported Python dependency tree, source provenance and data
+issues, and future initial targets. It archives the source bytes in
+`india-forward\versions\<version>\code`; the V1 version files and ledgers are
+not modified. No historical positions or P&L are imported. All three accounts
+enter at the same first verified next session's open **after the freeze**, using
+targets persisted before that open. On 8 November 2026, **8 November is an
+official Sunday Muhurat session**, not an ordinary weekend:
 [NSE CMTR76941](https://nsearchives.nseindia.com/content/circulars/CMTR76941.pdf)
 sets continuous trading open at 14:20 IST; this runner conservatively waits
 until its 16:15 trade-modification cutoff before processing the completed
-session. Thus the planned first hypothetical fill is 8 November, conditional
-on complete official/Yahoo data, not a backdated 6 November purchase.
+session. If frozen after that cutoff with the latest completed official data
+still dated 6 November, the first hypothetical fill is Monday 9 November at
+the next valid open; the runner persists the actual verified date and never
+backdates a fill.
 
 Daily execution, normally at **19:00 IST**:
 
@@ -520,7 +539,10 @@ Monthly target generation uses the **last official session close**, including
 holiday/weekend effects, not merely the last calendar date. Initial stock
 holdings start empty; later buffer retention uses actual saved holdings.
 Stocks are ranked only within official common equities, never the competing
-ETFs. LIQUIDBEES must pass the frozen eligibility checks; a failed monthly
+ETFs. The V2 top-200 selection uses point-in-time median NSE turnover across
+63 completed sessions and price >= INR50; Yahoo adjusted history is only
+required after that screen, for holdings, and for the ETFs. LIQUIDBEES must
+pass the frozen eligibility checks; a failed monthly
 ETF gate leaves that account unchanged and is reported, not replaced with a
 new hindsight defensive asset. The buy-and-hold benchmark is not rebalanced.
 
@@ -623,7 +645,7 @@ Run from the repository root:
 .\.venv\Scripts\python.exe -B .\honest-test\us_forward_paper.py
 ```
 
-The existing **19:00 IST** session automation now runs **both** Indian and
+The existing **6-hourly IST** session automation runs **both** Indian and
 U.S. forward commands independently, even if either fails. U.S. regular
 close is 16:00 New York, **02:30 IST next day in winter / 01:30 in summer**;
 the runner uses `America/New_York`, not a fixed UTC offset. At 19:00 IST
@@ -669,6 +691,12 @@ to reset results. The 6-month review / 12-month observation uses unchanged
 designs. Notifications remain restricted to failures/data problems and
 three-line monthly rebalance summaries; ordinary success/skips stay silent.
 The Indian frozen source/config/ledgers remain byte-for-byte unchanged.
+
+On 8 November 2026, a separate U.S. version was created with the same
+strategy rules and fresh $100,000 accounts because the India V2 fix changed
+shared imported code covered by the U.S. version's integrity hash. The prior
+U.S. version and its ledger remain preserved; performance is not combined
+across versions. Its first eligible next-open fill is 9 November 2026.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_us_forward_paper.py

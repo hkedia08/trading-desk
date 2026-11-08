@@ -31,6 +31,8 @@ SPECIAL = {
     },
 }
 DESIGNS = {
+    "schema_version": 2,
+    "version_label": "v2",
     "basis": "total_return_proxy",
     "capital_inr_per_account": 1_000_000,
     "accounts": ["stock_momentum", "etf_dual_momentum", "NIFTYBEES_buy_hold"],
@@ -48,6 +50,10 @@ DESIGNS = {
     "missing_data": "Atomic failure for missing required marks/opens; never fabricate trades. Expire missed fills, report gaps.",
     "horizon": "Review at 6 months; continue to 12 months without parameter tuning.",
     "risk": "Paper only. Survivor/free-data bias; no proven edge. Capital-gains taxes excluded.",
+    "liquidity_source": "Median official NSE EQ/BE turnover across the latest 63 completed bhavcopies; "
+                        "Yahoo adjusted history is required only for the top-200, holdings and ETFs.",
+    "failure_policy": "Non-required scan failures are reported but do not block. Required Yahoo failures attempt "
+                      "NSE archive fallback; raw-only NSE history cannot replace adjusted total-return history.",
 }
 
 
@@ -143,21 +149,93 @@ def new_accounts():
             for name in DESIGNS["accounts"]}
 
 
+def official_liquidity(universe, sessions):
+    """Median point-in-time NSE traded value; only symbols present in all 63 sessions qualify."""
+    ordered = sorted(sessions.items())
+    if len(ordered) != 63:
+        raise ValueError(f"Expected 63 official bhavcopies, got {len(ordered)}.")
+    date, latest = ordered[-1]
+    values = {}
+    for item in universe:
+        symbol = item["symbol"]
+        rows = [session[symbol] for _, session in ordered if symbol in session]
+        if len(rows) != len(ordered):
+            continue
+        try:
+            close = float(latest[symbol]["CLOSE_PRICE"])
+            traded = np.asarray([float(row["TURNOVER_LACS"]) * 100_000 for row in rows])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if np.isfinite(close) and close >= 50 and np.isfinite(traded).all() and (traded >= 0).all():
+            values[symbol] = float(np.median(traded))
+    ranked = sorted(values, key=lambda symbol: (-values[symbol], symbol))[:200]
+    return date, pd.Series(values, dtype=float), ranked
+
+
+def nse_adjusted_history_fallback(symbol):
+    """Reject the NSE provider's raw-only bars rather than mixing incompatible return bases."""
+    raise ValueError(f"NSE archive fallback for {symbol} is not feasible: trading_system.data's NSE provider "
+                     "supplies unadjusted OHLCV without corporate-action adjustments, not adjusted "
+                     "total-return history.")
+
+
+def resolve_fetch_failures(histories, failures, required_symbols, fallback=nse_adjusted_history_fallback):
+    optional, fallback_attempts, required_errors = [], [], []
+    for failure in failures:
+        symbol = failure["symbol"]
+        if symbol not in required_symbols:
+            optional.append(failure)
+            continue
+        attempt = {"symbol": symbol, "yahoo_error": failure["error"], "fallback": "NSE archive"}
+        try:
+            frame = fallback(symbol)
+            if frame is None or frame.empty:
+                raise ValueError("NSE archive returned no compatible adjusted history.")
+            histories[symbol] = frame
+            attempt["status"] = "used"
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            attempt["status"] = "failed"
+            attempt["error"] = f"{type(exc).__name__}: {exc}"
+            required_errors.append(f"{symbol}: Yahoo failed ({failure['error']}); NSE fallback failed "
+                                   f"({attempt['error']}).")
+        fallback_attempts.append(attempt)
+    if required_errors:
+        raise ValueError("Required adjusted history unavailable. " + " ".join(required_errors))
+    return optional, fallback_attempts
+
+
 def data_bundle(now, required_symbols=(), holidays=None):
-    refresh = True
-    summary = scan.run(refresh=refresh, now=now, include_current_weekend=True)
-    universe, _, _, sessions, _ = scan.load_official(now, include_current_weekend=True)
-    histories, failures, sources = scan.fetch_many(universe)
-    if failures:
-        raise ValueError(f"{len(failures)} stock fetch failures; refusing a silently reduced ranking universe.")
+    summary = scan.run(refresh=True, now=now, include_current_weekend=True)
+    universe, _, _, sessions, provenance = scan.load_official(
+        now, include_current_weekend=True, session_count=63)
+    decision_date, official_adv63, top_symbols = official_liquidity(universe, sessions)
+    if decision_date != max(sessions):
+        raise ValueError("Official turnover history is not aligned to the decision session.")
+    held = set(required_symbols) - set(model.ETFS)
+    stock_symbols = list(dict.fromkeys([*top_symbols, *sorted(held)]))
+    required = set(stock_symbols) | set(model.ETFS) | set(required_symbols)
+    required_items = [{"symbol": symbol} for symbol in stock_symbols]
+    histories, failures, sources = scan.fetch_many(required_items, refresh=False)
+    optional_failures, fallback_attempts = resolve_fetch_failures(
+        histories, failures, required, nse_adjusted_history_fallback)
     for symbol in sorted(set(model.ETFS) | set(required_symbols)):
         if symbol in histories:
             continue
-        envelope = scan.fetch_history(symbol + ".NS", refresh=refresh)
-        histories[symbol], _ = scan.decode_history(envelope)
-        sources[symbol] = {"url": envelope["source_url"],
-                           "fetched_at_utc": envelope["fetched_at_utc"],
-                           "sha256": hashlib.sha256(histories[symbol].to_csv().encode()).hexdigest()}
+        try:
+            envelope = scan.fetch_history(symbol + ".NS", refresh=False)
+            histories[symbol], _ = scan.decode_history(envelope)
+            sources[symbol] = {"url": envelope["source_url"],
+                               "fetched_at_utc": envelope["fetched_at_utc"],
+                               "sha256": hashlib.sha256(histories[symbol].to_csv().encode()).hexdigest()}
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            try:
+                histories[symbol] = nse_adjusted_history_fallback(symbol)
+            except (OSError, ValueError, RuntimeError, KeyError) as fallback_error:
+                fallback_attempts.append({"symbol": symbol, "yahoo_error": f"{type(exc).__name__}: {exc}",
+                                          "fallback": "NSE archive", "status": "failed",
+                                          "error": f"{type(fallback_error).__name__}: {fallback_error}"})
+                raise ValueError(f"Required adjusted history unavailable for {symbol}: Yahoo failed "
+                                 f"({exc}); NSE fallback failed ({fallback_error}).") from exc
     date = max(sessions)
     calendar = histories["NIFTYBEES"].dropna(subset=["Open", "Close"]).index
     calendar = calendar[calendar <= date]
@@ -169,16 +247,26 @@ def data_bundle(now, required_symbols=(), holidays=None):
     raw = pd.DataFrame({symbol: frame.Close.reindex(calendar) for symbol, frame in histories.items()})
     volume = pd.DataFrame({symbol: frame.Volume.reindex(calendar) for symbol, frame in histories.items()})
     features = model.features(adjusted, raw, volume)
+    features["adv63"].loc[date] = official_adv63.reindex(features["adv63"].columns)
+    scan_failures = summary.get("failed_symbols", [])
+    failures_by_symbol = {row["symbol"]: row for row in [*scan_failures, *optional_failures]}
+    non_required_failures = [row for symbol, row in sorted(failures_by_symbol.items()) if symbol not in required]
+    data_issues = {"non_required_fetch_failures": non_required_failures,
+                   "required_fallback_attempts": fallback_attempts,
+                   "official_turnover_session_count": len(sessions),
+                   "official_turnover_sources": provenance}
+    summary["non_required_fetch_failures"] = non_required_failures
+    summary["required_fallback_attempts"] = fallback_attempts
     return {"date": str(date.date()), "histories": histories, "features": features,
-            "stock_symbols": [item["symbol"] for item in universe],
-            "scan": summary, "sources": sources, "official": sessions[date]}
+            "stock_symbols": stock_symbols, "official_adv63": official_adv63,
+            "scan": summary, "data_issues": data_issues, "sources": sources, "official": sessions[date]}
 
 
 def make_pending(state, bundle, now, holidays, initial=False):
     date = pd.Timestamp(bundle["date"])
     f = bundle["features"]
     stock_features = {key: frame.loc[:, bundle["stock_symbols"]] for key, frame in f.items()}
-    rank, stages = model.stock_rank(stock_features, date)
+    rank, stages = model.stock_rank(stock_features, date, bundle.get("official_adv63"))
     previous = list(state["accounts"]["stock_momentum"]["units"])
     selected = buffered_holdings(rank, previous, count=30, buffer_rank=60)
     if len(selected) != 30:
@@ -289,12 +377,13 @@ def advance(state, bundle, now, holidays):
         issues.extend(extra)
     scan_issues = bundle["scan"].get("failed_or_missing_symbols", 0)
     if scan_issues:
-        issues.append(f"Daily scan reports {scan_issues} missing/failed symbols; see dated scan failure CSV.")
+        issues.append(f"Daily scan reports {scan_issues} missing/failed symbols; optional failures do not block "
+                      "the ledger. See the dated scan failure CSV.")
     result["last_date"] = date
     return result, {"date": date, "daily": daily, "trades": trades, "issues": issues,
                     "rebalance_day": rebalance, "pending": result["pending"],
                     "scan": {key: bundle["scan"].get(key) for key in ("buy", "cash", "above_sma200_percent")},
-                    "source_hashes": bundle["sources"]}
+                    "source_hashes": bundle["sources"], "data_issues": bundle.get("data_issues", {})}
 
 
 def report_text(record, version):
@@ -310,6 +399,14 @@ def report_text(record, version):
               + json.dumps(pending["weights"], sort_keys=True) if pending else "none."),
               "", "Data issues: " + ("; ".join(record["issues"]) if record["issues"] else "none reported."),
               "", "Monthly rebalance signal day: " + str(record["rebalance_day"])]
+    data_issues = record.get("data_issues", {})
+    optional = data_issues.get("non_required_fetch_failures", [])
+    attempts = data_issues.get("required_fallback_attempts", [])
+    if optional or attempts:
+        lines += ["", "Fetch detail:"]
+        lines.extend(f"- Non-required `{item['symbol']}`: {item['error']}" for item in optional)
+        lines.extend(f"- Required `{item['symbol']}` fallback {item['status']}: {item.get('error', '')}"
+                     for item in attempts)
     return "\n".join(lines)
 
 
@@ -335,7 +432,9 @@ def export(db, directory, manifest):
 
 
 def freeze(now, new_version=False):
-    if (OUTPUT / "active.json").exists() and not new_version:
+    active_path = OUTPUT / "active.json"
+    previous_version = json.loads(active_path.read_text())["version"] if active_path.exists() else None
+    if previous_version and not new_version:
         raise ValueError("An active version already exists; never overwrite or reset a forward ledger.")
     holidays, calendar = official_calendar(now)
     bundle = data_bundle(now, holidays=holidays)
@@ -348,7 +447,7 @@ def freeze(now, new_version=False):
               "freeze_date": str(now.astimezone(scan.IST).date()), "decision_close": bundle["date"]}
     sources = code_sources()
     digest, hashes = fingerprint(config, sources)
-    version = now.astimezone(scan.IST).strftime("%Y%m%dT%H%M%S") + "-" + digest[:12]
+    version = "v2-" + now.astimezone(scan.IST).strftime("%Y%m%dT%H%M%S") + "-" + digest[:12]
     directory = OUTPUT / "versions" / version
     state = {"freeze_date": config["freeze_date"], "accounts": new_accounts(),
              "start_date": None, "last_date": None, "pending": None}
@@ -356,6 +455,7 @@ def freeze(now, new_version=False):
     manifest = {"version": version, "sha256_config_and_code": digest, "config": config,
                 "code_sha256": hashes, "initial_sources": bundle["sources"],
                 "initial_calendar": calendar, "issues": issues,
+                "data_issues_by_date": {config["decision_close"]: bundle.get("data_issues", {})},
                 "planned_first_fill_date": state["pending"]["fill_date"]}
     directory.mkdir(parents=True, exist_ok=False)
     for name, body in sources.items():
@@ -365,9 +465,20 @@ def freeze(now, new_version=False):
     atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
     with connect(directory) as db:
         db.execute("INSERT INTO state VALUES(1,?)", (json.dumps(state, allow_nan=False),))
-    atomic_text(OUTPUT / "active.json", json.dumps({"version": version}))
     with connect(directory) as db:
         export(db, directory, manifest)
+    if previous_version:
+        old_active = json.loads((OUTPUT / "superseded.json").read_text()) if (OUTPUT / "superseded.json").exists() else {}
+        superseded = dict(old_active)
+        superseded[previous_version] = {
+            "status": "superseded",
+            "superseded_by": version,
+            "reason": "V1 aborted on non-required Yahoo history failures; no fills were recorded. "
+                      "V2 preserves the strategy and starts fresh accounts with the required-symbol failure policy.",
+            "superseded_at_ist": config["freeze_at_ist"],
+        }
+        atomic_text(OUTPUT / "superseded.json", json.dumps(superseded, indent=2))
+    atomic_text(active_path, json.dumps({"version": version}))
     atomic_text(OUTPUT / "reports" / f"{config['freeze_date']}.md",
                 f"# India forward freeze: {config['freeze_date']}\n\nVersion `{version}`; SHA-256 `{digest}`.\n\n"
                 f"Three cash accounts of INR1,000,000 each. No executed trades. "
@@ -403,9 +514,11 @@ def run(now=None):
             required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
         bundle = data_bundle(now, required, holidays)
         state, record = advance(state, bundle, now, holidays)
+        manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
         db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
         db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
         db.commit()
+        atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
         export(db, directory, manifest)
     return {"status": "updated", "date": record["date"], "issues": record["issues"],
             "rebalance_day": record["rebalance_day"], "daily": record["daily"]}

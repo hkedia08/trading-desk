@@ -132,6 +132,46 @@ def test_fingerprint_detects_config_and_dependency_changes():
     assert forward.fingerprint(forward.DESIGNS, sources)[0] != digest
 
 
+def test_official_turnover_requires_63_sessions_and_ranks_by_median():
+    universe = [{"symbol": "A"}, {"symbol": "B"}, {"symbol": "C"}]
+    sessions = {}
+    for day in pd.date_range("2026-01-01", periods=63):
+        sessions[day] = {
+            "A": {"CLOSE_PRICE": "100", "TURNOVER_LACS": "100"},
+            "B": {"CLOSE_PRICE": "100", "TURNOVER_LACS": "200"},
+            "C": {"CLOSE_PRICE": "49", "TURNOVER_LACS": "10000"},
+        }
+    sessions[pd.Timestamp("2026-03-04")]["A"]["TURNOVER_LACS"] = "1000000"
+    decision_date, liquidity, top = forward.official_liquidity(universe, sessions)
+    assert decision_date == max(sessions)
+    assert liquidity["A"] == 10_000_000
+    assert top == ["B", "A"]
+    with pytest.raises(ValueError, match="Expected 63"):
+        forward.official_liquidity(universe, dict(list(sessions.items())[:-1]))
+
+
+def test_non_required_fetch_404_is_recorded_without_aborting():
+    histories = {"REQUIRED": pd.DataFrame({"AdjustedClose": [1.]})}
+    optional, attempts = forward.resolve_fetch_failures(
+        histories, [{"symbol": "OPTIONAL", "error": "HTTP Error 404: Not Found"}], {"REQUIRED"})
+    assert optional == [{"symbol": "OPTIONAL", "error": "HTTP Error 404: Not Found"}]
+    assert attempts == []
+    assert "REQUIRED" in histories
+
+
+def test_required_fetch_failure_attempts_nse_fallback_then_aborts():
+    called = []
+
+    def failed_fallback(symbol):
+        called.append(symbol)
+        raise ValueError("unadjusted NSE fallback cannot satisfy the frozen basis")
+
+    with pytest.raises(ValueError, match="Required adjusted history unavailable"):
+        forward.resolve_fetch_failures(
+            {}, [{"symbol": "REQUIRED", "error": "Yahoo 404"}], {"REQUIRED"}, failed_fallback)
+    assert called == ["REQUIRED"]
+
+
 def test_pending_selection_excludes_etfs_and_uses_signal_close(monkeypatch):
     state, _ = setup_state()
     stocks = [f"S{i}" for i in range(35)]
