@@ -118,7 +118,9 @@ def build_universe(equity_text, etf_text, industry_text=""):
     return list(unique.values()), counts, etfs
 
 
-def load_official(now=None, include_current_weekend=False):
+def load_official(now=None, include_current_weekend=False, session_count=20):
+    if session_count < 20:
+        raise ValueError("At least 20 official sessions are required for the market scan.")
     now = now or datetime.now(timezone.utc)
     local = now.astimezone(IST)
     snapshot = local.date().isoformat()
@@ -140,7 +142,7 @@ def load_official(now=None, include_current_weekend=False):
     if local.time() < CLOSE or (local.weekday() >= 5 and not include_current_weekend):
         end -= pd.Timedelta(days=1)
     sessions, absence, mismatches = {}, [], []
-    for date in reversed(pd.date_range(end - pd.Timedelta(days=65), end)):
+    for date in reversed(pd.date_range(end - pd.Timedelta(days=session_count * 2 + 5), end)):
         url = f"{NSE}/products/content/sec_bhavdata_full_{date:%d%m%Y}.csv"
         try:
             text = official_text(url, f"bhav_{date.date()}.csv", "bhavcopy")
@@ -161,10 +163,11 @@ def load_official(now=None, include_current_weekend=False):
             raise ValueError(f"Duplicate EQ/BE symbols in bhavcopy for {date.date()}.")
         sessions[date] = {row["SYMBOL"]: row for row in eligible}
         sources[str(date.date())] = {"url": url, "sha256": hashlib.sha256(text.encode()).hexdigest()}
-        if len(sessions) == 20:
+        if len(sessions) == session_count:
             break
-    if len(sessions) != 20:
-        raise ValueError(f"Only {len(sessions)} official bhavcopies; a 20-session liquidity screen cannot be claimed.")
+    if len(sessions) != session_count:
+        raise ValueError(f"Only {len(sessions)} official bhavcopies; a {session_count}-session liquidity screen "
+                         "cannot be claimed.")
     return universe, counts, etfs, sessions, {
         "snapshot_ist": local.isoformat(), "sources": sources,
         "archive_dates_not_found": absence, "rejected_wrong_date_reports": mismatches,
@@ -365,6 +368,7 @@ def run(refresh=False, limit=None, workers=4, now=None, include_current_weekend=
         },
         "buy": above, "cash": len(eligible) - above,
         "above_sma200_percent": above / len(eligible) * 100 if eligible else None,
+        "failed_symbols": failures,
         "by_official_industry": industries, "official_sources": provenance, "yahoo_sources": sources,
         "liquidity": "Price >= INR50; median of actual NSE TURNOVER_LACS*100000 on all 20 latest archive sessions >= INR5 crore.",
         "limitations": [

@@ -1,0 +1,51 @@
+{
+  "calendar": {
+    "years": [
+      2026,
+      2027,
+      2028
+    ],
+    "holidays": {
+      "2026-01-01": "New Year\u2019s Day",
+      "2027-01-01": "New Year\u2019s Day",
+      "2026-01-19": "Martin Luther King, Jr. Day",
+      "2027-01-18": "Martin Luther King, Jr. Day",
+      "2028-01-17": "Martin Luther King, Jr. Day",
+      "2026-02-16": "Washington's Birthday",
+      "2027-02-15": "Washington's Birthday",
+      "2028-02-21": "Washington's Birthday",
+      "2026-04-03": "Good Friday",
+      "2027-03-26": "Good Friday",
+      "2028-04-14": "Good Friday",
+      "2026-05-25": "Memorial Day",
+      "2027-05-31": "Memorial Day",
+      "2028-05-29": "Memorial Day",
+      "2026-06-19": "Juneteenth National Independence Day",
+      "2027-06-18": "Juneteenth National Independence Day",
+      "2028-06-19": "Juneteenth National Independence Day",
+      "2026-07-03": "Independence Day",
+      "2027-07-05": "Independence Day",
+      "2028-07-04": "Independence Day",
+      "2026-09-07": "Labor Day",
+      "2027-09-06": "Labor Day",
+      "2028-09-04": "Labor Day",
+      "2026-11-26": "Thanksgiving Day",
+      "2027-11-25": "Thanksgiving Day",
+      "2028-11-23": "Thanksgiving Day",
+      "2026-12-25": "Christmas Day",
+      "2027-12-24": "Christmas Day",
+      "2028-12-25": "Christmas Day"
+    },
+    "early_closes": {
+      "2026-11-27": "13:00",
+      "2026-12-24": "13:00",
+      "2027-11-26": "13:00",
+      "2028-11-24": "13:00",
+      "2028-07-03": "13:00"
+    },
+    "source": "https://www.nyse.com/trade/hours-calendars"
+  },
+  "fetched_at_ist": "2026-11-08T00:23:14.597817+05:30",
+  "html_sha256": "d2a7bccb73687e31814ef3209fa1e51822b7022301571ff4c9936eade47dd910",
+  "sha256": "6217fdd104b0e1dc558864ad011cc988224e574c0763547d5d171ed276443010"
+}
