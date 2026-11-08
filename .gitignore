@@ -12,6 +12,10 @@ __pycache__/
 .india-market-cache/
 .cache/
 *-data-cache/
+/honest-test/india-forward/calendars/
+/honest-test/india-forward/errors/
+/honest-test/us-forward/calendars/
+/honest-test/us-forward/errors/
 .coverage
 .coverage.*
 htmlcov/
@@ -42,4 +46,3 @@ id_ed25519
 
 # Ops runtime state (ledgers, logs, reports, backups) - back up with 'python -m trading_system backup'
 /var/
-

@@ -24,7 +24,6 @@ import pandas as pd
 import momentum_improvements as model
 import us_market_scan as scan
 from audit_momentum_data import adjust_verified_splits
-from india_forward_paper import atomic_text, canonical, connect, fingerprint
 from momentum_portfolio import _execute_weights
 
 
@@ -53,6 +52,30 @@ DESIGNS = {
     "risk": "Paper only; no proven edge, survivor/free-data bias; no tax, broker or live orders.",
 }
 ETF_SYMBOLS = [*model.ETF_RISK, "BIL"]
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def atomic_text(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def connect(directory):
+    db = sqlite3.connect(directory / "ledger.sqlite", timeout=30)
+    db.execute("PRAGMA synchronous=FULL")
+    db.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, json TEXT NOT NULL)")
+    return db
+
+
+def fingerprint(config, sources):
+    hashes = {name: hashlib.sha256(body).hexdigest() for name, body in sorted(sources.items())}
+    return hashlib.sha256(canonical({"config": config, "code": hashes})).hexdigest(), hashes
 
 
 def code_sources():
@@ -486,6 +509,14 @@ def export(db, directory, manifest):
 def freeze(new_version=False):
     if (OUTPUT / "active.json").exists() and not new_version:
         raise ValueError("Active forward ledger exists; cannot reset it.")
+    previous_version = None
+    if (OUTPUT / "active.json").exists():
+        previous_version = json.loads((OUTPUT / "active.json").read_text())["version"]
+        previous_dir = OUTPUT / "versions" / previous_version
+        with connect(previous_dir) as db:
+            previous_state = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
+            if previous_state["start_date"] or db.execute("SELECT 1 FROM days LIMIT 1").fetchone():
+                raise ValueError("Refusing to supersede a U.S. version after it has recorded fills or daily marks.")
     now = datetime.now(timezone.utc)
     calendar, calendar_source = calendar_snapshot(now)
     cutoff = latest_completed(now, calendar)
@@ -514,6 +545,18 @@ def freeze(new_version=False):
     atomic_text(OUTPUT / "active.json", json.dumps({"version": version}))
     with connect(directory) as db:
         export(db, directory, manifest)
+    if previous_version:
+        superseded_path = OUTPUT / "superseded.json"
+        superseded = json.loads(superseded_path.read_text()) if superseded_path.exists() else {}
+        superseded[previous_version] = {
+            "status": "superseded",
+            "superseded_by": version,
+            "reason": "India V2 changed shared-module bytes included in the prior U.S. freeze hash. "
+                      "The prior version had no fills; U.S. V2 preserves its rules and starts fresh accounts "
+                      "with a U.S.-only dependency hash.",
+            "superseded_at_ist": config["freeze_at_ist"],
+        }
+        atomic_text(superseded_path, json.dumps(superseded, indent=2))
     atomic_text(OUTPUT / "reports" / f"{now.astimezone(IST).date()}.md",
                 f"# U.S. forward freeze\n\nVersion `{version}`; SHA256 `{digest}`.\n\n"
                 f"Three USD100,000 cash accounts; no fills. Decision close {cutoff}; first pending fill "
