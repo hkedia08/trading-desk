@@ -24,6 +24,7 @@ from trading_system.data.calendars import NSECalendar
 from trading_system.data.corporate_actions import CorporateAction
 from trading_system.data.errors import (
     AccessDeniedError,
+    DataNotYetPublishedError,
     DataUnavailableError,
     SchemaError,
 )
@@ -576,11 +577,27 @@ def test_nse_market_snapshot() -> None:
 def test_nse_session_table_refuses_incomplete_session() -> None:
     session = bhav_session()
     provider = nse_provider(session, now=utc(2024, 10, 29, 8))  # 13:30 IST
-    with pytest.raises(DataUnavailableError, match="not a completed"):
+    with pytest.raises(DataNotYetPublishedError, match="not a completed"):
         provider.session_table(date(2024, 10, 29))
-    with pytest.raises(DataUnavailableError):
+    with pytest.raises(DataUnavailableError) as saturday:
         provider.session_table(date(2024, 10, 26))  # Saturday
+    assert not isinstance(saturday.value, DataNotYetPublishedError), "a non-session is never 'pending'"
     assert session.calls == []
+
+
+def test_nse_todays_unpublished_bhavcopy_is_pending_then_overdue_is_unavailable() -> None:
+    # Muhurat 2026-11-08 style: the archive serves the previous session's file under today's name.
+    previous = FakeResponse(200, fixture_bytes("bhav/sec_bhavdata_full_28102024.csv"))
+    overrides = {bhav_name(date(2024, 10, 29)): previous, bhav_name(date(2024, 10, 30)): FakeResponse(404)}
+    evening = nse_provider(bhav_session(**overrides), now=utc(2024, 10, 29, 13, 30))  # 19:00 IST
+    with pytest.raises(DataNotYetPublishedError, match="No valid NSE bhavcopy for 2024-10-29"):
+        evening.session_table(date(2024, 10, 29))
+    with pytest.raises(DataNotYetPublishedError):  # not memoised: retried on the next attempt
+        evening.session_table(date(2024, 10, 29))
+    overdue = nse_provider(bhav_session(**overrides), now=utc(2024, 10, 31, 13, 30))
+    with pytest.raises(DataUnavailableError) as late:
+        overdue.session_table(date(2024, 10, 29))
+    assert not isinstance(late.value, DataNotYetPublishedError)
 
 
 def test_nse_recent_snapshots_returns_exactly_n() -> None:

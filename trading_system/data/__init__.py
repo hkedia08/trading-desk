@@ -35,6 +35,7 @@ from .errors import (
     AccessDeniedError,
     CalendarCoverageError,
     DataError,
+    DataNotYetPublishedError,
     DataQualityError,
     DataUnavailableError,
     SchemaError,
@@ -90,7 +91,8 @@ from .universe import (
 
 __all__ = [
     "AccessDeniedError", "BAR_COLUMNS", "BarStore", "BaseProvider", "CalendarCoverageError", "CheckResult",
-    "CorporateAction", "DIVIDEND", "DataError", "DataQualityError", "DataUnavailableError", "ET",
+    "CorporateAction", "DIVIDEND", "DataError", "DataNotYetPublishedError", "DataQualityError",
+    "DataUnavailableError", "ET",
     "ExchangeCalendar", "FallbackProvider", "HttpClient", "HttpResponse", "IST", "LiquidityResult", "MarketRouter",
     "MemoryDocumentCache", "NSECalendar", "NasdaqProvider", "NseBhavcopyProvider", "Provenance",
     "QualityGatedProvider", "QualityPolicy", "QualityReport", "RateLimiter", "RetryPolicy", "SPLIT", "SchemaError",

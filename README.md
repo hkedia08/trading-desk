@@ -72,6 +72,15 @@ Each tick (`python -m trading_system scheduler --once`) decides from the exchang
 * **Sleep/restart:** the first tick inside the catch-up window runs a missed session exactly once;
   after the window it is not traded and you get one "missed run" alert. Sessions whose orders were sent
   are never re-submitted automatically; data fetches retry with backoff, order submission never does.
+  If the machine sleeps in the evening, install with `-WakeToRun` so the 19:00 IST run and its retries
+  happen (otherwise they wait until the laptop wakes).
+* **Late official data:** if the session's bhavcopy/bars are not published yet (e.g. a Muhurat
+  session), the run is retried every 30 minutes until the catch-up cutoff with a single
+  "Waiting for official data" alert per session.
+* **Reports:** the EOD statement lists every order planned for the session and every order still
+  pending at the broker (quantity, side, symbol, estimated notional), plus targets that produced no
+  order (e.g. below one whole share); the dashboard shows the same skipped targets per market.
+  `status` shows the last completed tick and any run in progress.
 * **Calendars sync themselves:** the official NSE holiday list and the NYSE holiday/early-close page
   are fetched weekly (daily from 1 Dec to 15 Jan until next year is published), validated and stored
   with provenance; past NSE sessions are verified against the bhavcopy archive. Next year's missing

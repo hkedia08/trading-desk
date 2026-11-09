@@ -357,6 +357,13 @@ class StateStore:
         with self._connect() as conn:
             return [self._run(r) for r in conn.execute(sql, args).fetchall()]
 
+    def running_runs(self) -> list[RunRecord]:
+        """Runs currently holding their lock (status ``running``), oldest first."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM runs WHERE status = ? ORDER BY started_at, rowid",
+                                (RUNNING,)).fetchall()
+        return [self._run(r) for r in rows]
+
     def last_successful(self, kind: str, market: str, mode: str) -> RunRecord | None:
         with self._connect() as conn:
             row = conn.execute(

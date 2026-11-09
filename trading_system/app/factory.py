@@ -62,6 +62,7 @@ from .data import (
     TieredProvider,
     build_data_stack,
 )
+from .execution import OPEN as OPEN_ORDER_STATUSES
 from .execution import KillSwitchEnforcer, OmsExecutor, OmsPlanner, OmsReconciler, Settler
 
 log = logging.getLogger("trading_system.app.factory")
@@ -315,8 +316,13 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
             return value
 
     def marks(session_date: date) -> dict[str, Decimal]:
-        insts = [p.instrument for p in broker.get_account().positions if p.instrument.market is market]
-        return guard_prices(prices.prices(market, session_date, insts), insts, guard)
+        # Held positions plus instruments with pending orders (EOD statement estimates their notional).
+        insts = {p.instrument.symbol: p.instrument for p in broker.get_account().positions
+                 if p.instrument.market is market}
+        for record in oms.store.orders(OPEN_ORDER_STATUSES):
+            insts.setdefault(record.order.instrument.symbol, record.order.instrument)
+        listed = list(insts.values())
+        return guard_prices(prices.prices(market, session_date, listed), listed, guard)
 
     def frozen_reasons() -> dict[str, str]:
         entries = guard.registry.entries()

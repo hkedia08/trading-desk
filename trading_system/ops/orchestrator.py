@@ -20,7 +20,14 @@ from .killswitch import FileKillSwitch, Heartbeat
 from .logging_setup import log_context
 from .notify import AlertManager
 from .pipeline import Pipeline, RunContext, Step, default_steps, reconcile_steps, report_steps
-from .schedule import TradingCalendar, WeekdayCalendar, due_decision, latest_session, next_run
+from .schedule import (
+    TradingCalendar,
+    WeekdayCalendar,
+    due_decision,
+    latest_session,
+    next_run,
+    session_run_at,
+)
 from .state import ABANDONED, BLOCKED, FAILED, SKIPPED, SUCCEEDED, StateStore
 
 log = logging.getLogger("trading_system.ops.orchestrator")
@@ -30,6 +37,7 @@ ComponentsFactory = Callable[[Settings, Market], Components]
 EXIT_CODES = {SUCCEEDED: 0, SKIPPED: 0, FAILED: 1, BLOCKED: 2}
 RETRY_BASE = timedelta(minutes=15)   # one scheduler tick
 RETRY_MAX = timedelta(hours=2)
+TICK_SLACK = timedelta(minutes=2)    # OS timer jitter vs. the previous attempt's finish time
 
 
 @dataclass(frozen=True)
@@ -164,18 +172,47 @@ class Orchestrator:
         """Backoff for automatic retries of failed/blocked attempts (data outages, quality gate, kill switch).
 
         Only attempts that never submitted orders reach here (those are never retried automatically).
-        Waits RETRY_BASE, 2x, 4x ... capped at RETRY_MAX after the latest unsuccessful attempt.
+        "Data not published yet" attempts retry every ``schedule.data_retry`` (default 30 min); other
+        failures wait RETRY_BASE, 2x, 4x ... capped at RETRY_MAX after the latest unsuccessful attempt.
+        Waits are compared with TICK_SLACK so a 15-minute OS timer that fires a few seconds "early"
+        relative to the previous run's finish does not push the retry a whole tick later.
         """
         failed = [r for r in self.store.session_attempts("daily", market.value, session_date, self.mode.value)
                   if r.status in (FAILED, BLOCKED, ABANDONED)]
         if not failed:
             return None
-        last = max((r.finished_at or r.heartbeat_at) for r in failed)
-        wait = min(RETRY_BASE * 2 ** (len(failed) - 1), RETRY_MAX)
-        if now - last >= wait:
+        latest = max(failed, key=lambda r: r.finished_at or r.heartbeat_at)
+        last = latest.finished_at or latest.heartbeat_at
+        if latest.summary.get("data_pending"):
+            wait = self._schedule(market).data_retry
+        else:
+            wait = min(RETRY_BASE * 2 ** (len(failed) - 1), RETRY_MAX)
+        if now - last >= wait - TICK_SLACK:
             return None
-        return (f"session {session_date}: attempt {len(failed)} was {failed[-1].status}; automatic retry "
+        kind = "waiting for official data" if latest.summary.get("data_pending") else latest.status
+        return (f"session {session_date}: attempt {len(failed)} was {kind}; automatic retry "
                 f"after {(last + wait).isoformat(timespec='minutes')}")
+
+    def _data_pending_cutoff(self, market: Market, session_date: date) -> datetime | None:
+        try:
+            sched = self._schedule(market)
+            return session_run_at(sched, self.calendar, session_date) + sched.max_catchup
+        except Exception:
+            return None
+
+    def _alert_data_pending(self, market: Market, run_id: str, session_date: date, reason: str) -> None:
+        """One alert per run key: earlier data-pending attempts for this session already alerted."""
+        earlier = [r for r in self.store.session_attempts("daily", market.value, session_date, self.mode.value)
+                   if r.run_id != run_id and r.summary.get("data_pending")]
+        if earlier:
+            log.info("still waiting for official data (%d earlier attempt(s)); not re-alerting", len(earlier))
+            return
+        cutoff = self._data_pending_cutoff(market, session_date)
+        tz = self.settings.display_timezone
+        self.alerts.data_pending(market=market.value, run_id=run_id, session_date=session_date, reason=reason,
+                                 retry_every=self._schedule(market).data_retry,
+                                 cutoff="the catch-up cutoff" if cutoff is None
+                                 else cutoff.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z"))
 
     def _build_components(self, market: Market, session_date: date) -> Components:
         """Call the factory; pass ``session_date`` only if the factory accepts it."""
@@ -305,7 +342,10 @@ class Orchestrator:
                                     last_status=status, error=error)
             log.info("run finished: %s", status, extra={"summary": summary})
             outcome = RunOutcome(status, kind, market.value, run_id, session_date, error or "", summary)
-            if notify_summary and kind == "daily":
+            data_pending = bool(summary.get("data_pending")) and not summary.get("orders_submitted")
+            if data_pending and kind == "daily" and not force:
+                self._alert_data_pending(market, run_id, session_date, str(summary["data_pending"]))
+            elif notify_summary and kind == "daily":
                 self.alerts.daily_summary(market=market.value, run_id=run_id, summary=summary)
             if self.on_finished is not None:
                 try:
@@ -359,6 +399,8 @@ class Scheduler:
 
     def tick(self) -> list[RunOutcome]:
         outcomes = []
+        if self.orchestrator.heartbeat is not None:
+            self.orchestrator.heartbeat.beat("scheduler-tick", tick_started=self.orchestrator.clock().isoformat())
         for market in self.orchestrator.settings.markets:
             try:
                 outcome = self.orchestrator.run_daily(market, if_due=True)

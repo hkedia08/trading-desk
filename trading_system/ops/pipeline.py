@@ -8,6 +8,7 @@ Default order: data_refresh -> quality_gate -> strategy_targets -> order_plannin
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import logging
 import traceback
 from collections.abc import Callable, Mapping, Sequence
@@ -35,6 +36,25 @@ class PipelineError(Exception):
 
 class DataQualityError(PipelineError):
     status = BLOCKED
+
+
+class DataPendingError(PipelineError):
+    """Official post-close data for the session is not published yet: retried on a short cadence."""
+
+    status = BLOCKED
+
+
+def is_data_pending(exc: BaseException | None) -> bool:
+    """True if ``exc`` (or anything in its cause/context chain) means "data not published yet"."""
+    from trading_system.data.errors import DataNotYetPublishedError
+
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, DataPendingError | DataNotYetPublishedError):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
 
 
 class ReconcileBreakError(PipelineError):
@@ -166,7 +186,11 @@ class Pipeline:
                     if step.critical and failed_step is None:
                         failed_step, error = step.name, exc
                         status = exc.status if isinstance(exc, PipelineError) else FAILED
-                        if not isinstance(exc, DataQualityError):
+                        if is_data_pending(exc):
+                            # Not a failure: the orchestrator retries and alerts once per session.
+                            status = BLOCKED
+                            ctx.summary["data_pending"] = f"{type(exc).__name__}: {exc}"[:500]
+                        elif not isinstance(exc, DataQualityError):
                             ctx.alerts.failure(market=ctx.market.value, run_id=ctx.run_id, step=step.name,
                                                error=exc, session_date=ctx.session_date)
                     elif not step.critical:
@@ -195,9 +219,13 @@ def step_quality_gate(ctx: RunContext) -> dict[str, Any]:
             raise MissingComponentError("quality_gate is required whenever strategies are configured")
         return {"skipped": "no quality_gate and no strategies"}
     result = gate.evaluate(ctx.market, ctx.session_date)
-    ctx.alerts.data_quality(market=ctx.market.value, run_id=ctx.run_id, passed=result.passed,
-                            issues=result.issues, details=result.details)
-    ctx.summary["data_quality"] = "passed" if result.passed else "FAILED"
+    pending = bool(not result.passed and (result.details or {}).get("data_pending"))
+    if not pending:
+        ctx.alerts.data_quality(market=ctx.market.value, run_id=ctx.run_id, passed=result.passed,
+                                issues=result.issues, details=result.details)
+    ctx.summary["data_quality"] = "passed" if result.passed else ("pending" if pending else "FAILED")
+    if pending:
+        raise DataPendingError("; ".join(result.issues))
     if not result.passed:
         raise DataQualityError("; ".join(result.issues) or "data quality gate failed")
     return {"passed": True, "issues": list(result.issues)}
@@ -248,10 +276,101 @@ def step_strategy_targets(ctx: RunContext) -> dict[str, Any]:
     return {"targets": len(targets), "per_strategy": per_strategy, "gross_weight": str(gross)}
 
 
+def _candidate_exclusions(strategies: Sequence[Any]) -> dict[str, Any]:
+    """Per-bar quality exclusions the strategies recorded while scanning their candidate universes."""
+    scanned = loaded = 0
+    excluded: dict[str, str] = {}
+
+    def walk(diag: Any) -> None:
+        nonlocal scanned, loaded
+        if not isinstance(diag, Mapping):
+            return
+        if "pool_size" in diag:
+            scanned += int(diag.get("pool_size") or 0)
+            loaded += int(diag.get("loaded") or 0)
+        for symbol, reason in dict(diag.get("excluded") or {}).items():
+            excluded.setdefault(str(symbol), str(reason))
+        for sleeve in dict(diag.get("sleeves") or {}).values():
+            walk(sleeve)
+
+    for strategy in strategies:
+        walk(getattr(strategy, "last_diagnostics", None))
+    return {"scanned": scanned, "loaded": loaded, "excluded_count": len(excluded),
+            "excluded": dict(sorted(excluded.items())[:CANDIDATE_EXCLUSIONS_SHOWN])}
+
+
+CANDIDATE_EXCLUSIONS_SHOWN = 50
+
+
+def step_target_quality(ctx: RunContext) -> dict[str, Any]:
+    """Quality-gate the new buy targets (reconciled source) and report candidate-scan exclusions.
+
+    Required instruments (benchmark, ETFs, holdings) were gated before the strategies ran; candidates
+    were gated bar by bar while scanned (failures excluded from ranking). Here the stocks the strategy
+    actually wants to *buy* are checked with the reconciled gate (capped, see
+    ``QualityGate.evaluate_targets``). A failing target is withheld (no order, reported as a skipped
+    target); the strategy's selection is not changed.
+    """
+    targets: list[TargetWeight] = ctx.artifacts.get("targets", [])
+    candidates = _candidate_exclusions(ctx.components.strategies)
+    if candidates["scanned"] or candidates["excluded_count"]:
+        ctx.summary["candidates_excluded"] = candidates["excluded_count"]
+    check = getattr(ctx.components.quality_gate, "evaluate_targets", None)
+    if not targets or check is None:
+        return {"skipped": "no targets" if not targets else "quality gate has no target check",
+                "candidates": candidates}
+    weights: dict[str, Decimal] = {}
+    instruments: dict[str, Any] = {}
+    for t in targets:
+        weights[t.instrument.symbol] = weights.get(t.instrument.symbol, Decimal(0)) + t.weight
+        instruments.setdefault(t.instrument.symbol, t.instrument)
+    buys = [instruments[s] for s, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0])) if w > 0]
+    out = dict(check(ctx.market, ctx.session_date, buys))
+    failed: dict[str, str] = dict(out.get("failed") or {})
+    if failed:
+        ctx.artifacts["targets"] = [t for t in targets if t.instrument.symbol not in failed]
+        ctx.artifacts["quality_withheld"] = {s: (weights[s], r) for s, r in failed.items()}
+    details = {"scope": "strategy targets", "checked": list(out.get("checked") or []),
+               "already_checked": list(out.get("already_checked") or []),
+               "unchecked": list(out.get("unchecked") or []), "failed": failed,
+               "warnings": dict(out.get("warnings") or {}), "candidates": candidates}
+    ctx.alerts.target_quality(market=ctx.market.value, run_id=ctx.run_id, withheld=failed, details=details)
+    ctx.summary["targets_quality_checked"] = len(details["checked"]) + len(details["already_checked"])
+    if failed:
+        ctx.summary["targets_quality_withheld"] = len(failed)
+    return {"checked": len(details["checked"]), "already_checked": len(details["already_checked"]),
+            "unchecked": len(details["unchecked"]), "withheld": failed,
+            "candidates_excluded": candidates["excluded_count"], "candidates_scanned": candidates["scanned"]}
+
+
+def _skipped_rows(ctx: RunContext, targets: Sequence[TargetWeight], skipped: Sequence[Any],
+                  equity: Decimal | None, prices: Mapping[str, Decimal]) -> list[dict[str, Any]]:
+    """Targets that produced no order, with weight, approximate target value, price and reason."""
+    weights: dict[str, Decimal] = {}
+    for t in targets:
+        weights[t.instrument.symbol] = weights.get(t.instrument.symbol, Decimal(0)) + t.weight
+    entries: list[tuple[str, str, Decimal | None]] = [
+        (s, f"data quality: {r}", w) for s, (w, r) in dict(ctx.artifacts.get("quality_withheld") or {}).items()]
+    entries += [(str(item[0]), str(item[1]), weights.get(str(item[0]))) for item in skipped]
+    rows = []
+    for symbol, reason, weight in entries:
+        value = None if weight is None or equity is None else (equity * weight).quantize(Decimal("0.01"))
+        price = prices.get(symbol)
+        rows.append({"symbol": symbol, "reason": reason,
+                     "target_weight": None if weight is None else str(weight.normalize()),
+                     "target_value": None if value is None else str(value),
+                     "price": None if price is None else str(price)})
+    return rows
+
+
 def step_order_planning(ctx: RunContext) -> dict[str, Any]:
     targets: list[TargetWeight] = ctx.artifacts.get("targets", [])
     if not targets:
         ctx.artifacts["orders"] = []
+        rows = _skipped_rows(ctx, [], [], None, {})
+        ctx.artifacts["skipped_targets"] = rows
+        if rows:
+            ctx.summary.update(targets_skipped=len(rows), skipped_targets=rows)
         return {"skipped": "no targets"}
     planner = ctx.require("order_planner", ctx.components.order_planner)
     broker = ctx.require("broker", ctx.components.broker)
@@ -268,8 +387,10 @@ def step_order_planning(ctx: RunContext) -> dict[str, Any]:
     ctx.artifacts.update(account=account, prices=prices, orders=orders)
     ctx.summary["orders_planned"] = len(orders)
     details = dict(getattr(planner, "last", None) or {})
-    if details.get("skipped"):
-        ctx.summary["targets_skipped"] = len(details["skipped"])
+    rows = _skipped_rows(ctx, targets, details.get("skipped") or [], account.equity, prices)
+    ctx.artifacts["skipped_targets"] = rows
+    if rows:
+        ctx.summary.update(targets_skipped=len(rows), skipped_targets=rows)
     return {"orders": len(orders), "equity": str(account.equity), "cash": str(account.cash), **details}
 
 
@@ -371,7 +492,11 @@ def step_reconcile(ctx: RunContext) -> dict[str, Any]:
     reconciler = ctx.components.reconciler
     if reconciler is None:
         return {"skipped": "no reconciler configured"}
-    result = reconciler.reconcile(ctx.market, ctx.session_date)
+    skipped = ctx.artifacts.get("skipped_targets")
+    if skipped is not None and _accepts(reconciler.reconcile, "skipped_targets"):
+        result = reconciler.reconcile(ctx.market, ctx.session_date, skipped_targets=skipped)  # type: ignore[call-arg]
+    else:
+        result = reconciler.reconcile(ctx.market, ctx.session_date)
     if result.account is not None:
         ctx.artifacts["account"] = result.account
     if result.prices:
@@ -418,12 +543,21 @@ def step_report(ctx: RunContext) -> dict[str, Any]:
     return out
 
 
+def _accepts(func: Callable[..., Any], name: str) -> bool:
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
 def default_steps() -> list[Step]:
     return [
         Step("data_refresh", step_data_refresh),
         Step("quality_gate", step_quality_gate),
         Step("settle", step_settle),
         Step("strategy_targets", step_strategy_targets),
+        Step("target_quality", step_target_quality),
         Step("order_planning", step_order_planning),
         Step("risk", step_risk),
         Step("execute", step_execute),

@@ -126,6 +126,8 @@ class QualityGate:
     lookback_days: int = 450
     last: dict[str, Any] = field(default_factory=dict)
     guard: Any | None = None
+    target_check_limit: int = 100
+    target_lookback_days: int = 30
 
     def _problem(self, inst: Instrument, start: date, session_date: date, details: dict[str, Any]) -> str | None:
         try:
@@ -156,7 +158,11 @@ class QualityGate:
             return QualityResult(False, (f"{market.value} session {session_date} is not complete yet",), details)
         start = session_date - timedelta(days=self.lookback_days)
         guard = self.guard
-        for inst in self.required():
+        freezable = guard.freezable() if guard is not None else set()
+        # Core (never-freezable) instruments first: if *their* session data is not published yet, a stale
+        # holding is the same publication delay, not a dead stock, so it must not be frozen (and alerted).
+        core_pending = False
+        for inst in sorted(self.required(), key=lambda i: i.symbol in freezable):
             details["checked"].append(inst.symbol)
             target = inst
             if guard is not None:
@@ -173,7 +179,11 @@ class QualityGate:
                 if guard is not None and guard.release(inst.symbol, session_date):
                     details.setdefault("unfrozen", []).append(inst.symbol)
                 continue
-            if guard is not None and guard.freeze(inst.symbol, problem, kind="data", session_date=session_date):
+            pending = is_pending_issue(problem)
+            if inst.symbol not in freezable and pending:
+                core_pending = True
+            if guard is not None and not (core_pending and pending) \
+                    and guard.freeze(inst.symbol, problem, kind="data", session_date=session_date):
                 details.setdefault("frozen", {})[inst.symbol] = problem
                 continue
             issues.append(problem)
@@ -181,8 +191,42 @@ class QualityGate:
             pruned = guard.registry.prune(guard.held())
             if pruned:
                 details["frozen_pruned"] = pruned
+        if issues and all(is_pending_issue(i) for i in issues):
+            details["data_pending"] = True
         self.last = {"issues": issues, **details}
         return QualityResult(not issues, tuple(issues), details)
+
+    def evaluate_targets(self, market: Market, session_date: date, instruments: Sequence[Instrument],
+                         ) -> dict[str, Any]:
+        """Gate the strategy's *new* buy targets with the same reconciled checks as required symbols.
+
+        Candidates are already quality-checked one by one while the strategy scans them (single source;
+        failures are excluded from ranking). The few that end up as targets are re-checked here against
+        the reconciled provider before any order is planned. Bounded for speed: at most
+        ``target_check_limit`` symbols (largest weights first, chosen by the caller's ordering) over the
+        last ``target_lookback_days``; symbols beyond the cap are reported as ``unchecked``.
+        """
+        checked_before = set(self.last.get("checked", []))
+        todo = [i for i in instruments if i.symbol not in checked_before]
+        limit = max(0, int(self.target_check_limit))
+        start = session_date - timedelta(days=self.target_lookback_days)
+        details: dict[str, Any] = {"warnings": {}}
+        failed: dict[str, str] = {}
+        for inst in todo[:limit]:
+            problem = self._problem(inst, start, session_date, details)
+            if problem is not None:
+                failed[inst.symbol] = problem
+        return {"checked": [i.symbol for i in todo[:limit]], "failed": failed,
+                "unchecked": [i.symbol for i in todo[limit:]], "warnings": details["warnings"],
+                "already_checked": sorted(checked_before & {i.symbol for i in instruments})}
+
+
+PENDING_MARKERS = ("(stale)", "is not complete yet", "DataNotYetPublishedError")
+
+
+def is_pending_issue(issue: str) -> bool:
+    """Quality issues that mean "the session's data is not published yet" (retry soon), not "bad data"."""
+    return any(marker in issue for marker in PENDING_MARKERS)
 
 
 class SafePriceSource:

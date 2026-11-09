@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
@@ -302,17 +303,35 @@ class KillSwitchEnforcer:
 
 
 class OmsReconciler:
-    """Broker vs OMS ledger reconciliation plus the end-of-day statement (JSON + Markdown)."""
+    """Broker vs OMS ledger reconciliation plus the end-of-day statement (JSON + Markdown).
+
+    ``skipped_targets`` (from the daily run) are persisted per session in the OMS store, so a later
+    ``reconcile``/report run regenerates the same statement instead of dropping them.
+    """
 
     def __init__(self, oms: OrderManager, prices: Callable[[date], Mapping[str, Decimal]], statement_dir: Path,
                  tz: ZoneInfo) -> None:
         self.oms, self._prices, self.statement_dir, self.tz = oms, prices, statement_dir, tz
         self.last_paths: tuple[Path, Path] | None = None
 
-    def reconcile(self, market: Market, session_date: date) -> ReconcileResult:
+    def _skipped(self, session_date: date, given: Sequence[Mapping[str, Any]] | None) -> list[dict[str, Any]]:
+        key = f"skipped_targets:{session_date.isoformat()}"
+        if given is not None:
+            rows = [dict(r) for r in given]
+            self.oms.store.set_meta(key, json.dumps(rows, default=str, sort_keys=True))
+            return rows
+        raw = self.oms.store.meta(key)
+        try:
+            return list(json.loads(raw)) if raw else []
+        except ValueError:
+            return []
+
+    def reconcile(self, market: Market, session_date: date, *,
+                  skipped_targets: Sequence[Mapping[str, Any]] | None = None) -> ReconcileResult:
         self.oms.sync()
         marks = dict(self._prices(session_date))
-        statement = self.oms.end_of_day_statement(session_date, tz=self.tz, marks=marks)
+        statement = self.oms.end_of_day_statement(session_date, tz=self.tz, marks=marks,
+                                                  skipped_targets=self._skipped(session_date, skipped_targets))
         self.last_paths = statement.write(self.statement_dir)
         report = statement.reconciliation
         breaks: list[str] = []

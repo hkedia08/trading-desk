@@ -133,10 +133,30 @@ th{background:#f4f4f4} .muted{color:#888} .badge{color:#fff;border-radius:3px;pa
 """
 
 
+def _checked(details: dict[str, Any]) -> str:
+    """'9 required' / '30 targets (+3 held); candidates 300 scanned, 4 excluded'."""
+    checked = len(details.get("checked") or [])
+    parts = []
+    if details.get("scope"):
+        extra = len(details.get("already_checked") or [])
+        parts.append(f"{checked} targets" + (f" (+{extra} already gated)" if extra else ""))
+        if details.get("unchecked"):
+            parts.append(f"{len(details['unchecked'])} over cap")
+    else:
+        parts.append(f"{checked} required")
+    cand = details.get("candidates")
+    if isinstance(cand, dict) and cand.get("scanned"):
+        parts.append(f"candidates {cand.get('scanned')} scanned, {cand.get('excluded_count', 0)} excluded")
+    return "; ".join(parts)
+
+
 def _summary_line(summary: dict[str, Any]) -> str:
-    keys = ("targets", "orders_planned", "orders_approved", "orders_rejected", "orders_sent", "equity",
-            "data_quality", "reconcile", "trading_halted")
-    return ", ".join(f"{k}={summary[k]}" for k in keys if k in summary)
+    keys = ("targets", "orders_planned", "targets_skipped", "orders_approved", "orders_rejected", "orders_sent",
+            "equity", "data_quality", "reconcile", "trading_halted")
+    line = ", ".join(f"{k}={summary[k]}" for k in keys if k in summary)
+    if summary.get("data_pending"):
+        line = f"waiting for official data: {summary['data_pending']}" + (f"; {line}" if line else "")
+    return line
 
 
 def build_dashboard(settings: Settings, store: StateStore, *, now: datetime | None = None,
@@ -187,12 +207,23 @@ def build_dashboard(settings: Settings, store: StateStore, *, now: datetime | No
                           [[p["symbol"], _fmt_num(p["quantity"], 0), _fmt_num(p["avg_cost"]),
                             _fmt_num(p["last_price"]), _fmt_num(p["market_value"]), p["currency"]]
                            for p in positions]))
+        planned = next((r for r in store.recent_runs(20, market=m, kind="daily", include_skipped=False)
+                        if "orders_planned" in r.summary or "skipped_targets" in r.summary), None)
+        if planned is not None:
+            skipped = [s for s in planned.summary.get("skipped_targets") or [] if isinstance(s, dict)]
+            out.append(f"<h3>Skipped targets (latest plan: session {_e(planned.session_date)}, "
+                       f"{_e(planned.summary.get('orders_planned', 0))} orders planned)</h3>")
+            out.append("<p class='muted'>Targets that produced no order; the strategy is unchanged "
+                       "(whole shares only, no price, data quality, frozen holding).</p>")
+            out.append(_table(["Symbol", "Target weight", "Target value", "Price", "Reason"],
+                              [[s.get("symbol"), s.get("target_weight") or "", _fmt_num(s.get("target_value")),
+                                _fmt_num(s.get("price")), s.get("reason")] for s in skipped]))
 
     out.append("<h2>Data quality</h2>")
     dq = store.events(category="data_quality", limit=event_limit)
-    out.append(_table(["Time", "Market", "Severity", "Message", "Issues"],
+    out.append(_table(["Time", "Market", "Severity", "Message", "Checked", "Issues"],
                       [[e.ts.astimezone(tz).strftime("%Y-%m-%d %H:%M"), e.market, e.severity, e.message,
-                        "; ".join(map(str, e.details.get("issues", [])))] for e in dq]))
+                        _checked(e.details), "; ".join(map(str, e.details.get("issues", [])))] for e in dq]))
     out.append("<h2>Risk, kill switch and reconciliation events</h2>")
     ev = store.events(category=("risk", "kill_switch", "reconcile", "oms", "failure"), limit=event_limit)
     out.append(_table(["Time", "Category", "Market", "Severity", "Message"],

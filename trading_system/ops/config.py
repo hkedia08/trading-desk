@@ -148,6 +148,9 @@ class MarketSchedule:
     # ``timezone``. Both zones come from the tz database, so U.S. DST is handled automatically.
     run_timezone: ZoneInfo | None = None
     session_close: time | None = None
+    # Retry cadence while the session's official post-close data is not published yet (special sessions,
+    # late bhavcopy); retried until the catch-up window closes, alerted once per session.
+    data_retry: timedelta = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -487,6 +490,8 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
                 holidays_file=_rel(hol, home) if hol else None,
                 run_timezone=_zone(run_tz, f"{where}.run_timezone") if run_tz else None,
                 session_close=_hhmm(close, f"{where}.session_close") if close else None,
+                data_retry=timedelta(minutes=_positive(raw.get("data_retry_minutes", 30),
+                                                       f"{where}.data_retry_minutes")),
             )
 
         n = data["notifications"]
