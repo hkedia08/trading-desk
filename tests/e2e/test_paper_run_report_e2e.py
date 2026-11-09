@@ -198,6 +198,56 @@ def test_unpublished_official_data_is_retried_every_30_minutes_and_alerted_once(
     assert sum("Daily summary" in t for t in titles) == 1
 
 
+def test_target_quality_never_withholds_a_holding_so_it_is_not_liquidated(tmp_path: Path) -> None:
+    """Review finding: a stock filled in settle then failing the target check must not be sold."""
+    from .harness import month_end_session
+
+    me = month_end_session(Market.IN, 2026, 3)
+    before = max(s for s in Harness(tmp_path / "probe", Market.IN).fx.sessions if s < me)
+    h = Harness(tmp_path / "main", Market.IN)
+    assert h.run(before).status == "succeeded"  # initial build: orders fill at the month-end open (settle)
+    pending = h.broker().open_orders()
+    symbol = sorted(r.order.instrument.symbol for r in pending if r.order.instrument.symbol.startswith("INS"))[0]
+    h.wrap_provider = lambda provider: _TargetCheckFails(provider, symbol)  # type: ignore[method-assign]
+    out = h.run(me)
+    assert out.status == "succeeded", out
+    held = {p.instrument.symbol: p.quantity for p in h.broker().get_account().positions}
+    assert held.get(symbol, 0) > 0
+    sells = [r for r in h.broker().open_orders()
+             if r.order.instrument.symbol == symbol and r.order.side.value == "SELL"]
+    assert sells == [] or sum(r.order.quantity for r in sells) < held[symbol], "holding must not be liquidated"
+    assert out.summary.get("targets_quality_withheld", 0) == 0
+    event = next(e for e in h.store.events(category="data_quality", limit=10)
+                 if e.details.get("scope") == "strategy targets" and e.run_id == out.run_id)
+    assert symbol in event.details["held_not_rechecked"]
+
+
+def test_long_stale_core_data_is_a_quality_failure_not_pending(tmp_path: Path) -> None:
+    """Review finding: only "one session behind" may be treated as a publication delay."""
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    cutoff = h.fx.sessions[h.fx.sessions.index(d1) - 3]
+
+    class _Frozen:
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+
+        def get_daily_bars(self, instrument: Instrument, start: date, end: date) -> pd.DataFrame:
+            frame = self.inner.get_daily_bars(instrument, start, end)
+            if instrument.symbol == "NIFTYBEES":
+                frame = frame.loc[frame.index <= pd.Timestamp(cutoff)]
+            return frame
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.inner, name)
+
+    h.wrap_provider = lambda provider: _Frozen(provider)  # type: ignore[method-assign]
+    out = h.run(d1)
+    assert out.status == "blocked" and out.summary["data_quality"] == "FAILED", out.summary
+    assert not out.summary.get("data_pending")
+    assert any("Data quality gate FAILED" in m[1] for m in h.notifier.messages)
+
+
 def test_quality_gate_stale_session_is_pending_and_holdings_are_not_frozen(tmp_path: Path) -> None:
     """Before the source publishes the session bar, every symbol looks stale: retry, don't freeze holdings."""
     h = Harness(tmp_path, Market.IN)

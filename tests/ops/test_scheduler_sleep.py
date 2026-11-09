@@ -180,7 +180,8 @@ class PendingGate(FakeQualityGate):
 def test_unpublished_data_retries_every_30_minutes_alerts_once_then_succeeds(
         scheduler: Callable[..., Scheduler], clock: Clock, executor: RecordingExecutor, store: StateStore,
         notifier: MemoryNotifier) -> None:
-    gate = PendingGate(passed=False, issues=["NIFTYBEES: last bar 2026-11-05 != session 2026-11-06 (stale)"])
+    gate = PendingGate(passed=False,
+                       issues=["NIFTYBEES: last bar 2026-11-05 != session 2026-11-06 (stale; not yet published)"])
     sched = scheduler(lambda s, m: make_components(m, executor=executor, quality_gate=gate))
     start = ist(2026, 11, 6, 19, 0).astimezone(UTC)
     attempts: list[tuple[float, str]] = []
