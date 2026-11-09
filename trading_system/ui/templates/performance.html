@@ -1,0 +1,47 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+{% for s in markets %}
+<section class="card">
+  <div class="card-head">
+    <div><div class="eyebrow">{{ ui.market_tag(s.market) }} {{ s.name }}</div><h2>Performance vs {{ s.benchmark }}</h2></div>
+    <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge">{{ s.currency }}</span></div>
+  </div>
+  {% if not s.exists %}
+    {{ ui.empty("No " ~ s.market ~ " performance yet", "The paper account has not run yet.", "clock") }}
+  {% else %}
+  <div class="kpi-strip">
+    <div class="kpi"><div class="kpi-label">Return since start</div><div class="kpi-val">{{ ui.spct(s["return"]) }}</div><div class="kpi-sub">from {{ s.start_day|day }}</div></div>
+    <div class="kpi"><div class="kpi-label">{{ s.benchmark }} buy &amp; hold</div><div class="kpi-val">{{ ui.spct(s.benchmark_return) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Excess return</div><div class="kpi-val">{{ ui.spct(s.excess) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Current drawdown</div><div class="kpi-val {{ 'neg' if (s.drawdown or 0) < 0 }}">{{ s.drawdown|pct }}</div><div class="kpi-sub">high-water {{ s.hwm|compact(s.currency) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Max drawdown</div><div class="kpi-val {{ 'neg' if (s.max_drawdown or 0) < 0 }}">{{ s.max_drawdown|pct }}</div></div>
+    <div class="kpi"><div class="kpi-label">Sessions recorded</div><div class="kpi-val">{{ s.points }}</div><div class="kpi-sub">daily equity snapshots</div></div>
+  </div>
+  {% if s.points < 2 %}
+    <div class="note">Only {{ s.points }} equity snapshot{{ "s" if s.points != 1 }} so far — curves, drawdowns and monthly returns fill in as daily runs accumulate. No conclusion about the strategy is possible from a few sessions.</div>
+  {% endif %}
+  <div class="grid grid-2 inner">
+    <div><h4>Equity vs benchmark <small class="muted">(rebased to 100)</small></h4>{{ ui.chart("eq-" ~ s.market, 300) }}</div>
+    <div><h4>Drawdown <small class="muted">(% from peak)</small></h4>{{ ui.chart("dd-" ~ s.market, 300) }}</div>
+    <div><h4>Monthly returns</h4>{{ ui.chart("mr-" ~ s.market, 240) }}</div>
+    <div><h4>Daily P&amp;L</h4>{{ ui.chart("pnl-" ~ s.market, 240) }}</div>
+  </div>
+  <h4>Attribution by strategy and sleeve</h4>
+  {% if s.attribution %}
+  <div class="grid grid-2 inner">
+    <div>{{ ui.chart("attr-" ~ s.market, 220) }}</div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Strategy · sleeve</th><th class="r">Positions</th><th class="r">Market value</th><th class="r">Unrealized</th><th class="r">Realized</th><th class="r">Fees</th></tr></thead>
+      <tbody>{% for a in s.attribution %}<tr><td>{{ a.label }}</td><td class="r num">{{ a.positions }}</td><td class="r num">{{ a.market_value|money(s.currency, 0) }}</td>
+        <td class="r num">{{ ui.signed(a.unrealized, s.currency, 0) }}</td><td class="r num">{{ ui.signed(a.realized, s.currency, 0) }}</td><td class="r num">{{ a.fees|money(s.currency) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <p class="hint">Each market runs one paper account (<code>{{ s.attribution[0].strategy }}</code>) built from sleeves; ETF vs stock is used as the sleeve proxy (ETF dual momentum vs stock momentum / core-satellite).</p>
+  {% else %}
+    {{ ui.empty("No positions or fills to attribute yet", "Attribution appears once orders fill.") }}
+  {% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

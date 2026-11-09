@@ -1,0 +1,142 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+<section class="grid grid-2 grid-top">
+  {% for a in markets %}
+  <article class="card account-card">
+    <div class="card-head">
+      <div>
+        <div class="eyebrow">{{ ui.market_tag(a.market) }} {{ a.name }}</div>
+        <h2>{{ a.account_id or ("paper-" ~ a.market|lower) }}</h2>
+      </div>
+      <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge">{{ a.currency }}</span></div>
+    </div>
+    {% if not a.exists %}
+      {{ ui.empty(a.market ~ " paper account not started yet",
+                  "No broker/OMS state yet. The account is created by its first scheduled run" ~
+                  ((" (" ~ (chrome.next_runs[a.market].at|ist) ~ ")") if chrome.next_runs.get(a.market) else "") ~ ".", "clock") }}
+    {% else %}
+    <div class="kpi-hero">
+      <div>
+        <div class="kpi-label">Equity</div>
+        <div class="kpi-big" title="{{ a.equity|money(a.currency) }}">{{ a.equity|money(a.currency, 0) }}</div>
+        <div class="kpi-sub">{{ a.equity|compact(a.currency) }} · start {{ a.initial|compact(a.currency) }}{% if a.start_day %} on {{ a.start_day|day }}{% endif %}</div>
+      </div>
+      <div class="kpi-side">
+        <div class="kpi-label">Today's P&amp;L</div>
+        <div class="kpi-mid">{% if a.day_pnl is not none %}{{ ui.signed(a.day_pnl, a.currency, 0) }}{% else %}<span class="muted">—</span>{% endif %}</div>
+        <div class="kpi-sub">{{ ui.spct(a.day_pct) if a.day_pct is not none else "" }} {{ a.day_basis or "no prior session yet" }}</div>
+      </div>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Return since start</div><div class="kpi-val">{{ ui.spct(a["return"]) }}</div></div>
+      <div class="kpi"><div class="kpi-label">{{ a.benchmark }} (benchmark)</div><div class="kpi-val">{{ ui.spct(a.benchmark_return) }}</div>
+        <div class="kpi-sub">last {{ a.benchmark_last|num(2, indian=a.currency == "INR") }} · {{ a.benchmark_last_day|day }}</div></div>
+      <div class="kpi"><div class="kpi-label">Excess vs benchmark</div><div class="kpi-val">{{ ui.spct(a.excess) }}</div></div>
+      <div class="kpi"><div class="kpi-label">Drawdown</div><div class="kpi-val {{ 'neg' if (a.drawdown or 0) < 0 else 'muted' }}">{{ a.drawdown|pct }}</div>
+        <div class="kpi-sub">max {{ a.max_drawdown|pct }}</div></div>
+    </div>
+    <div class="exposure">
+      <div class="exposure-head"><span>Exposure</span><span>{{ a.gross|pct(1, signed=False) }} invested · {{ a.cash_weight|pct(1, signed=False) }} cash</span></div>
+      <div class="exposure-bar"><div class="exp-fill" style="width:{{ ((a.gross or 0) * 100)|round(2) }}%"></div></div>
+      <div class="exposure-foot">
+        <span>{{ a.positions|length }} positions · {{ a.market_value|compact(a.currency) }} invested · cash {{ a.cash|compact(a.currency) }}</span>
+        {% if a.open_orders %}<a class="link" href="/orders?market={{ a.market }}&status=OPEN">{{ a.open_orders|length }} open order{{ 's' if a.open_orders|length != 1 }} → next open</a>{% endif %}
+      </div>
+    </div>
+    {{ ui.chart("ov-" ~ a.market, 150, "spark") }}
+    <div class="card-foot">
+      {% if a.last_run %}Last run {{ ui.chip(a.last_run.status) }} session {{ a.last_run.session_date|day }} · {{ a.last_run.started_at|ago }}{% else %}No daily run yet{% endif %}
+      {% if a.settled_through %} · settled through {{ a.settled_through|day }}{% endif %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+
+<section class="grid grid-3">
+  <article class="card">
+    <div class="card-head"><h3>{{ ui.icon("shield") }} Safety</h3></div>
+    {% set ks = chrome.kill_switch %}
+    <div class="ks {{ 'ks-on' if ks.active else 'ks-off' }}">
+      <div class="ks-state">{{ "KILL SWITCH ENGAGED" if ks.active else "Kill switch off" }}</div>
+      <div class="ks-detail">{{ ks.reason or "Trading allowed by the kill switch" }}</div>
+      {% if ks.since %}<div class="ks-detail muted">{{ "since" if ks.active else "last change" }} {{ ks.since|ist }}{% if ks.by %} by {{ ks.by }}{% endif %}</div>{% endif %}
+    </div>
+    <dl class="kv">
+      <dt>Heartbeat</dt><dd>{{ ui.chip("ok" if chrome.health.ok else "warning") }} {{ chrome.health.message }}</dd>
+      <dt>Scheduler</dt><dd>{{ (chrome.health.data or {}).get("status", "—") }}</dd>
+      <dt>Last tick</dt><dd>{{ (chrome.health.data or {}).get("last_tick")|ist }}</dd>
+      {% set failing = maintenance|rejectattr("ok")|list %}
+      <dt>Maintenance</dt><dd>{% if failing %}{{ ui.chip("failed") }} {{ failing|map(attribute="name")|join(", ") }}{% else %}{{ ui.chip("ok") }} {{ maintenance|length }} jobs healthy{% endif %}</dd>
+    </dl>
+    <p class="hint">Change the kill switch only from a terminal: <code>python -m trading_system kill-switch on --reason "…"</code></p>
+  </article>
+
+  <article class="card">
+    <div class="card-head"><h3>{{ ui.icon("clock") }} Schedule (IST)</h3></div>
+    {% for m, nr in chrome.next_runs.items() %}
+    <div class="sched">
+      <div class="sched-m">{{ ui.market_tag(m) }}</div>
+      <div class="sched-body">
+        <div class="sched-at">{{ nr.at|ist("%a %d %b, %H:%M") }} <small>IST</small></div>
+        <div class="muted small">{{ nr["in"] }}{% if nr.session_date %} · for session {{ nr.session_date|day }}{% endif %}{% if nr.latest_session %} · previous session {{ nr.latest_session|day }}{{ " (due now)" if nr.due }}{% endif %}</div>
+      </div>
+    </div>
+    {% else %}
+    {{ ui.empty("No schedule available") }}
+    {% endfor %}
+    <p class="hint">IN runs 19:00 IST after the NSE close; US runs 09:00 IST after the U.S. close. Orders are market-on-open for the next session.</p>
+  </article>
+
+  <article class="card">
+    <div class="card-head"><h3>{{ ui.icon("alert") }} Recent alerts</h3><a class="link" href="/runs?severity=WARNING">all →</a></div>
+    {% if alerts %}
+    <ul class="feed">
+      {% for e in alerts %}
+      <li><span class="sev sev-{{ e.severity|lower }}">{{ e.severity }}</span>
+        <div><div>{{ e.message }}</div><div class="muted small">{{ e.ts|ist }} · {{ e.category }}{% if e.market %} · {{ e.market }}{% endif %}</div></div></li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ ui.empty("No warnings or errors", "All quiet.", "heart") }}{% endif %}
+  </article>
+</section>
+
+<section class="grid grid-2">
+  <article class="card">
+    <div class="card-head"><h3>{{ ui.icon("runs") }} Recent runs</h3><a class="link" href="/runs">history →</a></div>
+    {% if recent_runs %}
+    <table class="tbl">
+      <thead><tr><th>Started (IST)</th><th>Market</th><th>Session</th><th>Status</th><th class="r">Duration</th><th>Summary</th></tr></thead>
+      <tbody>
+      {% for r in recent_runs %}
+        <tr><td><a class="link" href="/runs?run={{ r.run_id }}">{{ r.started_at|ist_short }}</a></td><td>{{ ui.market_tag(r.market) if r.market else r.kind }}</td>
+          <td>{{ r.session_date|day if r.session_date else "—" }}</td><td>{{ ui.chip(r.status) }}{% if r.data_pending %} {{ ui.chip("data pending") }}{% endif %}</td>
+          <td class="r">{{ (r.duration_s * 1000)|dur if r.duration_s is not none else "running" }}</td>
+          <td class="small muted">{% if r.summary.orders_sent is defined %}{{ r.summary.orders_sent }} orders sent{% elif r.summary.failed_step %}failed at {{ r.summary.failed_step }}{% else %}{{ r.summary.reason or "" }}{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}{{ ui.empty("No runs recorded yet") }}{% endif %}
+  </article>
+
+  <article class="card">
+    <div class="card-head"><h3>{{ ui.icon("research") }} Research forward tests (V2)</h3><a class="link" href="/research">details →</a></div>
+    {% for f in forward %}
+      <div class="fw-mini">
+        <div class="fw-mini-head"><b>{{ f.spec.title }}</b> {% if f.label %}<span class="badge badge-v2">{{ f.label }}</span>{% endif %}
+          <span class="muted small">{% if f.pending %}first fill {{ f.pending.fill_date|day }}{% elif f.last_date %}marked {{ f.last_date|day }}{% endif %}</span></div>
+        {% if f.accounts %}
+        <div class="fw-accts">
+          {% for acc in f.accounts %}
+          <div class="fw-acct {{ 'is-bench' if acc.benchmark }}"><span class="small">{{ acc.label }}</span>
+            <b>{{ acc.equity|compact(f.spec.currency) }}</b> {{ ui.spct(acc["return"]) }}</div>
+          {% endfor %}
+        </div>
+        {% else %}{{ ui.empty("Not available", f.path) }}{% endif %}
+      </div>
+    {% endfor %}
+    <p class="hint">Separate frozen research ledgers in <code>honest-test/</code> — independent of the production paper accounts above.</p>
+  </article>
+</section>
+{% endblock %}

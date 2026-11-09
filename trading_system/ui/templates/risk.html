@@ -1,0 +1,117 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+{% set ks = chrome.kill_switch %}
+<section class="card ks-card {{ 'ks-on' if ks.active else 'ks-off' }}">
+  <div class="ks-big">{{ ui.icon("shield", "ico ico-lg") }}
+    <div><div class="ks-state">{{ "KILL SWITCH ENGAGED — orders withheld, open orders cancelled" if ks.active else "Kill switch off — orders allowed within risk limits" }}</div>
+      {% set parts = [] %}{% if ks.reason %}{% set _ = parts.append(ks.reason) %}{% endif %}{% if ks.since %}{% set _ = parts.append(("since " if ks.active else "last change ") ~ (ks.since|ist) ~ ((" by " ~ ks.by) if ks.by else "")) %}{% endif %}{% if ks.flag_present %}{% set _ = parts.append("KILL flag file present") %}{% endif %}
+      <div class="ks-detail">{{ parts|join(" · ") }}</div></div>
+  </div>
+  <p class="hint">Read-only view. Engage / release from a terminal only: <code>python -m trading_system kill-switch on|off --reason "…"</code>. Latches automatically at 25% drawdown or on reconciliation failures.</p>
+</section>
+
+{% for r in markets %}
+<section class="card">
+  <div class="card-head"><div><div class="eyebrow">{{ ui.market_tag(r.market) }}</div><h2>Risk limits &amp; decisions</h2></div>
+    <div class="badge-row"><span class="badge">{{ r.decisions }} decisions</span><span class="badge badge-good">{{ r.approved }} approved</span><span class="badge {{ 'badge-bad' if r.rejected else '' }}">{{ r.rejected|length }} rejected</span></div></div>
+  {% if not r.exists and not r.decisions %}
+    {{ ui.empty("No " ~ r.market ~ " risk activity yet", "The risk engine records decisions when the account first trades.", "shield") }}
+  {% else %}
+  <div class="grid grid-2 inner">
+    <div>
+      <h4>Limit usage</h4>
+      <table class="tbl limits">
+        <tbody>{% for l in r.limits %}
+          <tr><td><b>{{ l.name }}</b><div class="tiny muted">{{ l.note }}</div></td>
+            <td class="r num">{% if l.kind == "pct" %}{{ l.value|pct(1, signed=False) }} / {{ l.limit|pct(0, signed=False) }}{% else %}{{ l.value|num(0) }} / {{ l.limit|num(0) if l.limit else "∞" }}{% endif %}</td>
+            <td class="ucell">{{ ui.usage_bar(l.usage, l.level) }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    <div>
+      <h4>Risk engine state</h4>
+      <dl class="kv">
+        <dt>High-water mark</dt><dd>{{ r.risk.high_water_mark|money(r.currency, 0) }} <span class="muted small">{{ r.risk.high_water_mark_at|ist }}</span></dd>
+        <dt>Start-of-day equity</dt><dd>{{ r.risk.sod_equity|money(r.currency, 0) }} <span class="muted small">{{ r.risk.sod_day|day }} ({{ r.risk.sod_source or "—" }})</span></dd>
+        <dt>Equity now</dt><dd>{{ r.equity|money(r.currency, 0) }}</dd>
+        <dt>Daily-loss breach</dt><dd>{{ ui.chip("failed") ~ " " ~ r.risk.loss_breached_day if r.risk.loss_breached_day else ui.chip("ok") }}</dd>
+        <dt>Tracked orders</dt><dd>{{ (r.risk.orders or {})|length }}</dd>
+      </dl>
+      {% if r.lifecycle %}
+      <h5>Engine events</h5>
+      <ul class="feed compact">{% for e in r.lifecycle[:8] %}<li><span class="sev sev-info">{{ e.event }}</span><div class="small">{{ e.ts|ist }}{% if e.equity %} · equity {{ e.equity }}{% endif %}{% if e.fatal %} · <span class="neg">{{ e.fatal }}</span>{% endif %}</div></li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </div>
+
+  <h4>Rejections</h4>
+  {% if r.rejected %}
+  <div class="tbl-wrap"><table class="tbl" data-filterable><thead><tr><th>Time (IST)</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th>Reasons</th></tr></thead>
+    <tbody>{% for e in r.rejected %}<tr><td>{{ e.ts|ist_short }}</td><td><b>{{ e.order.symbol }}</b></td><td>{{ e.order.side }}</td><td class="r num">{{ e.order.quantity }}</td><td class="small">{{ (e.reasons or [])|join("; ") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted small">No rejected orders. {{ r.approved }} approved{% if r.adjusted %}, {{ r.adjusted|length }} downsized{% endif %}.</p>{% endif %}
+  {% if r.adjusted or r.warned %}
+  <h4>Adjusted / warned orders</h4>
+  <ul class="feed compact">{% for e in (r.adjusted + r.warned)[:20] %}<li><span class="sev sev-warning">{{ e.order.symbol }}</span><div class="small">{{ e.ts|ist_short }}{% if e.adjusted_quantity %} · qty {{ e.order.quantity }} → {{ e.adjusted_quantity }}{% endif %} · {{ ((e.warnings or []) + (e.reasons or []))|join("; ") }}</div></li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><div><div class="eyebrow">{{ ui.market_tag(r.market) }}</div><h2>Data quality</h2></div></div>
+  <div class="grid grid-2 inner">
+    <div>
+      <h4>Skipped targets <small class="muted">(planner: whole shares, minimum notional)</small></h4>
+      {% if r.skipped %}
+      <table class="tbl"><thead><tr><th>Session</th><th>Symbol</th><th>Reason</th></tr></thead>
+        <tbody>{% for s in r.skipped %}<tr><td>{{ s.session|day }}</td><td><b>{{ s.symbol }}</b></td><td class="small">{{ s.reason }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<p class="muted small">No skipped targets recorded.</p>{% endif %}
+      <h4>Quality gate</h4>
+      {% if r.quality %}
+      <ul class="feed compact">{% for q in r.quality[:8] %}<li>{{ ui.chip("passed" if q.passed else "failed") }}<div class="small">{{ q.session|day }} · {{ q.at|ist_short }}{% if q.issues %} · {{ q.issues|join("; ") }}{% endif %}</div></li>{% endfor %}</ul>
+      {% else %}<p class="muted small">No quality-gate results yet.</p>{% endif %}
+      {% if r.target_quality %}
+      <h4>Target data quality</h4>
+      <ul class="feed compact">{% for q in r.target_quality[:6] %}<li><span class="sev sev-info">{{ q.session|day }}</span><div class="small">{{ q|pretty(0) }}</div></li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+    <div>
+      <h4>Data-quality events</h4>
+      {% if r.dq_events %}
+      <ul class="feed compact">
+        {% for e in r.dq_events[:10] %}
+        <li><span class="sev sev-{{ e.severity|lower }}">{{ e.severity }}</span>
+          <div><div class="small">{{ e.message }} · {{ e.ts|ist_short }}{% if e.warning_count %} · {{ e.warning_count }} warning(s){% endif %}</div>
+          {% if e.warning_list %}<details class="small"><summary>warnings</summary><ul>{% for sym, w in e.warning_list[:40] %}<li><b>{{ sym }}</b>: {{ w }}</li>{% endfor %}</ul></details>{% endif %}</div></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted small">No data-quality events.</p>{% endif %}
+      <h4>Market-data cache</h4>
+      {% if r.coverage.sources %}
+      <table class="tbl"><thead><tr><th>Source</th><th class="r">Symbols</th><th>Coverage</th><th>Updated</th></tr></thead>
+        <tbody>{% for c in r.coverage.sources %}<tr><td>{{ c.source }}</td><td class="r num">{{ c.symbols }}</td><td class="small">{{ c.first|day }} → {{ c.last|day }}</td><td class="small">{{ c.updated|ago }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<p class="muted small">No cached bars for {{ r.market }}.</p>{% endif %}
+      {% if r.coverage.notes %}
+      <details class="small"><summary>{{ r.coverage.notes|length }} provider note(s)</summary><ul>{% for n in r.coverage.notes %}<li><b>{{ n.symbol }}</b> ({{ n.source }}): {{ n.note }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if r.coverage.revisions %}<p class="small">{{ r.coverage.revisions|length }} price revision(s) detected by the bar store.</p>{% endif %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+
+<section class="grid grid-2">
+  <article class="card">
+    <div class="card-head"><h3>Risk / reconcile / kill-switch events</h3></div>
+    {% if risk_events %}
+    <ul class="feed">{% for e in risk_events[:25] %}<li><span class="sev sev-{{ e.severity|lower }}">{{ e.severity }}</span><div><div>{{ e.message }}</div><div class="muted small">{{ e.ts|ist }} · {{ e.category }}{% if e.market %} · {{ e.market }}{% endif %}</div></div></li>{% endfor %}</ul>
+    {% else %}{{ ui.empty("No risk events", "No rejections, reconciliation breaks or kill-switch changes recorded.", "shield") }}{% endif %}
+  </article>
+  <article class="card">
+    <div class="card-head"><h3>Kill-switch audit</h3><span class="muted small">hash-chained</span></div>
+    {% if kill_switch_audit %}
+    <ul class="feed">{% for e in kill_switch_audit[:20] %}<li><span class="sev sev-{{ 'error' if 'activated' in (e.event or '') else 'info' }}">{{ e.event }}</span><div class="small">{{ e.ts|ist }} · {{ e.reason or "" }} {{ e.actor or "" }}</div></li>{% endfor %}</ul>
+    {% else %}{{ ui.empty("Never engaged", "No kill-switch activations or resets recorded.", "shield") }}{% endif %}
+  </article>
+</section>
+{% endblock %}

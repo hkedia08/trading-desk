@@ -1,0 +1,91 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+<section class="kpi-strip card">
+  <div class="kpi"><div class="kpi-label">Runs recorded</div><div class="kpi-val">{{ runs|length }}</div></div>
+  {% for st in ["succeeded", "failed", "blocked", "skipped", "abandoned", "running"] %}
+  <div class="kpi"><div class="kpi-label">{{ st|title }}</div><div class="kpi-val {{ 'pos' if st == 'succeeded' else ('neg' if st in ('failed', 'abandoned') and counts.get(st) else ('warn' if st == 'blocked' and counts.get(st) else '')) }}">{{ counts.get(st, 0) }}</div></div>
+  {% endfor %}
+  <div class="kpi"><div class="kpi-label">Heartbeat</div><div class="kpi-val">{{ ui.chip("ok" if heartbeat.ok else "warning") }}</div><div class="kpi-sub">{{ heartbeat.message }}</div></div>
+</section>
+
+<section class="grid grid-2">
+  <article class="card">
+    <div class="card-head"><h3>Run durations</h3><span class="muted small">colour = final status</span></div>
+    {% if runs %}{{ ui.chart("durations", 240) }}{% else %}{{ ui.empty("No runs yet") }}{% endif %}
+  </article>
+  <article class="card">
+    <div class="card-head"><h3>Step timeline {% if selected %}<small class="muted mono">{{ selected.run_id }}</small>{% endif %}</h3></div>
+    {% if steps %}{{ ui.chart("gantt", 240) }}{% else %}{{ ui.empty("Select a run to see its steps") }}{% endif %}
+  </article>
+</section>
+
+{% if selected %}
+<section class="card">
+  <div class="card-head"><div><div class="eyebrow">{{ ui.market_tag(selected.market) if selected.market else selected.kind }} · session {{ selected.session_date|day }}</div>
+    <h2>Run {{ ui.chip(selected.status) }} {% if selected.data_pending %}{{ ui.chip("data pending") }}{% endif %}{% if selected.forced %}<span class="badge">forced</span>{% endif %}{% if selected.orders_submitted %}<span class="badge badge-v2">orders submitted</span>{% endif %}</h2></div>
+    <div class="small muted">{{ selected.started_at|ist }} → {{ selected.finished_at|ist if selected.finished_at else "running" }}{% if selected.duration_s is not none %} · {{ (selected.duration_s * 1000)|dur }}{% endif %} · attempt(s) for this session: {{ selected.attempts }}</div></div>
+  {% if selected.error %}<div class="banner banner-bad">{{ ui.icon("alert") }}<div><b>Error</b><pre class="pre">{{ selected.error }}</pre></div></div>{% endif %}
+  <div class="tbl-wrap"><table class="tbl expandable">
+    <thead><tr><th></th><th>#</th><th>Step</th><th>Status</th><th>Started (IST)</th><th class="r">Duration</th><th>Output</th></tr></thead>
+    <tbody>{% for st in steps %}
+      <tr class="row-toggle" tabindex="0"><td class="caret">▸</td><td>{{ st.seq }}</td><td><b>{{ st.name }}</b></td><td>{{ ui.chip(st.status) }}</td><td>{{ st.started_at|ist("%H:%M:%S") }}</td>
+        <td class="r num">{{ st.duration_ms|dur }}</td><td class="small muted ellipsis">{{ st.error or (st.output|pretty(0)) }}</td></tr>
+      <tr class="row-detail"><td></td><td colspan="6">{% if st.error %}<pre class="pre neg">{{ st.error }}</pre>{% endif %}<pre class="pre">{{ st.output|pretty }}</pre></td></tr>
+    {% endfor %}</tbody></table></div>
+  {% if selected.summary %}<details class="small"><summary>Run summary</summary><pre class="pre">{{ selected.summary|pretty }}</pre></details>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h3>Run history</h3><span class="muted small">click a run to inspect it</span></div>
+  {% if runs %}
+  <div class="tbl-wrap"><table class="tbl sortable" data-filterable>
+    <thead><tr><th>Started (IST)</th><th>Kind</th><th>Market</th><th>Session</th><th>Status</th><th class="r">Duration</th><th class="r">Attempts</th><th>Orders</th><th>Detail</th></tr></thead>
+    <tbody>{% for r in runs %}
+      <tr class="{{ 'is-selected' if selected and r.run_id == selected.run_id }}"><td data-sort="{{ r.started_at }}"><a class="link" href="/runs?run={{ r.run_id }}">{{ r.started_at|ist_short }}</a></td><td>{{ r.kind }}</td>
+        <td>{{ ui.market_tag(r.market) if r.market else "—" }}</td><td>{{ r.session_date|day if r.session_date else "—" }}</td>
+        <td>{{ ui.chip(r.status) }}{% if r.data_pending %} {{ ui.chip("data pending") }}{% endif %}</td>
+        <td class="r num" data-sort="{{ r.duration_s or 0 }}">{{ (r.duration_s * 1000)|dur if r.duration_s is not none else "—" }}</td>
+        <td class="r num">{{ r.attempts }}</td><td>{{ "✔ sent" if r.orders_submitted else "" }}</td>
+        <td class="small muted ellipsis" title="{{ r.error or '' }}">{{ r.error or (r.summary.reason if r.summary.reason is defined else "") }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}{{ ui.empty("No runs recorded yet", "Runs appear after the first scheduler tick runs a market session.") }}{% endif %}
+</section>
+
+<section class="grid grid-2">
+  <article class="card">
+    <div class="card-head"><h3>Retries &amp; data-pending</h3></div>
+    {% if retried or pending_data %}
+    <ul class="feed compact">
+      {% for r in pending_data %}<li>{{ ui.chip("data pending") }}<div class="small">{{ r.market }} {{ r.session_date|day }} · {{ r.started_at|ist_short }} · {{ r.error or "" }}</div></li>{% endfor %}
+      {% for r in retried %}<li>{{ ui.chip(r.status) }}<div class="small">{{ r.market }} {{ r.session_date|day }} · attempt group of {{ r.attempts }} · {{ r.started_at|ist_short }}</div></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted small">No retried sessions and no runs waiting for official data.</p>{% endif %}
+    <h4>Missed runs</h4>
+    {% if missed.alerted %}<ul class="small">{% for k, v in missed.alerted.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted small">None alerted{% if missed.since %} since {{ missed.since|ist }}{% endif %}.</p>{% endif %}
+  </article>
+  <article class="card">
+    <div class="card-head"><h3>Maintenance jobs</h3></div>
+    {% if maintenance %}
+    <table class="tbl"><thead><tr><th>Job</th><th>Status</th><th>Last success</th><th class="r">Failures</th></tr></thead>
+      <tbody>{% for j in maintenance %}<tr><td><b>{{ j.name }}</b>{% if j.last_error %}<div class="tiny neg">{{ j.last_error }}</div>{% endif %}</td><td>{{ ui.chip("ok" if j.ok else "failed") }}</td><td class="small">{{ j.last_success|ago }}</td><td class="r num">{{ j.failures }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}{{ ui.empty("No maintenance state yet") }}{% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Alerts &amp; events</h3>
+    <form method="get" action="/runs" class="inline-form">{% if selected %}<input type="hidden" name="run" value="{{ selected.run_id }}">{% endif %}
+      <label>Min severity <select name="severity" data-autosubmit>{% for s in ["", "INFO", "WARNING", "ERROR", "CRITICAL"] %}<option value="{{ s }}" {{ 'selected' if severity == s }}>{{ s or "All" }}</option>{% endfor %}</select></label></form></div>
+  {% if events %}
+  <div class="tbl-wrap"><table class="tbl" data-filterable>
+    <thead><tr><th>Time (IST)</th><th>Severity</th><th>Category</th><th>Market</th><th>Message</th></tr></thead>
+    <tbody>{% for e in events %}
+      <tr><td>{{ e.ts|ist_short }}</td><td><span class="sev sev-{{ e.severity|lower }}">{{ e.severity }}</span></td><td>{{ e.category }}</td><td>{{ e.market or "—" }}</td>
+        <td class="small">{{ e.message }}{% if e.details %}<details><summary>details</summary><pre class="pre">{{ e.details|pretty }}</pre></details>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}{{ ui.empty("No events at this severity") }}{% endif %}
+</section>
+{% endblock %}

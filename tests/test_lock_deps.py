@@ -19,14 +19,15 @@ spec.loader.exec_module(lock_deps)
 def test_committed_lock_covers_pyproject() -> None:
     assert lock_deps.check_lock() == []
     pins = lock_deps.read_lock()
-    assert {"pandas", "numpy", "pydantic", "requests", "tzdata", "pytest", "ruff", "mypy", "backtesting"} <= set(pins)
+    assert {"pandas", "numpy", "pydantic", "requests", "tzdata", "pytest", "ruff", "mypy", "backtesting",
+            "fastapi", "uvicorn", "jinja2", "httpx"} <= set(pins)
     assert "ultralytics" not in pins and "trading-system" not in pins  # unrelated / self never pinned
 
 
 def _pyproject(tmp_path: Path, deps: str) -> Path:
     p = tmp_path / "pyproject.toml"
     p.write_text(f"[project]\nname='x'\ndependencies = [{deps}]\n[project.optional-dependencies]\n"
-                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\n", encoding="utf-8")
+                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\nui=[]\n", encoding="utf-8")
     return p
 
 

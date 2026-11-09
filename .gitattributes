@@ -5,3 +5,4 @@ honest-test/us-forward/** -text
 tests/data/fixtures/reference/** -text
 trading_system/data/resources/sp500_* -text
 trading_system/data/resources/LICENSE-fja05680-sp500.txt -text
+trading_system/ui/static/vendor/** -text

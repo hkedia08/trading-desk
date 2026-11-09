@@ -1,0 +1,102 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+<section class="card callout">
+  {{ ui.icon("research", "ico ico-lg") }}
+  <div>
+    <b>Research is separate from the production paper accounts.</b>
+    Forward tests are frozen paper ledgers in <code>honest-test/</code> (read-only here; current = V2, earlier versions archived).
+    Backtests below are <b>hypothetical simulations on past data</b> — clearly labelled and never traded.
+  </div>
+</section>
+
+<h2 class="section-title">Forward paper tests <span class="badge badge-paper">PAPER</span> <span class="badge badge-v2">LIVE FORWARD</span></h2>
+<section class="grid grid-2">
+{% for f in forward %}
+  <article class="card">
+    <div class="card-head">
+      <div><div class="eyebrow">{{ ui.market_tag(f.spec.market) }} {{ f.spec.key }}</div><h3>{{ f.spec.title }}</h3></div>
+      {% if f.label %}<span class="badge badge-v2">{{ f.label }}</span>{% endif %}
+    </div>
+    {% if not f.exists %}
+      {{ ui.empty("Forward test not found", f.path) }}
+    {% else %}
+    <dl class="kv small">
+      <dt>Version</dt><dd class="mono">{{ f.active_version }}</dd>
+      {% if f.manifest and f.manifest.sha %}<dt>Freeze hash</dt><dd class="mono" title="{{ f.manifest.sha }}">{{ f.manifest.sha[:16] }}…</dd>{% endif %}
+      {% if f.manifest and f.manifest.rebalance %}<dt>Rebalance</dt><dd>{{ f.manifest.rebalance }}</dd>{% endif %}
+      <dt>Ledger</dt><dd>{{ f.ledger_days }} marked day(s) · {{ f.trade_count }} trade(s){% if f.start_date %} · since {{ f.start_date|day }}{% endif %}{% if f.last_date %} · last {{ f.last_date|day }}{% endif %}</dd>
+      {% if f.pending %}<dt>Pending</dt><dd>signal {{ f.pending.signal_date|day }} → first fill at the <b>{{ f.pending.fill_date|day }}</b> open
+        <span class="muted">({% for k, n in f.pending.targets.items() %}{{ k }}: {{ n }}{{ ", " if not loop.last }}{% endfor %} targets)</span></dd>{% endif %}
+    </dl>
+    {% if f.accounts %}
+    <table class="tbl">
+      <thead><tr><th>Account</th><th class="r">Equity</th><th class="r">Return</th><th class="r">vs benchmark</th><th class="r">Drawdown</th><th class="r">Holdings</th></tr></thead>
+      <tbody>{% for a in f.accounts %}
+        <tr class="{{ 'is-bench' if a.benchmark }}"><td>{{ a.label }}</td><td class="r num">{{ a.equity|money(f.spec.currency, 0) }}</td><td class="r num">{{ ui.spct(a["return"]) }}</td>
+          <td class="r num">{{ ui.spct(a.excess) if a.excess is not none else ("benchmark" if a.benchmark else "—") }}</td><td class="r num">{{ a.drawdown|pct }}</td><td class="r num">{{ a.holdings }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% if f.series %}{{ ui.chart("fw-" ~ f.spec.key, 240) }}{% else %}{{ ui.empty("No marked days yet", "Equity curves appear after the first fills are marked.", "clock") }}{% endif %}
+    {% if f.trades %}
+    <details><summary>{{ f.trade_count }} trade(s)</summary>
+      <table class="tbl small"><thead><tr>{% for k in f.trades[0].keys() %}<th>{{ k }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for t in f.trades[:100] %}<tr>{% for v in t.values() %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></details>
+    {% endif %}
+    {% if f.latest_report %}
+    <details class="report"><summary>Latest report · {{ f.latest_report.name }}</summary><div class="md">{{ f.latest_report.html|safe }}</div></details>
+    {% endif %}
+    {% if f.archived %}
+    <h4>Archived versions <small class="muted">(superseded — kept untouched)</small></h4>
+    <table class="tbl small archived">
+      <thead><tr><th>Version</th><th>Status</th><th>Superseded by</th><th>Why</th></tr></thead>
+      <tbody>{% for v in f.archived %}<tr><td><span class="badge badge-archived">{{ v.label }}</span><div class="mono tiny">{{ v.version }}</div></td><td>{{ ui.chip(v.status) }}<div class="tiny muted">{{ v.at|ist if v.at else "" }}</div></td>
+        <td class="mono tiny">{{ v.superseded_by or "—" }}</td><td class="tiny">{{ v.reason or "—" }}<div class="muted">{{ v.fills }} fill(s) recorded</div></td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% endif %}
+  </article>
+{% endfor %}
+</section>
+
+<h2 class="section-title">Backtests <span class="badge badge-backtest">BACKTEST · HYPOTHETICAL</span></h2>
+<section class="card caveats">
+  <b>Read these before comparing numbers:</b>
+  <ul>{% for c in caveats %}<li>{{ c }}</li>{% endfor %}</ul>
+</section>
+{% for b in backtests %}
+<section class="card backtest">
+  <div class="ribbon">BACKTEST</div>
+  <div class="card-head"><div><div class="eyebrow">honest-test/{{ b.key }}</div><h3>{{ b.title }}</h3><div class="muted small">{{ b.subtitle }}</div></div></div>
+  {% if b.answer %}<div class="note"><b>Conclusion:</b> {{ b.answer }}</div>{% endif %}
+  {% if b.curves %}{{ ui.chart("bt-" ~ b.key, 320) }}{% else %}{{ ui.empty("No equity curves found") }}{% endif %}
+  {% if b.rows %}
+  <div class="tbl-wrap"><table class="tbl sortable">
+    <thead><tr><th>Portfolio</th><th>Period</th><th class="r">CAGR</th><th class="r">Total</th><th class="r">Volatility</th><th class="r">Sharpe</th><th class="r">Max DD</th><th class="r">DSR</th><th class="r">Trials</th></tr></thead>
+    <tbody>{% for r in b.rows %}
+      <tr class="{{ 'is-bench' if b.benchmark and r.label == b.benchmark }}"><td>{{ r.label }}</td><td class="small">{{ r.start|day }} → {{ r.end|day }}</td>
+        <td class="r num" data-sort="{{ r.cagr or 0 }}">{{ ui.spct(r.cagr, 1) }}</td><td class="r num" data-sort="{{ r.total or 0 }}">{{ ui.spct(r.total, 1) }}</td>
+        <td class="r num">{{ r.vol|pct(1, signed=False) }}</td><td class="r num">{{ r.sharpe|num(2) }}</td><td class="r num neg">{{ r.max_dd|pct(1) }}</td>
+        <td class="r num">{{ r.dsr|num(2) if r.dsr is not none else "—" }}</td><td class="r num">{{ r.trials or "—" }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% endif %}
+  {% if b.holdout %}
+  <h4>One-time holdout {{ b.holdout_start|day }} → {{ b.holdout[0].end|day }} <small class="muted">(net of costs)</small></h4>
+  <div class="tbl-wrap"><table class="tbl sortable">
+    <thead><tr><th>Variant</th><th class="r">CAGR</th><th class="r">Total</th><th class="r">Sharpe</th><th class="r">Max DD</th><th class="r">IR vs SPY</th><th class="r">DSR</th></tr></thead>
+    <tbody>{% for r in b.holdout %}
+      <tr class="{{ 'is-bench' if r.name == 'SPY' }}"><td>{{ r.label }}</td><td class="r num" data-sort="{{ r.cagr or 0 }}">{{ ui.spct(r.cagr, 1) }}</td><td class="r num">{{ ui.spct(r.total, 1) }}</td>
+        <td class="r num">{{ r.sharpe|num(2) }}</td><td class="r num neg">{{ r.max_dd|pct(1) }}</td><td class="r num">{{ r.ir|num(2) if r.ir is not none else "—" }}</td><td class="r num">{{ r.dsr|num(2) if r.dsr is not none else "—" }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% for w in ["validation", "train", "full"] %}{% if b.windows.get(w) %}
+  <details><summary>{{ w|title }} window ({{ b.windows[w][0].start|day }} → {{ b.windows[w][0].end|day }})</summary>
+    <table class="tbl small"><thead><tr><th>Variant</th><th class="r">CAGR</th><th class="r">Sharpe</th><th class="r">Max DD</th><th class="r">DSR</th></tr></thead>
+      <tbody>{% for r in b.windows[w] %}<tr><td>{{ r.label }}</td><td class="r num">{{ ui.spct(r.cagr, 1) }}</td><td class="r num">{{ r.sharpe|num(2) }}</td><td class="r num">{{ r.max_dd|pct(1) }}</td><td class="r num">{{ r.dsr|num(2) if r.dsr is not none else "—" }}</td></tr>{% endfor %}</tbody></table></details>
+  {% endif %}{% endfor %}
+  {% endif %}
+</section>
+{% else %}
+  {{ ui.empty("No backtest results found", chrome.research_dir) }}
+{% endfor %}
+{% endblock %}
