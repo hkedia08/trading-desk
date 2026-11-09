@@ -63,9 +63,10 @@ else
 fi
 
 # --- 2. dependencies -----------------------------------------------------------------------
-log "pip install -e \"$EXTRA\""
+[[ -f "$REPO/requirements.lock" ]] || { echo "$REPO/requirements.lock not found (pinned, tested versions)" >&2; exit 1; }
+log "pip install -c requirements.lock -e \"$EXTRA\""
 "$VENV_PY" -m pip install --disable-pip-version-check --quiet --upgrade pip
-"$VENV_PY" -m pip install --disable-pip-version-check --quiet -e "$EXTRA"
+"$VENV_PY" -m pip install --disable-pip-version-check --quiet -c "$REPO/requirements.lock" -e "$EXTRA"
 
 # --- 3./4. config + directories ----------------------------------------------------------------
 export TS_ENV="$ENV_NAME"

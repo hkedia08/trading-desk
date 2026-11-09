@@ -24,13 +24,14 @@ RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 
 WORKDIR /src
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md requirements.lock ./
 COPY trading_system ./trading_system
 
-# Comma-separated optional extras from pyproject.toml (keyring, dashboard, ...).
+# Comma-separated optional extras from pyproject.toml (keyring, dashboard, ...). Versions are pinned by the
+# constraints file requirements.lock (tested versions; extras outside the lock, e.g. dashboard, float).
 ARG EXTRAS=keyring
 RUN python -m pip install --upgrade pip \
- && python -m pip install ".[${EXTRAS}]"
+ && python -m pip install -c requirements.lock ".[${EXTRAS}]"
 
 # --------------------------------------------------------------------------- runtime
 FROM python:${PYTHON_VERSION}-slim AS runtime
