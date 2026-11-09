@@ -1185,3 +1185,24 @@ Run (cached data under `.survivorship-data-cache\` and `.us-market-scan-cache\`,
 ..\.venv\Scripts\python.exe -B survivorship_bias.py            # both markets (~15 min cold, ~7 min cached)
 ..\.venv\Scripts\python.exe -B survivorship_bias.py --markets IN
 ```
+
+## U.S. strategy research (9 November 2026; 14 new trials, DSR count now 92)
+
+Pre-registered, price-only search for anything that beats holding SPY (total return):
+
+* Risk-managed SPY: vol targeting, 10-month SMA, absolute momentum, 60/40.
+* Factor tilts inside the point-in-time S&P 500: low-vol, momentum, composite, residual momentum,
+  52-week high.
+* A LightGBM ranker with purged/embargoed CV.
+* Core/satellite blends.
+
+Finalists were frozen on 2017–2022 validation (S5 52-week high, S1 low-vol, C1 70% SPY + 30% S5).
+On the one-time 2023-01-03 – 2026-11-05 holdout:
+
+* SPY TR returned **+101.0%** (Sharpe 1.00, max DD -18.8%).
+* The best finalist, C1, returned +81.4% (Sharpe 0.90, max DD -16.8%, DSR 0.74).
+
+**Nothing passed the success criterion; keep SPY.** Point-in-time stock coverage is only 73–97%
+(delisted names lack free data), so pre-2023 stock results are survivor-flattered. SEC-fundamental
+variants were not run (no `TS_SEC_CONTACT`). See
+[`us-strategy-research/README.md`](us-strategy-research/README.md).
