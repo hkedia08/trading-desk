@@ -130,7 +130,7 @@ Per environment, state lives under `var/<env>/state/`:
 ## How to run daily
 
 ```powershell
-python -m pip install -e ".[dev]"                     # or the one-command installer (README)
+python -m pip install -c requirements.lock -e ".[dev]"  # pinned versions; or the installer (README)
 python -m trading_system config validate
 python -m trading_system run-daily --market IN        # latest completed NSE session
 python -m trading_system run-daily --market US        # latest completed U.S. session
@@ -173,7 +173,7 @@ checklist below.
 | Fractional shares (U.S.): whole-share sizing skips 0.2% satellite names priced above ~USD 196 on a USD 100k account (reported as `targets_skipped`) | Known limitation |
 | Chartered accountant review: tax treatment, Schedule FA, Form 67, TCS on LRS remittances | Not done |
 | Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
-| Off-machine backups (OneDrive/NAS) of `var/backups` | Local rotation only |
+| Off-machine backups (OneDrive/NAS) of `var/backups` | Two local copies: `var/backups` + `[backup] secondary_dir` (point it at a second drive) |
 | Corporate actions beyond splits/bonuses/cash dividends (rights, spin-offs, mergers) | Known limitation: BSE rights/mergers/spin-offs are now collected (`reference_data_refresh`) and attached as evidence, not booked on holdings |
 | Survivorship bias in universes (current listings only) | Production still ranks current listings. Research now has point-in-time NSE (incl. delisted) and S&P 500 universes; bias quantified in `honest-test/survivorship-bias/`. U.S. delisted-stock prices still need a paid/signup source |
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-"""Local CI: ruff + mypy + pytest (same gates as .github/workflows/ci.yml).
+"""Local CI: lock check + ruff + mypy + pytest (same gates as .github/workflows/ci.yml).
 
 Usage: python scripts/ci.py [--fix] [--no-tests] [--cov]
 Exit code is non-zero if any gate fails. Runs every gate even after a failure.
+Install the tested versions first: pip install -c requirements.lock -e ".[dev,research]"
 """
 
 from __future__ import annotations
@@ -35,9 +36,14 @@ def main() -> int:
     py = sys.executable
     paths = [p for p in LINT_PATHS if (ROOT / p).exists()]
     results = {
+        "lock": run("lock (pyproject deps pinned in requirements.lock)",
+                    [py, "scripts/lock_deps.py", "--check"]),
         "ruff": run("ruff", [py, "-m", "ruff", "check", *paths, *(["--fix"] if args.fix else [])]),
         "mypy": run("mypy", [py, "-m", "mypy"]),
     }
+    # Informational only: this interpreter's versions vs the lock (install with -c requirements.lock to match).
+    print("\n=== lock drift (informational)", flush=True)
+    subprocess.run([py, "scripts/lock_deps.py", "--check-installed"], cwd=ROOT, check=False)
     if not args.no_tests:
         cmd = [py, "-m", "pytest", "-q"]
         if args.cov:

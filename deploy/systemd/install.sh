@@ -79,7 +79,7 @@ if ! command -v systemctl >/dev/null 2>&1; then
 fi
 
 if [[ ! -x "$PYTHON" ]]; then
-    msg="python venv not found at $PYTHON (create it: python3.12 -m venv $APP_DIR/.venv && $APP_DIR/.venv/bin/pip install '$APP_DIR[keyring]')"
+    msg="python venv not found at $PYTHON (create it: python3.12 -m venv $APP_DIR/.venv && $APP_DIR/.venv/bin/pip install -c $APP_DIR/requirements.lock '$APP_DIR[keyring]')"
     if (( DRY_RUN )); then echo "warning: $msg" >&2; else echo "$msg" >&2; exit 1; fi
 fi
 

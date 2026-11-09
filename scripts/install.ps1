@@ -11,7 +11,7 @@
 
     Steps (idempotent; re-run any time, e.g. after `git pull`):
       1. create .venv with Python >= 3.12 if missing
-      2. pip install -e ".[dev]"  (or ".[keyring]" with -NoDev)
+      2. pip install -c requirements.lock -e ".[dev]"  (or ".[keyring]" with -NoDev); pinned, tested versions
       3. python -m trading_system config validate
       4. create the var\<env>\ state/log/report/backup directories
       5. register \TradingSystem\Tick (deploy\windows\install-tasks.ps1; removes legacy per-market tasks)
@@ -89,9 +89,11 @@ try {
 
     # ------------------------------------------------------------------------- 2. dependencies
     $extra = if ($NoDev) { '.[keyring]' } else { '.[dev]' }
-    Write-Step "pip install -e `"$extra`""
+    $lock = Join-Path $repo 'requirements.lock'
+    if (-not (Test-Path -LiteralPath $lock -PathType Leaf)) { throw "$lock not found (pinned, tested versions)" }
+    Write-Step "pip install -c requirements.lock -e `"$extra`""
     Invoke-Checked $venvPython @('-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', '--upgrade', 'pip') 'pip upgrade'
-    Invoke-Checked $venvPython @('-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', '-e', $extra) 'pip install'
+    Invoke-Checked $venvPython @('-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', '-c', $lock, '-e', $extra) 'pip install'
 
     # ------------------------------------------------------------------------- 3./4. config + dirs
     $env:TS_ENV = $Environment

@@ -1,5 +1,6 @@
 # Mirrors pyproject.toml (the source of truth): runtime + dev extras.
-# Prefer: pip install -e ".[dev]"
+# Prefer: pip install -c requirements.lock -e ".[dev]"  (requirements.lock = exact tested pins)
+# Or:     pip install -c requirements.lock -r requirements.txt
 tzdata>=2024.1
 pandas>=2.2
 numpy>=1.26
