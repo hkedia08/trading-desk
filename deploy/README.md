@@ -48,7 +48,7 @@ never commit them. Config overrides use `TS__SECTION__KEY=value` (e.g. `TS__LOGG
 Windows Credential Manager (preferred on Windows, Interactive logon type only):
 
 ```powershell
-.venv\Scripts\python -m pip install ".[keyring]"
+.venv\Scripts\python -m pip install -c requirements.lock ".[keyring]"
 .venv\Scripts\python -m keyring set trading-system TS_SMTP_PASSWORD
 .venv\Scripts\python -m keyring set trading-system TS_WEBHOOK_URL
 ```
@@ -164,7 +164,7 @@ System-wide, hardened (service user `trading`):
 ```bash
 sudo git clone <repo> /opt/paper-trading-demo
 sudo python3.12 -m venv /opt/paper-trading-demo/.venv
-sudo /opt/paper-trading-demo/.venv/bin/pip install '/opt/paper-trading-demo[keyring]'
+sudo /opt/paper-trading-demo/.venv/bin/pip install -c /opt/paper-trading-demo/requirements.lock '/opt/paper-trading-demo[keyring]'
 sudo /opt/paper-trading-demo/deploy/systemd/install.sh --dry-run   # preview
 sudo /opt/paper-trading-demo/deploy/systemd/install.sh             # tick mode (default)
 sudoedit /etc/trading-system/env                                    # secrets, mode 0640 root:trading

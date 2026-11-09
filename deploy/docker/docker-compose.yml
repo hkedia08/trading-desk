@@ -23,6 +23,9 @@ x-env: &env
   TS_HOME: /data
   # Root filesystem is read-only; give libraries (keyring, streamlit) a writable HOME.
   HOME: /tmp
+  # The default second backup copy (~/TradingSystemBackups) would land in the container's tmpfs HOME:
+  # disabled here. To enable, mount a host folder/second drive and point TS__BACKUP__SECONDARY_DIR at it.
+  TS__BACKUP__SECONDARY_DIR: ""
 
 x-common: &common
   image: trading-system:${TS_IMAGE_TAG:-latest}

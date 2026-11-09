@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import re
 import tomllib
@@ -210,6 +211,9 @@ class Settings:
     health_min_free_gb: float = 2.0
     maintenance_enabled: bool = True
     maintenance_skip_jobs: tuple[str, ...] = ()
+    # Second backup location (another folder/drive outside the repo); None disables the copy.
+    backup_secondary_dir: Path | None = None
+    backup_include_env_file: bool = True
     sources: tuple[str, ...] = ()
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -434,6 +438,22 @@ def _non_negative_float(value: Any, where: str) -> float:
     return float(value)
 
 
+def _secondary_dir(raw: Any, home: Path) -> Path | None:
+    """``[backup] secondary_dir``: ``~`` and ``%VAR%``/``$VAR`` expanded; empty disables; relative = under home.
+
+    Never fatal: emergency commands must work in a bare shell without HOME/USERPROFILE (copy disabled then).
+    """
+    text = os.path.expandvars(str(raw or "").strip())
+    if not text:
+        return None
+    try:
+        return _rel(text, home)
+    except RuntimeError as exc:  # "Could not determine home directory"
+        logging.getLogger("trading_system.ops.config").warning(
+            "backup.secondary_dir %r not usable (%s); second backup copy disabled", text, exc)
+        return None
+
+
 def _rel(p: str, base: Path) -> Path:
     q = Path(str(p)).expanduser()
     return q if q.is_absolute() else base / q
@@ -551,6 +571,8 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             health_min_free_gb=_non_negative_float(data["health"].get("min_free_gb", 2), "health.min_free_gb"),
             maintenance_enabled=bool(data.get("maintenance", {}).get("enabled", True)),
             maintenance_skip_jobs=tuple(str(j) for j in data.get("maintenance", {}).get("skip_jobs", [])),
+            backup_secondary_dir=_secondary_dir(data["backup"].get("secondary_dir", ""), home),
+            backup_include_env_file=bool(data["backup"].get("include_env_file", True)),
             sources=sources,
             raw=copy.deepcopy(dict(data)),
         )

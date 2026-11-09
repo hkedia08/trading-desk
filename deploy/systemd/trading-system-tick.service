@@ -14,6 +14,9 @@ WorkingDirectory=/opt/paper-trading-demo
 Environment=TS_ENV=paper
 Environment=TS_HOME=/opt/paper-trading-demo
 Environment=PYTHONUNBUFFERED=1
+# Second backup copy: off here (ProtectHome=true hides ~). To enable, set TS__BACKUP__SECONDARY_DIR=/mnt/<drive>/
+# TradingSystemBackups in /etc/trading-system/env and allow it: a drop-in with ReadWritePaths=/mnt/<drive>/...
+Environment=TS__BACKUP__SECONDARY_DIR=
 # Secrets and overrides (KEY=VALUE, mode 0640 root:trading); values here override the lines above.
 EnvironmentFile=-/etc/trading-system/env
 # One idempotent tick: runs every due market session (IN 19:00 IST, US 09:00 IST, catch-up windows from

@@ -39,7 +39,16 @@ alerted, backups rotate, and failures alert.
 ## Quick start (paper smoke test)
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\python -m pip install -e ".[dev]"
+python -m venv .venv; .\.venv\Scripts\python -m pip install -c requirements.lock -e ".[dev]"
+```
+
+`requirements.lock` pins the exact tested versions (pip constraints file);
+`pyproject.toml` keeps the supported `>=` ranges. Regenerate the lock after an
+intentional upgrade with `.venv\Scripts\python scripts/lock_deps.py` (from the
+environment you tested); `scripts/ci.py` fails if a pyproject dependency is not
+pinned or a pin is outside its range.
+
+```powershell
 .\.venv\Scripts\python -m trading_system config validate
 .\.venv\Scripts\python -m trading_system run-daily --market IN --demo
 .\.venv\Scripts\python -m trading_system status
@@ -110,7 +119,7 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
-| `backup [--dest D] [--keep-last N] [--max-age-days N]` | Verified zip of state + logs + `paths.backup_extra` |
+| `backup [--dest D] [--keep-last N] [--max-age-days N] [--no-secondary]` | Verified zip of state + logs + forward ledgers + `.env`, copied to `[backup] secondary_dir` |
 | `restore ARCHIVE --target DIR [--overwrite]` | Restore a verified archive |
 
 Exit codes: `0` succeeded or skipped, `1` failed, `2` blocked (data quality,
@@ -248,7 +257,7 @@ recovery. Inspect with `maintenance --list` or `status`; run one now with
 | Job | Cadence | What it does |
 |---|---|---|
 | `missed_runs` | hourly | For each market, any session (since the first check) whose whole run window passed with no recorded run -> one WARNING "missed run for <market> <session> (machine asleep/off?) - not traded; next session will rebalance per schedule". Never trades. |
-| `backup` | daily | Verified backup of state/logs/`paths.backup_extra` with retention (`[backup] keep_last`, `max_age_days`); failure alerts. |
+| `backup` | daily | Verified backup of state/logs/`paths.backup_extra`/`.env` with retention (`[backup] keep_last`, `max_age_days`), copied and re-verified in `[backup] secondary_dir`; failure alerts. |
 | `disk_space` | daily | WARNING when the `var/` volume has less than `[health] min_free_gb` (2) free. |
 | `daily_heartbeat` | daily | INFO "still alive" summary: last/next run per market, kill switch, free disk. |
 | calendar / rate jobs | per module | Calendar sync and rate-staleness checks owned by the data/reference packages. |
@@ -382,15 +391,54 @@ run reports `blocked` instead of failing mid-way.
 `backup` writes `var/backups/trading-backup-<env>-<UTC>.zip` with SQLite files
 copied via the online backup API, a SHA-256 manifest verified on creation, and
 retention (`backup.keep_last` newest always kept; older than
-`backup.max_age_days` pruned). Add research/forward ledgers through
-`paths.backup_extra`. Runs daily as the `backup` maintenance job of the tick
-(no separate task/timer); `backup` / `maintenance --job backup` run it now. Copy
-archives off-machine (OneDrive/S3) for disaster recovery.
+`backup.max_age_days` pruned). Runs daily as the `backup` maintenance job of the
+tick (no separate task/timer); `backup` / `maintenance --job backup` run it now.
+
+**Contents:** `var/<env>/state` (OMS/broker/risk/ops ledgers, calendars,
+universes, reference data), `var/<env>/logs`, the alert log,
+`paths.backup_extra` (default: the frozen research forward ledgers
+`honest-test/india-forward` and `honest-test/us-forward`) and `<home>/.env` if
+present (`[backup] include_env_file`). Re-creatable caches (`__pycache__`,
+`.pytest_cache`, `*-cache`/`*_cache` directories, `*.pyc`, SQLite WAL/SHM,
+lock and temp files) are excluded.
+
+**Second local copy (no cloud):** every verified archive is also copied to
+`[backup] secondary_dir`/`<env>/` (default `~/TradingSystemBackups`, i.e.
+`%USERPROFILE%\TradingSystemBackups` on Windows, outside the repo), verified
+again from the copy and pruned with the same retention. If the copy fails (drive
+unplugged, permissions) the job fails **after** the primary archive is complete
+and alerts (once per failure streak, then daily). `backup --no-secondary` skips
+the copy for one run; `secondary_dir = ""` disables it.
+
+A folder in your profile protects against a deleted/corrupted repo, not against a
+failed disk. If a second physical drive (or a USB disk that stays plugged in) is
+available, point the copy there, e.g. in your user config file (`TS_CONFIG_FILE` / `--config`):
+
+```toml
+[backup]
+secondary_dir = "D:/TradingSystemBackups"     # or "E:/TradingSystemBackups"; %VARS% and ~ expand
+```
+
+or `setx TS__BACKUP__SECONDARY_DIR "D:\TradingSystemBackups"` (new shells pick it up;
+sign out and in once so the scheduled task sees it). Check the drive letter is stable (Disk Management →
+assign a fixed letter to a USB disk). Docker and the systemd units disable the
+copy by default (container HOME is temporary; `ProtectHome=true`): mount/allow a
+path and set `TS__BACKUP__SECONDARY_DIR` to enable it there.
+
+> **Backups may contain secrets.** `.env` (API keys, SMTP passwords, webhook
+> URLs) is included when present, and logs/state can contain account ids. Keep
+> `var/backups` and the secondary folder private (not in a synced/shared folder
+> unless you trust it); set `include_env_file = false` to leave `.env` out.
+
+**Restore** into an empty directory, then copy back what you need:
+`python -m trading_system restore <archive.zip> --target <dir>` (checksums are
+verified first; existing files are never overwritten without `--overwrite`).
+Stop the scheduler task before restoring over live state.
 
 ## Development
 
 ```powershell
-python scripts/ci.py          # ruff + mypy + pytest (same as .github/workflows/ci.yml)
+python scripts/ci.py          # lock check + ruff + mypy + pytest (same as .github/workflows/ci.yml)
 pre-commit install            # optional hooks (.pre-commit-config.yaml)
 ```
 

@@ -153,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     bk.add_argument("--keep-last", type=int)
     bk.add_argument("--max-age-days", type=int)
     bk.add_argument("--label", default="")
+    bk.add_argument("--no-secondary", action="store_true", help="skip the copy to [backup] secondary_dir")
 
     rs = sub.add_parser("restore", help="restore a backup archive into a directory")
     rs.add_argument("archive", type=Path)
@@ -309,13 +310,16 @@ def cmd_maintenance(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
 def cmd_backup(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
     try:
         res = backup_mod.backup_settings(rt.settings, dest=args.dest, keep_last=args.keep_last,
-                                         max_age_days=args.max_age_days, label=args.label)
+                                         max_age_days=args.max_age_days, label=args.label,
+                                         secondary=not args.no_secondary)
     except Exception as exc:
         rt.alerts.failure(market=None, run_id=None, step="backup", error=exc)
         _print(out, f"backup failed: {exc}")
         return 1
     _print(out, json.dumps({"archive": str(res.archive), "files": res.files, "bytes": res.bytes,
-                            "pruned": [str(p) for p in res.pruned]}))
+                            "pruned": [str(p) for p in res.pruned],
+                            "secondary": None if res.secondary is None else str(res.secondary),
+                            "secondary_pruned": [str(p) for p in res.secondary_pruned]}))
     return 0
 
 

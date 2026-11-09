@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import zipfile
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -24,6 +24,7 @@ log = logging.getLogger("trading_system.ops.backup")
 
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 SKIP_SUFFIXES = {".sqlite-journal", ".sqlite-wal", ".sqlite-shm", ".tmp", ".lock"}
+CACHE_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "cache", ".cache"}
 PREFIX = "trading-backup"
 
 
@@ -37,6 +38,8 @@ class BackupResult:
     files: int
     bytes: int
     pruned: tuple[Path, ...]
+    secondary: Path | None = None
+    secondary_pruned: tuple[Path, ...] = ()
 
 
 def _sha256(path: Path) -> str:
@@ -47,14 +50,26 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _is_cache(path: Path, root: Path) -> bool:
+    """Re-creatable caches are never backed up (``__pycache__``, ``.pytest_cache``, ``*-cache`` dirs, ...)."""
+    try:
+        parts = path.relative_to(root).parts[:-1]
+    except ValueError:
+        parts = ()
+    if path.suffix in {".pyc", ".pyo"}:
+        return True
+    return any(p.lower() in CACHE_DIRS or p.lower().endswith(("-cache", "_cache", ".cache")) for p in parts)
+
+
 def _iter_files(source: Path, exclude: Sequence[Path]) -> Iterable[Path]:
     if source.is_file():
         yield source
         return
+    excluded = [x.resolve() for x in exclude]
     for p in sorted(source.rglob("*")):
-        if not p.is_file() or p.suffix in SKIP_SUFFIXES or p.name.startswith("."):
+        if not p.is_file() or p.suffix in SKIP_SUFFIXES or p.name.startswith(".") or _is_cache(p, source):
             continue
-        if any(p.resolve().is_relative_to(x.resolve()) for x in exclude):
+        if any(p.resolve().is_relative_to(x) for x in excluded):
             continue
         yield p
 
@@ -89,7 +104,7 @@ def _arcname(f: Path, source: Path, home: Path | None) -> str:
 
 
 def create_backup(sources: Sequence[Path], dest_dir: Path, *, home: Path | None = None,
-                  now: datetime | None = None, label: str = "") -> Path:
+                  now: datetime | None = None, label: str = "", exclude: Sequence[Path] = ()) -> Path:
     """Create a verified zip archive of ``sources`` in ``dest_dir``."""
     now = now or datetime.now(UTC)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -106,7 +121,7 @@ def create_backup(sources: Sequence[Path], dest_dir: Path, *, home: Path | None 
     tmp_archive = archive.with_suffix(".zip.tmp")
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(tmp_archive, "w", zipfile.ZIP_DEFLATED) as zf:
         for source in existing:
-            for f in _iter_files(source, [dest_dir]):
+            for f in _iter_files(source, [dest_dir, *exclude]):
                 arcname = _arcname(f, source, home)
                 if arcname in files:
                     continue
@@ -180,8 +195,9 @@ def restore_backup(archive: Path, target: Path, *, overwrite: bool = False) -> l
 
 
 def run_backup(sources: Sequence[Path], dest_dir: Path, *, keep_last: int, max_age_days: int,
-               home: Path | None = None, label: str = "", now: datetime | None = None) -> BackupResult:
-    archive = create_backup(sources, dest_dir, home=home, now=now, label=label)
+               home: Path | None = None, label: str = "", now: datetime | None = None,
+               exclude: Sequence[Path] = ()) -> BackupResult:
+    archive = create_backup(sources, dest_dir, home=home, now=now, label=label, exclude=exclude)
     manifest = verify_backup(archive)
     pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
     return BackupResult(archive, len(dict(manifest["files"])), archive.stat().st_size,  # type: ignore[call-overload]
@@ -189,18 +205,59 @@ def run_backup(sources: Sequence[Path], dest_dir: Path, *, keep_last: int, max_a
 
 
 def backup_sources(settings: Any) -> list[Path]:
-    """What a configured backup contains: state, logs, ``paths.backup_extra`` and the alert log."""
+    """What a configured backup contains: state, logs, ``paths.backup_extra`` (default: the research forward
+    ledgers), the alert log and ``<home>/.env`` if present (``[backup] include_env_file``)."""
     sources = [settings.paths.state_dir, settings.paths.log_dir, *settings.paths.backup_extra]
     if settings.notifications.file_path.exists():
         sources.append(settings.notifications.file_path)
+    env_file = settings.paths.home / ".env"
+    if getattr(settings, "backup_include_env_file", True) and env_file.is_file():
+        sources.append(env_file)
     return sources
 
 
+def copy_to_secondary(archive: Path, dest_dir: Path, *, keep_last: int, max_age_days: int,
+                      now: datetime | None = None) -> tuple[Path, tuple[Path, ...]]:
+    """Copy a verified archive to a second location, verify the copy, apply retention there."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    target = dest_dir / archive.name
+    tmp = target.with_suffix(".zip.tmp")
+    shutil.copy2(archive, tmp)
+    try:
+        verify_backup(tmp)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    tmp.replace(target)
+    pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
+    log.info("backup copied to secondary location", extra={"archive": str(target)})
+    return target, tuple(pruned)
+
+
+def secondary_dir(settings: Any) -> Path | None:
+    base = getattr(settings, "backup_secondary_dir", None)
+    return None if base is None else Path(base) / settings.environment
+
+
 def backup_settings(settings: Any, *, dest: Path | None = None, keep_last: int | None = None,
-                    max_age_days: int | None = None, label: str = "", now: datetime | None = None
-                    ) -> BackupResult:
-    """Back up per configuration (``[paths]``/``[backup]``) with retention; used by CLI and the backup job."""
-    return run_backup(backup_sources(settings), dest or settings.paths.backup_dir,
-                      keep_last=keep_last or settings.backup_keep_last,
-                      max_age_days=max_age_days or settings.backup_max_age_days,
-                      home=settings.paths.home, label=label or settings.environment, now=now)
+                    max_age_days: int | None = None, label: str = "", now: datetime | None = None,
+                    secondary: bool = True) -> BackupResult:
+    """Back up per configuration (``[paths]``/``[backup]``) with retention; used by CLI and the backup job.
+
+    The verified archive is also copied to ``[backup] secondary_dir``/<environment> (verified again, same
+    retention). If that copy fails, :class:`BackupError` is raised *after* the primary archive is complete.
+    """
+    keep = keep_last or settings.backup_keep_last
+    age = max_age_days or settings.backup_max_age_days
+    second = secondary_dir(settings) if secondary else None
+    result = run_backup(backup_sources(settings), dest or settings.paths.backup_dir, keep_last=keep,
+                        max_age_days=age, home=settings.paths.home, label=label or settings.environment, now=now,
+                        exclude=[second] if second is not None else ())
+    if second is None:
+        return result
+    try:
+        copied, pruned = copy_to_secondary(result.archive, second, keep_last=keep, max_age_days=age, now=now)
+    except Exception as exc:
+        raise BackupError(f"primary backup {result.archive} OK, but the copy to the secondary location {second} "
+                          f"failed: {type(exc).__name__}: {exc}") from exc
+    return replace(result, secondary=copied, secondary_pruned=pruned)

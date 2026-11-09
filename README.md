@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1     # Windows (defa
 scripts/install.sh                                              # Linux (systemd timer)
 ```
 
-The installer creates `.venv`, installs the package, validates the config, creates `var/`, registers
+The installer creates `.venv`, installs the package with the pinned versions in `requirements.lock`, validates the config, creates `var/`, registers
 one scheduled task `\TradingSystem\Tick` (every 15 minutes, at logon and on resume from sleep; Linux:
 a 15-minute systemd timer), runs one tick as a smoke test and prints `status`. It is paper-only and
 never enables live trading. Re-running it is safe.
@@ -95,6 +95,15 @@ Each tick (`python -m trading_system scheduler --once`) decides from the exchang
   automatically ([docs/reference-rates.md](docs/reference-rates.md)).
 * **Self-health:** heartbeat each tick and a daily summary, missed-run alerts, daily verified backups
   with rotation, low-disk alerts, data-source fallbacks.
+* **Backups, two local copies (no cloud):** the daily verified zip (paper state and ledgers, logs, the
+  `honest-test` forward ledgers, `.env` if present; caches excluded) is written to `var\backups` and
+  copied + re-verified to `%USERPROFILE%\TradingSystemBackups\<env>` with the same retention. Better:
+  point `[backup] secondary_dir` (or `TS__BACKUP__SECONDARY_DIR`) at a second physical drive, e.g.
+  `D:\TradingSystemBackups`. **Backups may contain secrets** (`.env`): keep both folders private.
+  Restore: `python -m trading_system restore <zip> --target <empty dir>` ([docs/ops.md](docs/ops.md#backups)).
+* **Pinned dependencies:** installs use `requirements.lock` (exact tested versions) as pip constraints:
+  `pip install -c requirements.lock -e ".[dev]"`; `pyproject.toml` keeps `>=` ranges and CI checks that
+  every dependency is pinned within range (`scripts/lock_deps.py --check`).
 
 Check on it with `python -m trading_system status` or `python -m trading_system maintenance --list`.
 Emergency stop: `python -m trading_system kill-switch on --reason "<why>"` (or create
