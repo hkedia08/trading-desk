@@ -18,6 +18,7 @@ from trading_system.ops.backup import (
     BackupError,
     backup_settings,
     backup_sources,
+    installation_id,
     list_backups,
     restore_backup,
     secondary_dir,
@@ -69,10 +70,11 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     second = tmp_path / "other-drive" / "TradingSystemBackups"
     settings = _settings(home, second)
     assert settings.backup_secondary_dir == second
-    assert secondary_dir(settings) == second / "paper"
+    assert secondary_dir(settings) == second / "paper" / installation_id(home)
+    assert installation_id(home).startswith("repo-")
 
     res = backup_settings(settings, now=NOW)
-    assert res.secondary == second / "paper" / res.archive.name
+    assert res.secondary == second / "paper" / installation_id(home) / res.archive.name
     assert res.secondary.read_bytes() == res.archive.read_bytes()
     manifest = verify_backup(res.secondary)
     files = set(manifest["files"])  # type: ignore[arg-type]
@@ -103,7 +105,7 @@ def test_secondary_retention_and_disable(tmp_path: Path) -> None:
         ts = when.timestamp()
         os.utime(res.archive, (ts, ts))
         os.utime(res.secondary, (ts, ts))  # type: ignore[arg-type]
-    assert len(list_backups(second / "paper")) == 2  # keep_last=2, older than 1 day pruned
+    assert len(list_backups(secondary_dir(settings))) == 2  # type: ignore[arg-type]  # keep_last=2, >1 day pruned
     assert len(list_backups(settings.paths.backup_dir)) == 2
 
     off = _settings(home, "")
@@ -151,7 +153,7 @@ def test_corrupt_copy_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(bk.shutil, "copy2", broken_copy)
     with pytest.raises(BackupError, match="checksum mismatch"):
         backup_settings(settings, now=NOW)
-    assert list((tmp_path / "second" / "paper").glob("*")) == []  # no partial/bad copy left behind
+    assert list(secondary_dir(settings).glob("*")) == []  # type: ignore[union-attr]  # no partial/bad copy
 
 
 def test_backup_job_and_cli_report_the_secondary_copy(tmp_path: Path) -> None:
@@ -166,7 +168,7 @@ def test_backup_job_and_cli_report_the_secondary_copy(tmp_path: Path) -> None:
     buf = io.StringIO()
     assert main(["backup", "--label", "manual"], stdout=buf, environ=env) == 0
     data = json.loads(buf.getvalue().strip().splitlines()[-1])
-    assert data["secondary"] and Path(data["secondary"]).parent == second / "paper"
+    assert data["secondary"] and Path(data["secondary"]).parent == second / "paper" / installation_id(home)
     buf = io.StringIO()
     assert main(["backup", "--label", "nosec", "--no-secondary"], stdout=buf, environ=env) == 0
     assert json.loads(buf.getvalue().strip().splitlines()[-1])["secondary"] is None
@@ -186,3 +188,55 @@ def test_missing_home_directory_disables_the_copy_instead_of_failing(tmp_path: P
         monkeypatch.delenv(var, raising=False)
     settings = load_settings("paper", environ=base_env(tmp_path))  # e.g. a bare service shell
     assert settings.backup_secondary_dir is None
+
+
+def test_failed_copy_is_retried_with_the_same_archive_not_a_new_one_every_tick(tmp_path: Path) -> None:
+    """Review finding: an unplugged second drive must not add a full primary archive every 15 minutes."""
+    from trading_system.ops.maintenance import MaintenanceJob, run_due_jobs
+
+    home = _home(tmp_path)
+    drive = tmp_path / "usb"
+    drive.write_text("not mounted", encoding="utf-8")  # the configured folder is unusable
+    settings = _settings(home, drive / "TradingSystemBackups")
+    alerts = AlertManager(MemoryNotifier(), environment="paper")
+    jobs = {"backup": MaintenanceJob("backup", timedelta(days=1), health.run_backup_job)}
+    start = datetime.now(UTC)
+    for tick in range(4):  # four scheduler ticks, 15 minutes apart, drive still missing
+        ctx = JobContext(settings, alerts, start + timedelta(minutes=15 * tick), settings.paths.state_dir)
+        assert run_due_jobs(ctx, jobs)["backup"]["ok"] is False
+    assert len(list_backups(settings.paths.backup_dir)) == 1
+    drive.unlink()  # drive plugged in again
+    ctx = JobContext(settings, alerts, start + timedelta(hours=1, minutes=1), settings.paths.state_dir)
+    out = run_due_jobs(ctx, jobs)["backup"]
+    assert out["ok"] is True and Path(str(out["secondary"])).is_file()
+    assert len(list_backups(settings.paths.backup_dir)) == 1  # the pending archive was copied, not a new one
+    assert list(Path(str(out["secondary"])).parent.glob("*.tmp")) == []
+
+
+def test_partial_copy_is_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
+    settings = _settings(home, tmp_path / "second")
+    import trading_system.ops.backup as bk
+
+    def disk_full(src: Path, dst: Path) -> None:
+        Path(dst).write_bytes(b"PK partial")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(bk.shutil, "copy2", disk_full)
+    with pytest.raises(BackupError, match="No space left"):
+        backup_settings(settings, now=NOW)
+    assert list(secondary_dir(settings).glob("*")) == []  # type: ignore[union-attr]
+
+
+def test_installations_sharing_a_secondary_folder_are_kept_apart(tmp_path: Path) -> None:
+    """Review finding: a dev checkout must not mix with (or prune) production archives."""
+    shared = tmp_path / "TradingSystemBackups"
+    prod = _home(tmp_path / "prod")
+    dev = _home(tmp_path / "dev")
+    p = backup_settings(_settings(prod, shared, TS__BACKUP__KEEP_LAST="1", TS__BACKUP__MAX_AGE_DAYS="1"), now=NOW)
+    for i in range(3):
+        backup_settings(_settings(dev, shared, TS__BACKUP__KEEP_LAST="1", TS__BACKUP__MAX_AGE_DAYS="1"),
+                        now=NOW + timedelta(minutes=i + 1))
+    assert p.secondary is not None and p.secondary.exists()  # untouched by the dev checkout's retention
+    assert p.secondary.parent != secondary_dir(_settings(dev, shared))
+    assert installation_id(prod) != installation_id(dev)

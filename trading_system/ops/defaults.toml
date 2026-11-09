@@ -111,7 +111,8 @@ keep_last = 14
 max_age_days = 90
 # Second local copy of every verified archive (no cloud): a folder outside the repo, ideally on another
 # physical drive (e.g. "D:/TradingSystemBackups" or "E:/TradingSystemBackups"). "~" and %VARS% expand;
-# archives go to <secondary_dir>/<environment>/ with the same retention. "" disables the copy.
+# archives go to <secondary_dir>/<environment>/<repo folder>-<path hash>/ with the same retention.
+# "" disables the copy.
 secondary_dir = "~/TradingSystemBackups"
 # Include <home>/.env when present. Backups may then contain secrets: keep the folders private.
 include_env_file = true

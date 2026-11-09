@@ -403,11 +403,15 @@ present (`[backup] include_env_file`). Re-creatable caches (`__pycache__`,
 lock and temp files) are excluded.
 
 **Second local copy (no cloud):** every verified archive is also copied to
-`[backup] secondary_dir`/`<env>/` (default `~/TradingSystemBackups`, i.e.
-`%USERPROFILE%\TradingSystemBackups` on Windows, outside the repo), verified
-again from the copy and pruned with the same retention. If the copy fails (drive
-unplugged, permissions) the job fails **after** the primary archive is complete
-and alerts (once per failure streak, then daily). `backup --no-secondary` skips
+`[backup] secondary_dir`/`<env>/<installation id>/` (default
+`~/TradingSystemBackups`, i.e. `%USERPROFILE%\TradingSystemBackups` on Windows,
+outside the repo; the installation id is `<repo folder>-<hash of its path>`, so
+several checkouts never mix or prune each other's archives), verified again from
+the copy and pruned with the same retention. If the copy fails (drive unplugged,
+disk full, permissions) no partial file is left, the job fails **after** the
+primary archive is complete and alerts (once per failure streak, then daily);
+later ticks retry copying *that* archive (no new primary archive per tick) until
+the drive is back. `backup --no-secondary` skips
 the copy for one run; `secondary_dir = ""` disables it.
 
 A folder in your profile protects against a deleted/corrupted repo, not against a
