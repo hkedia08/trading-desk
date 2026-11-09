@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Local CI: lock check + ruff + mypy + pytest (same gates as .github/workflows/ci.yml).
 
-Usage: python scripts/ci.py [--fix] [--no-tests] [--cov]
+Usage: python scripts/ci.py [--install] [--fix] [--no-tests] [--cov]
 Exit code is non-zero if any gate fails. Runs every gate even after a failure.
-Install the tested versions first: pip install -c requirements.lock -e ".[dev,research]"
+--install first runs: pip install -c requirements.lock -e ".[dev,research]" (the pinned, tested versions).
 """
 
 from __future__ import annotations
@@ -29,11 +29,16 @@ def run(name: str, cmd: list[str]) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--install", action="store_true",
+                    help="pip install -c requirements.lock -e .[dev,research] into this interpreter first")
     ap.add_argument("--fix", action="store_true", help="let ruff apply safe fixes")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("--cov", action="store_true", help="collect coverage (needs pytest-cov)")
     args = ap.parse_args()
     py = sys.executable
+    if args.install and not run("install (pinned)", [py, "-m", "pip", "install", "--disable-pip-version-check",
+                                                      "-c", "requirements.lock", "-e", ".[dev,research]"]):
+        return 1
     paths = [p for p in LINT_PATHS if (ROOT / p).exists()]
     results = {
         "lock": run("lock (pyproject deps pinned in requirements.lock)",
