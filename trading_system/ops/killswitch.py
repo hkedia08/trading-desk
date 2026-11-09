@@ -133,16 +133,24 @@ class HealthStatus:
 
 
 class Heartbeat:
-    """Small JSON file updated by long-running processes and each pipeline step."""
+    """Small JSON file updated by long-running processes and each pipeline step.
+
+    ``STICKY`` scheduler fields (last completed tick, tick start, next runs) are carried over by every
+    beat that does not set them, so in-run beats never erase when the scheduler last completed a tick.
+    """
+
+    STICKY = ("last_tick", "tick_started", "next_runs")
 
     def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow) -> None:
         self.path = Path(path)
         self._clock = clock
 
     def beat(self, status: str, **fields: Any) -> None:
+        previous = self.read() or {}
+        carried = {k: previous[k] for k in self.STICKY if k in previous and k not in fields}
         atomic_write_json(self.path, {
             "ts": self._clock().isoformat(), "status": status, "pid": os.getpid(),
-            "host": socket.gethostname(), **fields,
+            "host": socket.gethostname(), **carried, **fields,
         })
 
     def read(self) -> dict[str, Any] | None:

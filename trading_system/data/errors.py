@@ -20,6 +20,11 @@ class DataUnavailableError(DataError):
     """The source has no data for the request (HTTP 404, empty series, no rows)."""
 
 
+class DataNotYetPublishedError(DataUnavailableError):
+    """Official post-close data for a recent session is not published *yet* (e.g. today's bhavcopy,
+    a special/Muhurat session filed late). Schedulers retry on a short cadence instead of failing."""
+
+
 class AccessDeniedError(DataError):
     """The source refused access (HTTP 403/429). Requests are stopped, never bypassed."""
 

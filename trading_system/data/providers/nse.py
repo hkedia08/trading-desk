@@ -21,7 +21,7 @@ import pandas as pd
 from trading_system.core.models import Instrument, Market
 
 from ..calendars import CalendarRegistry
-from ..errors import AccessDeniedError, DataUnavailableError, SchemaError
+from ..errors import AccessDeniedError, DataNotYetPublishedError, DataUnavailableError, SchemaError
 from ..frames import BASIS_UNADJUSTED
 from ..http import HttpClient, RetryPolicy
 from ..store import DocumentCache, MemoryDocumentCache
@@ -104,8 +104,10 @@ class NseBhavcopyProvider(BaseProvider):
         if d in self._unavailable:
             raise DataUnavailableError(self._unavailable[d])
         calendar = self.calendar(Market.IN)
+        if not calendar.is_session(d):
+            raise DataUnavailableError(f"{d} is not an NSE session.")
         if not calendar.is_session_complete(d, self.now_fn()):
-            raise DataUnavailableError(f"{d} is not a completed NSE session.")
+            raise DataNotYetPublishedError(f"{d} is not a completed NSE session.")
         key = f"sec_bhavdata_full/{d.isoformat()}"
         cached = self.documents.get_document(self.name, key)
         if cached is not None:
@@ -132,7 +134,8 @@ class NseBhavcopyProvider(BaseProvider):
                 # published hours after the close and must be retried.
                 if self.now_fn() - calendar.session_close(d) > timedelta(days=1):
                     self._unavailable[d] = message
-                raise DataUnavailableError(message)
+                    raise DataUnavailableError(message)
+                raise DataNotYetPublishedError(message)
         self._sessions[d] = table
         while len(self._sessions) > self.session_cache_size:
             self._sessions.popitem(last=False)

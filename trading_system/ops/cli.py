@@ -206,7 +206,17 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
                                               "at_display": _fmt_dt(nxt[1], s)},
         }
     hb = rt.heartbeat.read() or {}
-    data["scheduler"] = {"last_tick": hb.get("last_tick"), "status": hb.get("status")}
+    running = rt.store.running_runs()
+    tick_started, last_tick = hb.get("tick_started"), hb.get("last_tick")
+    tick_running = bool(tick_started and (not last_tick or str(tick_started) > str(last_tick))
+                        and hb.get("status") != "scheduler-idle")
+    data["scheduler"] = {"last_tick": last_tick, "status": hb.get("status"),
+                         "tick_in_progress": tick_running, "tick_started": tick_started if tick_running else None,
+                         "current_step": hb.get("step") if hb.get("status") == "running" else None}
+    data["runs_in_progress"] = [
+        {"run_id": r.run_id, "kind": r.kind, "market": r.market, "session_date": r.session_date,
+         "started_at": r.started_at.isoformat(), "heartbeat_at": r.heartbeat_at.isoformat(),
+         "step": hb.get("step") if hb.get("run_id") == r.run_id else None} for r in running]
     data["maintenance"] = job_status(s.paths.state_dir, discover_jobs(), now)
     if args.json:
         _print(out, json.dumps(data, indent=2, default=str))
@@ -214,8 +224,15 @@ def cmd_status(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
     _print(out, f"Environment: {s.environment} (mode {s.mode.value})")
     _print(out, f"Kill switch: {'ENGAGED - ' + str(ks.reason) if ks.active else 'off'}")
     _print(out, f"Health:      {health.message}")
-    last_tick = data["scheduler"]["last_tick"]
-    _print(out, "Last tick:   " + (_fmt_dt(datetime.fromisoformat(last_tick), s) if last_tick else "never"))
+    _print(out, "Last tick:   " + (_fmt_dt(datetime.fromisoformat(last_tick), s) + " (completed)" if last_tick
+                                   else "none completed yet")
+                + (f"; tick in progress since {_fmt_dt(datetime.fromisoformat(tick_started), s)}"
+                   if tick_running and tick_started else ""))
+    for r in data["runs_in_progress"]:
+        _print(out, f"RUN IN PROGRESS: [{r['market']}] {r['kind']} session={r['session_date']} ({r['run_id']}) "
+                    f"since {_fmt_dt(datetime.fromisoformat(r['started_at']), s)}"
+                    + (f", step {r['step']}" if r["step"] else "")
+                    + f"; last heartbeat {_fmt_dt(datetime.fromisoformat(r['heartbeat_at']), s)}")
     for m, info in data["markets"].items():
         last = info["last_run"]
         _print(out, f"[{m}] last run: " + (f"{last['status']} session={last['session_date']} ({last['run_id']})"

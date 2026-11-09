@@ -42,6 +42,8 @@ run_timezone = "Asia/Kolkata"
 session_close = "15:30"        # exchange-local regular close (run = first run_time at/after close)
 weekdays = [0, 1, 2, 3, 4]     # Monday=0
 max_catchup_hours = 13         # 19:00 + 13h = 08:00 IST, before the 09:15 open
+data_retry_minutes = 30        # official data not published yet (late/special-session bhavcopy): retry
+                               # every 30 min until the catch-up cutoff; one alert per session
 holidays_file = ""             # optional: one ISO date per line, '#' comments
 
 [schedule.US]
@@ -51,6 +53,7 @@ run_timezone = "Asia/Kolkata"  # next U.S. open is 19:00 IST (EDT) / 20:00 IST (
 session_close = "16:00"        # America/New_York regular close; DST via the tz database
 weekdays = [0, 1, 2, 3, 4]
 max_catchup_hours = 9          # 09:00 + 9h = 18:00 IST, before the earliest U.S. open (19:00 IST)
+data_retry_minutes = 30
 holidays_file = ""
 
 [locks]

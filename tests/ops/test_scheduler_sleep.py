@@ -11,7 +11,7 @@ import pytest
 
 from trading_system.app.jobs.health import check_missed_runs
 from trading_system.core.models import Market
-from trading_system.ops.components import Components
+from trading_system.ops.components import Components, QualityResult
 from trading_system.ops.config import Settings
 from trading_system.ops.maintenance import MaintenanceJob, load_state, run_maintenance
 from trading_system.ops.notify import AlertManager, MemoryNotifier
@@ -166,6 +166,71 @@ def test_data_failures_are_retried_with_backoff_until_data_arrives(scheduler: Ca
     assert [s for _, s in attempts] == [BLOCKED] * 4 + [SUCCEEDED]
     assert executor.orders and all(o.instrument.market is Market.IN for o in executor.orders)
     assert store.session_settled("daily", "IN", date(2026, 11, 6), "PAPER") == "succeeded"
+
+
+class PendingGate(FakeQualityGate):
+    """Official session data not published yet (what the app QualityGate reports for stale-only issues)."""
+
+    def evaluate(self, market: Market, session_date: date) -> QualityResult:
+        self.calls.append((market, session_date))
+        details = {"checked": "fake"} if self.passed else {"checked": "fake", "data_pending": True}
+        return QualityResult(self.passed, self.issues, details)
+
+
+def test_unpublished_data_retries_every_30_minutes_alerts_once_then_succeeds(
+        scheduler: Callable[..., Scheduler], clock: Clock, executor: RecordingExecutor, store: StateStore,
+        notifier: MemoryNotifier) -> None:
+    gate = PendingGate(passed=False, issues=["NIFTYBEES: last bar 2026-11-05 != session 2026-11-06 (stale)"])
+    sched = scheduler(lambda s, m: make_components(m, executor=executor, quality_gate=gate))
+    start = ist(2026, 11, 6, 19, 0).astimezone(UTC)
+    attempts: list[tuple[float, str]] = []
+    for i in range(13):  # 3 hours of 15-minute ticks; the OS timer fires ~50 s early relative to the run
+        clock.now = start + timedelta(minutes=15 * i) - timedelta(seconds=50 if i else 0)
+        o = by_market(sched.tick())["IN"]
+        if o.run_id is not None:
+            attempts.append(((clock.now - start).total_seconds() / 60, o.status))
+        if i == 7:
+            gate.passed = True  # bhavcopy published at ~20:50 IST
+    assert [round(t) for t, _ in attempts] == [0, 29, 59, 89, 119], attempts
+    assert [s for _, s in attempts] == [BLOCKED] * 4 + [SUCCEEDED]
+    titles = [t for _, t, _ in notifier.messages]
+    assert sum("Waiting for official data" in t for t in titles) == 1, titles
+    assert not any("Run failed" in t or "Data quality gate FAILED" in t for t in titles), titles
+    assert sum("Daily summary" in t for t in titles) == 1  # only the successful attempt
+    first = store.session_attempts("daily", "IN", date(2026, 11, 6), "PAPER")[0]
+    assert first.summary["data_quality"] == "pending" and first.summary["data_pending"]
+
+
+def test_unpublished_data_until_cutoff_is_alerted_once_as_not_traded(
+        scheduler: Callable[..., Scheduler], clock: Clock, executor: RecordingExecutor, store: StateStore,
+        notifier: MemoryNotifier) -> None:
+    gate = PendingGate(passed=False, issues=["No valid NSE bhavcopy for 2026-11-06 (DataNotYetPublishedError)"])
+    sched = scheduler(lambda s, m: make_components(m, executor=executor, quality_gate=gate))
+    start = ist(2026, 11, 6, 18, 45).astimezone(UTC)
+    clock.now = start
+    while clock.now <= ist(2026, 11, 7, 9, 0).astimezone(UTC):
+        sched.tick()
+        clock.advance(minutes=15)
+    in_attempts = store.session_attempts("daily", "IN", date(2026, 11, 6), "PAPER")
+    assert 25 <= len(in_attempts) <= 27 and all(a.status == BLOCKED for a in in_attempts)  # every 30 min
+    assert in_attempts[-1].started_at <= ist(2026, 11, 7, 8, 0).astimezone(UTC)
+    assert not [o for o in executor.orders if o.instrument.market is Market.IN]
+    titles = [t for _, t, _ in notifier.messages]
+    assert sum("Waiting for official data" in t and "[IN]" in t for t in titles) == 1, titles
+    gave_up = [t for t in titles if "not traded: official data still missing" in t]
+    assert len(gave_up) == 1 and "IN session 2026-11-06" in gave_up[0], titles
+    assert missed_alerts(notifier) == []  # not a "machine asleep" miss
+
+
+def test_failed_attempt_retry_is_not_pushed_a_tick_late_by_timer_jitter(
+        scheduler: Callable[..., Scheduler], clock: Clock, executor: RecordingExecutor) -> None:
+    gate = FakeQualityGate(passed=False, issues=["benchmark: untradeable data"])
+    sched = scheduler(lambda s, m: make_components(m, executor=executor, quality_gate=gate))
+    start = ist(2026, 11, 6, 19, 0, 53).astimezone(UTC)  # first attempt finished at 19:00:53
+    clock.now = start
+    assert by_market(sched.tick())["IN"].status == BLOCKED
+    clock.now = ist(2026, 11, 6, 19, 15, 4).astimezone(UTC)  # next tick only 14m11s later (production log)
+    assert by_market(sched.tick())["IN"].run_id is not None
 
 
 def test_dst_week_ticks_every_15_minutes(scheduler: Callable[..., Scheduler], clock: Clock,

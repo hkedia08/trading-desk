@@ -183,4 +183,5 @@ def test_cli_maintenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert code == 0 and status["maintenance"]["disk_space"]["failures"] == 1
     assert status["maintenance"]["backup"]["last_success"] == NOW.isoformat()
     code, out = run_cli(env, "status", clock=clock)
-    assert "Last tick:   never" in out and "[job] disk_space: last ok 2026-11-07 08:30 IST; FAILING (1x)" in out
+    assert "Last tick:   none completed yet" in out
+    assert "[job] disk_space: last ok 2026-11-07 08:30 IST; FAILING (1x)" in out

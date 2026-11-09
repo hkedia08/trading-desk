@@ -523,10 +523,11 @@ class OrderManager:
         return report
 
     def end_of_day_statement(self, session_date: date, *, tz: tzinfo = UTC,
-                             marks: Mapping[str, Decimal] | None = None) -> EodStatement:
+                             marks: Mapping[str, Decimal] | None = None,
+                             skipped_targets: Sequence[Mapping[str, object]] = ()) -> EodStatement:
         report = self.reconcile()
         statement = build_statement(self.store, session_date, tz=tz, marks=marks or {},
                                     reconciliation=report, mode=self.broker.mode,
-                                    generated_at=self._clock())
+                                    generated_at=self._clock(), skipped_targets=skipped_targets)
         self._log("eod_statement", session_date=session_date, summary=statement.summary())
         return statement

@@ -103,7 +103,7 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `run-daily --market IN\|US [--date D] [--if-due] [--force] [--dry-run] [--demo]` | Run the pipeline |
 | `scheduler [--once] [--demo]` | One tick (`--once`, what the 15-minute OS timer runs) or a long-running loop (containers): every due market session, then the due maintenance jobs |
 | `maintenance [--list] [--job NAME] [--force]` | Run due maintenance jobs now (`--job` implies `--force`); exit 1 if any failed |
-| `status [--json]` | Kill switch, health, last tick, last/next run per market, maintenance job state |
+| `status [--json]` | Kill switch, health, last *completed* tick (and whether a tick is in progress), runs in progress (market, session, step), last/next run per market, maintenance job state |
 | `kill-switch on\|off\|status --reason TEXT` | Halt / resume order sending |
 | `reconcile --market M [--date D]` | Reconcile with the broker and snapshot positions |
 | `report [--output PATH] [--refresh MARKET]` | Write the static HTML dashboard |
@@ -146,6 +146,18 @@ returning `trading_system.ops.components.Components`:
 Safety invariants enforced by the pipeline regardless of components:
 
 * Strategies without a quality gate -> run fails. Failed gate -> `blocked`, no orders.
+  Data not yet published -> `blocked` with `data_pending`, retried (see Scheduling).
+* Quality coverage: `quality_gate` checks the required set (benchmark, sleeve ETFs,
+  every holding) with the reconciled provider; candidates are checked bar by bar
+  while the strategy scans them (failures excluded from ranking and listed under
+  `candidates` in the `target_quality` event); `target_quality` then re-checks the
+  new buy targets with the reconciled provider (at most `target_check_limit` = 100
+  symbols, largest weights first, over 30 days). A failing target is withheld (no
+  order, WARNING alert, listed as a skipped target); the strategy is not changed.
+* Targets that produce no order (below one whole share, no price, data quality,
+  frozen holding) are listed with weight, approximate value, price and reason in
+  the run summary (`skipped_targets`), the daily-summary alert, the EOD statement
+  ("Skipped targets") and the dashboard.
 * Orders without a risk engine -> run fails. Rejections alert; `adjusted_quantity` is honoured.
 * Kill switch (file or `RiskEngine.kill_switch_active()`, fail-safe on errors) is
   checked in `risk` and again just before `execute`; withheld orders make the run `blocked`.
@@ -200,6 +212,20 @@ without submitted orders. Consequences:
   gate, kill switch) are retried automatically with backoff 15, 30, 60, 120 min
   inside the window; sessions with submitted orders are never retried
   automatically.
+* **Official data not published yet** (today's NSE bhavcopy, a special/Muhurat
+  session filed late, or every required symbol still missing the session bar):
+  the attempt ends `blocked` with `data_pending` (not `failed`), is retried every
+  `data_retry_minutes` (default 30) until the catch-up cutoff (IN 08:00 IST, US
+  18:00 IST), and alerts **once** per session ("Waiting for official data ...") –
+  no failure alert or daily summary per retry. If the data is still missing at
+  the cutoff, `missed_runs` alerts once that the session was not traded.
+  While the core ETFs/benchmark are themselves pending, stale holdings are not
+  frozen (it is the same publication delay). Retry waits allow 2 minutes of
+  timer jitter, so a 15-minute tick that fires a few seconds "early" still retries.
+* A **sleeping laptop** cannot retry: on 2026-11-08 no tick ran between 19:15 and
+  01:41 IST. Install with `-WakeToRun` (or enable "Wake the computer to run this
+  task" on `\TradingSystem\Tick`) and allow wake timers in the power plan if the
+  machine sleeps in the evenings.
 * Overlapping ticks (resume + timer, or two processes) cannot both run a session:
   the SQLite run lock (`in_progress`) refuses the second; the Windows task also
   uses `MultipleInstancesPolicy=IgnoreNew`.
@@ -263,6 +289,9 @@ runs); `health` fails when it is older than `[health] stale_after_minutes` (30).
 | Orders withheld by kill switch | WARNING | all |
 | Risk rejections | WARNING | all |
 | Data-quality gate failed | ERROR | all |
+| Waiting for official data (once per session; retried every 30 min) | WARNING | all |
+| Session not traded: official data still missing at the cutoff | WARNING | all |
+| Strategy target(s) withheld by the target data-quality check | WARNING | all |
 | Reconciliation breaks | ERROR | all |
 | Daily summary | INFO (WARNING if not succeeded) | console/file; email/webhook from WARNING |
 | Missed run (window passed with no run), low disk space | WARNING | all |

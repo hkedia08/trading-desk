@@ -286,12 +286,43 @@ class AlertManager:
         self._emit("data_quality", "ERROR", market, "Data quality gate FAILED; trading skipped", body, run_id,
                    {"issues": list(issues), **dict(details or {})})
 
+    def target_quality(self, *, market: str, run_id: str | None, withheld: Mapping[str, str],
+                       details: Mapping[str, Any]) -> None:
+        """Quality check of the strategy's buy targets (event; WARNING alert only if a target is withheld)."""
+        payload = {"issues": [f"{s}: {r}" for s, r in withheld.items()], **dict(details)}
+        if not withheld:
+            if self.store is not None:
+                self.store.record_event("data_quality", "INFO", "Target data quality passed", market=market,
+                                        run_id=run_id, details=payload)
+            return
+        body = ("Strategy targets withheld (no order; strategy selection unchanged):\n"
+                + "\n".join(f"- {s}: {r}" for s, r in withheld.items()))
+        self._emit("data_quality", "WARNING", market, f"{len(withheld)} target(s) withheld: data quality",
+                   body, run_id, payload)
+
+    def data_pending(self, *, market: str, run_id: str | None, session_date: Any, reason: str,
+                     retry_every: Any, cutoff: Any) -> None:
+        """Official post-close data not published yet: sent once per session (run key), not per retry."""
+        body = (f"session: {session_date}\nreason: {reason}\n"
+                f"Retrying automatically every {retry_every} until {cutoff}. No orders were sent. "
+                "If the data never appears, a 'missed run' alert follows after the cutoff.")
+        self._emit("data_pending", "WARNING", market, f"Waiting for official data for session {session_date}",
+                   body, run_id, {"session_date": str(session_date), "reason": reason,
+                                  "retry_every": str(retry_every), "cutoff": str(cutoff)})
+
     def reconcile_break(self, *, market: str, run_id: str | None, breaks: Sequence[str]) -> None:
         self._emit("reconcile", "ERROR", market, "Reconciliation breaks detected",
                    "\n".join(f"- {b}" for b in breaks), run_id, {"breaks": list(breaks)})
 
     def daily_summary(self, *, market: str, run_id: str, summary: Mapping[str, Any]) -> None:
-        lines = [f"{k}: {v}" for k, v in summary.items()]
+        lines: list[str] = []
+        for k, v in summary.items():
+            if k == "skipped_targets" and isinstance(v, list):
+                lines.append(f"{k}:")
+                lines += [f"  - {r.get('symbol')}: {r.get('reason')}" if isinstance(r, Mapping) else f"  - {r}"
+                          for r in v]
+            else:
+                lines.append(f"{k}: {v}")
         level = "INFO" if summary.get("status") in (None, "succeeded") else "WARNING"
         self._emit("summary", level, market, f"Daily summary {summary.get('session_date', '')}".strip(),
                    "\n".join(lines), run_id, dict(summary))
