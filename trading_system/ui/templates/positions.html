@@ -1,0 +1,61 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+{% for a in accounts %}
+<section class="card">
+  <div class="card-head">
+    <div><div class="eyebrow">{{ ui.market_tag(a.market) }} {{ a.name }}</div><h2>Holdings · {{ a.account_id or a.market }}</h2></div>
+    <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge">{{ a.currency }}</span></div>
+  </div>
+  {% if not a.exists %}
+    {{ ui.empty("No " ~ a.market ~ " paper account yet", "It is created by the first scheduled run.", "clock") }}
+  {% else %}
+  <div class="kpi-strip">
+    <div class="kpi"><div class="kpi-label">Equity</div><div class="kpi-val">{{ a.equity|money(a.currency, 0) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Invested</div><div class="kpi-val">{{ a.market_value|money(a.currency, 0) }}</div><div class="kpi-sub">{{ a.gross|pct(1, signed=False) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Cash</div><div class="kpi-val">{{ a.cash|money(a.currency, 0) }}</div><div class="kpi-sub">{{ a.cash_weight|pct(1, signed=False) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Unrealized P&amp;L</div><div class="kpi-val">{{ ui.signed(a.unrealized, a.currency, 0) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Realized P&amp;L</div><div class="kpi-val">{{ ui.signed(a.realized, a.currency, 0) }}</div></div>
+    <div class="kpi"><div class="kpi-label">Open orders</div><div class="kpi-val">{{ a.open_orders|length }}</div><div class="kpi-sub">market-on-open</div></div>
+  </div>
+  {% if a.positions %}
+  <div class="grid grid-2 inner">
+    <div><h4>Allocation</h4>{{ ui.chart("alloc-" ~ a.market, 260) }}</div>
+    <div><h4>Stocks vs ETFs vs cash</h4>{{ ui.chart("kind-" ~ a.market, 260) }}</div>
+  </div>
+  <div class="tbl-wrap">
+  <table class="tbl sortable" data-filterable>
+    <thead><tr><th>Symbol</th><th>Type</th><th>Strategy</th><th class="r">Qty</th><th class="r">Avg cost</th><th class="r">Last</th>
+      <th class="r">Market value</th><th class="r">Unrealized</th><th class="r">%</th><th class="r">Weight</th></tr></thead>
+    <tbody>
+    {% for p in a.positions %}
+      <tr>
+        <td><b>{{ p.symbol }}</b>{% if p.isin %}<div class="tiny muted">{{ p.isin }}</div>{% endif %}</td>
+        <td><span class="tag tag-{{ p.kind|lower }}">{{ p.kind }}</span></td>
+        <td class="small">{{ p.strategy }}</td>
+        <td class="r num">{{ p.quantity|num(0, indian=a.currency == "INR") }}</td>
+        <td class="r num">{{ p.avg_cost|money(a.currency) }}</td>
+        <td class="r num" title="{{ p.price_source }} · {{ p.last_as_of }}">{{ p.last|money(a.currency) }}<div class="tiny muted">{{ p.last_as_of|day }}</div></td>
+        <td class="r num" data-sort="{{ p.market_value }}">{{ p.market_value|money(a.currency, 0) }}</td>
+        <td class="r num" data-sort="{{ p.unrealized }}">{{ ui.signed(p.unrealized, a.currency, 0) }}</td>
+        <td class="r num" data-sort="{{ p.unrealized_pct or 0 }}">{{ ui.spct(p.unrealized_pct) }}</td>
+        <td class="r num" data-sort="{{ p.weight or 0 }}"><div class="wcell"><span>{{ p.weight|pct(2, signed=False) }}</span><div class="wbar"><div style="width:{{ [((p.weight or 0) * 1000)|round(1), 100]|min }}%"></div></div></div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="6"><b>Total</b> · {{ a.positions|length }} positions</td>
+      <td class="r num"><b>{{ a.market_value|money(a.currency, 0) }}</b></td><td class="r num">{{ ui.signed(a.unrealized, a.currency, 0) }}</td><td></td>
+      <td class="r num">{{ a.gross|pct(2, signed=False) }}</td></tr></tfoot>
+  </table>
+  </div>
+  <p class="hint">Last price: the paper broker mark or the latest cached bar (official source preferred), whichever is newer. Weight bars are scaled so 10% fills the bar. Type is inferred from the ETF universe in the risk config.</p>
+  {% else %}
+    {{ ui.empty("No holdings yet",
+       (a.open_orders|length ~ " market-on-open order(s) are waiting for the next session open; positions appear after the next run settles the fills.")
+       if a.open_orders else "The account is fully in cash.", "inbox") }}
+    {% if a.open_orders %}<p class="center"><a class="btn" href="/orders?market={{ a.market }}&status=OPEN">View pending orders →</a></p>{% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

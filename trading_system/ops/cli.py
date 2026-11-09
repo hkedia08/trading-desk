@@ -159,6 +159,12 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("archive", type=Path)
     rs.add_argument("--target", type=Path, required=True)
     rs.add_argument("--overwrite", action="store_true")
+
+    ui = sub.add_parser("ui", help="read-only local web dashboard on 127.0.0.1 (needs the [ui] extra)")
+    ui.add_argument("--port", type=int, default=8787, help="port on 127.0.0.1 (default 8787)")
+    ui.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    ui.add_argument("--research-dir", type=Path, help="honest-test directory (default: <home>/honest-test)")
+    ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
     return p
 
 
@@ -341,6 +347,15 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
 
     if args.command == "kill-switch":
         return cmd_kill_switch(settings, args, out, environ)
+    if args.command == "ui":
+        # Read-only: never builds the runtime (which creates directories/databases) and never trades.
+        from trading_system.ui.server import serve
+
+        if not 1 <= args.port <= 65535 or args.refresh_seconds < 5:
+            _print(out, "configuration error: --port must be 1-65535 and --refresh-seconds >= 5")
+            return EXIT_CONFIG
+        return serve(settings, out, port=args.port, open_browser=not args.no_browser,
+                     research_dir=args.research_dir, refresh_seconds=args.refresh_seconds)
     if args.command == "config":
         if args.action == "show":
             _print(out, json.dumps({"environment": settings.environment, "sources": list(settings.sources),

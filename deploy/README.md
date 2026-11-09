@@ -98,6 +98,11 @@ Start-ScheduledTask -TaskPath '\TradingSystem\' -TaskName 'Tick'
 .\deploy\windows\backup.ps1 -KeepLast 30 -MaxAgeDays 180      # ad-hoc backup (daily one is automatic)
 ```
 
+Read-only web dashboard ([docs/ui.md](../docs/ui.md)): `.\deploy\windows\open-dashboard.ps1` starts it on
+<http://127.0.0.1:8787/> and opens the browser (`-Background`, `-Install`, `-Port`). Optional logon
+start: `.\deploy\windows\register-dashboard-task.ps1` (`-WhatIf`, `-Unregister`); the installer does
+not register it.
+
 ### Importing the XML instead
 
 Replace `C:\path\to\paper-trading-demo` (checkout) and `DOMAIN\username` (`whoami`) in

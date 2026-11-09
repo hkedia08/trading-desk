@@ -1,0 +1,8 @@
+{% import "_macros.html" as ui %}
+<template id="status-fragment">{{ ui.status_pills(chrome) }}</template>
+<template id="meta-fragment" data-now="{{ chrome.now|ist('%H:%M:%S') }}"></template>
+<div id="content-fragment">
+  {{ ui.issues_banner(issues) }}
+  {% if page_error is defined %}{{ ui.empty("This page could not be built", "The data problem is listed above; the page retries on the next refresh.", "alert") }}<details class="small"><summary>technical details</summary><pre class="pre">{{ page_error }}</pre></details>{% else %}{% block content %}{% endblock %}{% endif %}
+  <script type="application/json" id="charts-data">{{ charts|tojson_safe }}</script>
+</div>

@@ -121,6 +121,7 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `config show\|validate` | Print redacted merged config / validate including secrets |
 | `backup [--dest D] [--keep-last N] [--max-age-days N] [--no-secondary]` | Verified zip of state + logs + forward ledgers + `.env`, copied to `[backup] secondary_dir` |
 | `restore ARCHIVE --target DIR [--overwrite]` | Restore a verified archive |
+| `ui [--port 8787] [--no-browser] [--research-dir D] [--refresh-seconds 60]` | Read-only web dashboard on 127.0.0.1 ([ui.md](ui.md)) |
 
 Exit codes: `0` succeeded or skipped, `1` failed, `2` blocked (data quality,
 kill switch), `3` configuration error. Each run prints one JSON line with
@@ -315,6 +316,17 @@ Channels fail independently; if every channel fails the alert is written to
 stderr. All alerts are also stored as events (dashboard) and in `alerts.jsonl`.
 
 ## Dashboard
+
+**Live web dashboard (recommended):** `python -m trading_system ui` (or
+`deploy\windows\open-dashboard.ps1`) serves a read-only console on
+<http://127.0.0.1:8787/>: overview, positions, order lifecycle and fills,
+performance vs benchmark, risk & data quality, runs & alerts, and the research
+forward tests/backtests. Auto-refresh 60 s, IST times, lakh/crore INR. It opens
+every database read-only, has GET routes only and binds 127.0.0.1, so it can never
+trade or touch the kill switch. Needs the `[ui]` extra
+(`pip install -c requirements.lock -e ".[ui]"`). Optional logon start:
+`deploy\windows\register-dashboard-task.ps1` (not registered by the installer).
+Details and screenshots: [ui.md](ui.md).
 
 `report` (and every finished run) writes `var/<env>/reports/dashboard.html`:
 equity vs benchmarks rebased to 100, drawdown, positions, data-quality status,

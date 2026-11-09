@@ -26,6 +26,7 @@ ledger contents and strategy versions in `honest-test/` unchanged.
 | `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), `KiteBroker` (dry-run), `AlpacaBroker` (paper), IBKR stub, audit log, rate limiter | [broker.md](broker.md) |
 | `trading_system/risk` | `DefaultRiskEngine` (pre-trade + portfolio controls, latching kill switch, hash-chained audit), LRS tracker | [risk.md](risk.md) |
 | `trading_system/ops`, `deploy/` | Config, orchestrator, scheduler, maintenance jobs, alerts, dashboard, backup, CLI, OS packaging | [ops.md](ops.md) |
+| `trading_system/ui` | Read-only local web dashboard (`python -m trading_system ui`, 127.0.0.1, GET-only, `mode=ro` SQLite) | [ui.md](ui.md) |
 | `trading_system/app` | **Integration**: `components_factory` wiring everything per market; packaged app/risk configs; maintenance jobs | this file |
 | `trading_system/live_guard.py` | The single LIVE confirmation secret (`TS_LIVE_CONFIRM`) | — |
 | `honest-test/` | Research, backtests and the **frozen** forward paper ledgers (read-only for the system) | `honest-test/README.md` |

@@ -1,0 +1,65 @@
+{% import "_macros.html" as ui %}
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ title }} · Paper trading dashboard</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+</head>
+<body data-page="{{ page }}" data-refresh="{{ chrome.refresh_seconds or 60 }}">
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/">
+      <span class="brand-mark">₹$</span>
+      <span class="brand-text"><b>Paper Trading</b><small>Operations console</small></span>
+    </a>
+    <nav class="nav">
+      {% for key, href, label in NAV %}
+      <a class="nav-item {{ 'active' if key == page }}" href="{{ href }}">{{ ui.icon(key) }}<span>{{ label }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="side-foot">
+      <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge badge-ro">READ-ONLY</span></div>
+      <p>This console only reads state. It never places, cancels or modifies orders and cannot touch the kill switch.</p>
+      <p class="mono small" title="state directory">{{ chrome.state_dir }}</p>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="menu">{{ ui.icon("menu") }}</button>
+      <div class="title-block">
+        <h1>{{ title }}</h1>
+        <div class="badge-row">
+          <span class="badge badge-paper" title="Paper trading: simulated fills, no real money">PAPER{% if chrome.environment and chrome.environment != "paper" %} · {{ chrome.environment }}{% endif %}</span>
+          <span class="badge badge-ro">READ-ONLY</span>
+        </div>
+      </div>
+      <div class="status" id="status">{{ ui.status_pills(chrome) }}</div>
+      <div class="tools">
+        <span class="refresh-state" id="refresh-state" title="auto-refresh">
+          <span class="dot"></span><span id="refresh-label">Updated {{ chrome.now|ist("%H:%M:%S") }} IST</span>
+        </span>
+        <button class="icon-btn" id="refresh-toggle" type="button" title="Pause / resume auto-refresh" aria-label="pause auto-refresh">{{ ui.icon("pause") }}</button>
+        <button class="icon-btn" id="refresh-now" type="button" title="Refresh now" aria-label="refresh now">{{ ui.icon("refresh") }}</button>
+        <button class="icon-btn" id="theme-toggle" type="button" title="Toggle dark / light" aria-label="toggle theme">{{ ui.icon("sun", "ico ico-sun") }}{{ ui.icon("moon", "ico ico-moon") }}</button>
+      </div>
+    </header>
+    <main id="content" class="content">
+      {{ ui.issues_banner(issues) }}
+      {% if page_error is defined %}{{ ui.empty("This page could not be built", "The data problem is listed above; the page retries on the next refresh.", "alert") }}<details class="small"><summary>technical details</summary><pre class="pre">{{ page_error }}</pre></details>{% else %}{% block content %}{% endblock %}{% endif %}
+      <script type="application/json" id="charts-data">{{ charts|tojson_safe }}</script>
+    </main>
+    <footer class="foot">
+      Times in IST · INR in lakh/crore grouping · data refreshed every {{ chrome.refresh_seconds or 60 }} s ·
+      research: <span class="mono">{{ chrome.research_dir }}</span>
+    </footer>
+  </div>
+</div>
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

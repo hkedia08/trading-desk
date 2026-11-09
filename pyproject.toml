@@ -22,6 +22,7 @@ dependencies = [
 yaml = ["PyYAML>=6"]          # YAML risk configs (TOML/JSON need nothing extra)
 keyring = ["keyring>=24"]
 dashboard = ["streamlit>=1.30"]
+ui = ["fastapi>=0.110", "uvicorn>=0.29", "Jinja2>=3.1"]  # read-only local web dashboard: python -m trading_system ui
 research = ["backtesting>=0.6", "lightgbm>=4.0"]  # honest-test research scripts/tests (backtesting is AGPL-3.0; research only)
 dev = [
     "pytest>=8",
@@ -32,6 +33,7 @@ dev = [
     "pre-commit>=3.7",
     "keyring>=24",
     "PyYAML>=6",
+    "httpx>=0.27",        # Starlette TestClient for the dashboard tests (tests/ui)
 ]
 
 [project.scripts]
@@ -45,6 +47,7 @@ include = ["trading_system*"]
 "trading_system.app" = ["config/*.toml"]
 "trading_system.data" = ["resources/*.json", "resources/*.xz", "resources/*.txt"]
 "trading_system.reference" = ["*.toml"]
+"trading_system.ui" = ["templates/*.html", "static/*.css", "static/*.js", "static/*.svg", "static/vendor/*"]
 
 # --------------------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

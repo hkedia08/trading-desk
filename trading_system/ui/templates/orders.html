@@ -1,0 +1,126 @@
+{% extends layout %}
+{% import "_macros.html" as ui %}
+{% block content %}
+<form class="filters card" method="get" action="/orders" id="order-filters">
+  <label>Market<select name="market"><option value="">All</option>{% for m in options.market %}<option value="{{ m }}" {{ 'selected' if filters.market == m }}>{{ m }}</option>{% endfor %}</select></label>
+  <label>Strategy<select name="strategy"><option value="">All</option>{% for s in options.strategy %}<option value="{{ s }}" {{ 'selected' if filters.strategy == s }}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Status<select name="status"><option value="">All</option><option value="OPEN" {{ 'selected' if filters.status == "OPEN" }}>Open (pending)</option>
+    {% for s in options.status %}<option value="{{ s }}" {{ 'selected' if filters.status == s }}>{{ s.replace("_", " ")|title }}</option>{% endfor %}</select></label>
+  <label>Side<select name="side"><option value="">All</option>{% for s in options.side %}<option value="{{ s }}" {{ 'selected' if filters.side == s }}>{{ s }}</option>{% endfor %}</select></label>
+  <label>From<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+  <label>To<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+  <label class="grow">Symbol / order id<input type="search" name="q" value="{{ filters.q }}" placeholder="e.g. NIFTYBEES"></label>
+  <div class="filter-actions"><button class="btn" type="submit">Apply</button><a class="btn btn-ghost" href="/orders">Reset</a></div>
+</form>
+
+<section class="kpi-strip card">
+  <div class="kpi"><div class="kpi-label">Orders (filtered)</div><div class="kpi-val">{{ orders|length }}</div><div class="kpi-sub">of {{ total_orders }} total</div></div>
+  <div class="kpi"><div class="kpi-label">Open / pending</div><div class="kpi-val info">{{ pending|length }}</div><div class="kpi-sub">waiting for next open</div></div>
+  <div class="kpi"><div class="kpi-label">Filled</div><div class="kpi-val pos">{{ counts.get("FILLED", 0) + counts.get("PARTIALLY_FILLED", 0) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Rejected / cancelled / expired</div><div class="kpi-val {{ 'neg' if counts.get('REJECTED') }}">{{ counts.get("REJECTED", 0) }} / {{ counts.get("CANCELLED", 0) }} / {{ counts.get("EXPIRED", 0) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Fills</div><div class="kpi-val">{{ fills|length }}</div>
+    {% if single_currency %}<div class="kpi-sub">bought {{ totals.buy|compact(single_currency) }} · sold {{ totals.sell|compact(single_currency) }}</div>{% endif %}</div>
+  <div class="kpi"><div class="kpi-label">Fees</div><div class="kpi-val">{{ totals.fees|money(single_currency, 2) if single_currency else "mixed" }}</div></div>
+</section>
+
+<section class="grid grid-2">
+  <article class="card">
+    <div class="card-head"><h3>Order status</h3></div>
+    {% if orders %}{{ ui.chart("status", 240) }}{% else %}{{ ui.empty("No orders match the filters") }}{% endif %}
+  </article>
+  <article class="card">
+    <div class="card-head"><h3>Reconciliation</h3><span class="muted small">broker vs OMS ledger</span></div>
+    {% for m, rec in reconciliation.items() %}
+      <div class="recon">
+        {{ ui.market_tag(m) }}
+        {% if rec %}
+          {{ ui.chip("ok" if rec.ok else "failed") }} <span class="small">{{ rec.at|ist }}</span>
+          <div class="small muted">cash diff {{ rec.report.cash_difference or 0 }} {{ rec.report.currency }} · {{ (rec.report.position_discrepancies or [])|length }} position break(s)
+            {% for n in rec.report.notes or [] %}<div>• {{ n }}</div>{% endfor %}</div>
+        {% else %}<span class="muted small">no reconciliation yet</span>{% endif %}
+      </div>
+    {% endfor %}
+    <h4>End-of-day statements</h4>
+    {% set any_st = namespace(v=false) %}
+    <ul class="stmts">
+    {% for m, sts in statements.items() %}{% for s in sts %}{% set any_st.v = true %}
+      <li>{{ ui.market_tag(m) }} <b>{{ s.session_date|day }}</b> · equity {{ s.equity|money(s.currency, 0) }} · {{ s.fills }} fills · fees {{ s.fees|money(s.currency) }} · realized {{ s.realized_pnl|money(s.currency) }} {{ ui.chip("ok" if s.reconciled else "failed") }}</li>
+    {% endfor %}{% endfor %}
+    </ul>
+    {% if not any_st.v %}<p class="muted small">No statements yet.</p>{% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Pending next-open orders</h3><span class="muted small">market-on-open; filled by the next run at that session's real open + slippage + statutory costs</span></div>
+  {% if pending %}
+  <div class="tbl-wrap"><table class="tbl sortable" data-filterable>
+    <thead><tr><th>Market</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th>Type</th><th>Fills at open of</th><th>Created (IST)</th><th>Risk</th><th>Status</th></tr></thead>
+    <tbody>{% for o in pending %}
+      <tr><td>{{ ui.market_tag(o.market) }}</td><td><b>{{ o.symbol }}</b></td><td><span class="side side-{{ (o.side or '')|lower }}">{{ o.side }}</span></td>
+        <td class="r num">{{ o.quantity }}</td><td>{{ o.order_type }}</td><td>{{ o.fill_day|day if o.fill_day else "next session" }}</td>
+        <td>{{ o.order_created_at|ist_short }}</td><td>{% if o.decision %}{{ ui.chip("approved" if o.decision.approved else "rejected") }}{% else %}—{% endif %}</td><td>{{ ui.chip(o.status) }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}{{ ui.empty("No pending orders", "Nothing is waiting for the next open.") }}{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Order lifecycle</h3><span class="muted small">click a row for its timeline, risk decision and broker ids</span></div>
+  {% if orders %}
+  <div class="tbl-wrap"><table class="tbl expandable sortable" data-filterable>
+    <thead><tr><th></th><th>Created (IST)</th><th>Market</th><th>Strategy</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th class="r">Filled</th><th class="r">Avg fill</th><th>Status</th><th>Last update</th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr class="row-toggle" tabindex="0">
+        <td class="caret">▸</td><td data-sort="{{ o.order_created_at }}">{{ o.order_created_at|ist_short }}</td><td>{{ ui.market_tag(o.market) }}</td><td class="small">{{ o.strategy_id }}</td>
+        <td><b>{{ o.symbol }}</b></td><td><span class="side side-{{ (o.side or '')|lower }}">{{ o.side }}</span></td><td class="r num">{{ o.quantity }}</td>
+        <td class="r num">{{ o.filled_qty }}</td><td class="r num">{{ o.avg_fill_price|money(o.currency) if o.avg_fill_price else "—" }}</td>
+        <td>{{ ui.chip(o.status) }}</td><td class="small muted" data-sort="{{ o.updated_at }}">{{ o.updated_at|ago }}</td>
+      </tr>
+      <tr class="row-detail"><td></td><td colspan="10">
+        <div class="detail-grid">
+          <div>
+            <h5>Timeline</h5>
+            <ol class="timeline">
+              {% for e in o.events %}
+              <li class="tl-{{ e.to_status|lower }}"><span class="tl-dot"></span><b>{{ e.to_status.replace("_", " ") }}</b> <span class="muted small">{{ e.at|ist("%d %b %H:%M:%S") }}</span><div class="small">{{ e.detail }}</div></li>
+              {% endfor %}
+              {% if o.is_open %}<li class="tl-future"><span class="tl-dot"></span><b>Fill at open</b> <span class="muted small">{{ o.fill_day|day if o.fill_day else "next session" }}</span></li>{% endif %}
+            </ol>
+          </div>
+          <div>
+            <h5>Risk decision</h5>
+            {% if o.decision %}{{ ui.chip("approved" if o.decision.approved else "rejected") }} <span class="muted small">{{ o.decision.ts|ist }}</span>
+              <ul class="small">{% for r in o.decision.reasons %}<li>{{ r }}</li>{% endfor %}{% for w in o.decision.warnings %}<li class="warn">⚠ {{ w }}</li>{% endfor %}</ul>
+              {% if o.decision.adjusted %}<div class="small">adjusted quantity: {{ o.decision.adjusted }}</div>{% endif %}
+            {% else %}<p class="muted small">no risk audit record</p>{% endif %}
+            <h5>OMS</h5>
+            <dl class="kv small"><dt>client id</dt><dd class="mono">{{ o.client_order_id }}</dd><dt>broker id</dt><dd class="mono">{{ o.broker_order_id or "—" }}</dd>
+              <dt>attempts</dt><dd>{{ o.attempts }}</dd>{% if o.limit_price %}<dt>limit</dt><dd>{{ o.limit_price }}</dd>{% endif %}
+              {% if o.last_error %}<dt>last error</dt><dd class="neg">{{ o.last_error }}</dd>{% endif %}
+              <dt>reasons</dt><dd>{{ o.reasons|join("; ") or "—" }}</dd></dl>
+          </div>
+        </div>
+      </td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}{{ ui.empty("No orders yet" if not total_orders else "No orders match the filters") }}{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Fills</h3><span class="muted small">executed trades with price and statutory fees</span></div>
+  {% if fills %}
+  <div class="tbl-wrap"><table class="tbl sortable" data-filterable>
+    <thead><tr><th>Filled (IST)</th><th>Market</th><th>Strategy</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Notional</th><th class="r">Fees</th><th class="r">Realized P&amp;L</th></tr></thead>
+    <tbody>{% for f in fills %}
+      <tr><td data-sort="{{ f.filled_at }}">{{ f.filled_at|ist_short }}</td><td>{{ ui.market_tag(f.market) }}</td><td class="small">{{ f.strategy_id or "—" }}</td><td><b>{{ f.symbol }}</b></td>
+        <td><span class="side side-{{ f.side|lower }}">{{ f.side }}</span></td><td class="r num">{{ f.quantity }}</td><td class="r num">{{ f.price|money(f.currency) }}</td>
+        <td class="r num" data-sort="{{ f.notional }}">{{ f.notional|money(f.currency, 0) }}</td>
+        <td class="r num" data-sort="{{ f.fees }}" title="{% for k, v in (f.fee_items or {}).items() %}{{ k }}: {{ v }}&#10;{% endfor %}">{{ f.fees|money(f.currency) }}{% if f.fee_items %} <span class="info-dot">i</span>{% endif %}</td>
+        <td class="r num" data-sort="{{ f.realized_pnl }}">{{ ui.signed(f.realized_pnl, f.currency) }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}
+    {{ ui.empty("No fills yet", ("First fills are expected when the next run settles the " ~ pending|length ~ " pending market-on-open order(s).") if pending else "Fills appear here after orders execute at the session open.", "inbox") }}
+  {% endif %}
+</section>
+{% endblock %}

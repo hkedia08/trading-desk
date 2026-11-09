@@ -32,6 +32,16 @@ Manual operation (normally the scheduler does this):
 .\.venv\Scripts\python -m trading_system kill-switch on --reason "why"   # halt everything; off --reason to resume
 ```
 
+**Live web dashboard (read-only)** — overview, positions, order lifecycle and fills, performance vs
+benchmark, risk/data quality, runs/alerts and research, auto-refreshing every 60 s at
+<http://127.0.0.1:8787/>. It only reads state and can never trade or touch the kill switch
+([docs/ui.md](docs/ui.md)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\open-dashboard.ps1   # starts it and opens the browser
+.\.venv\Scripts\python -m trading_system ui                                   # same, from a shell (needs the [ui] extra)
+```
+
 | Market | Runs at (IST) | Paper account | Sleeves |
 |---|---|---|---|
 | IN | 19:00 each NSE session | ₹10,00,000 | buffered top-30 momentum 50% + ETF dual momentum 50% (vs NIFTYBEES) |
