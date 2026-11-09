@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -222,37 +223,72 @@ def copy_to_secondary(archive: Path, dest_dir: Path, *, keep_last: int, max_age_
     dest_dir.mkdir(parents=True, exist_ok=True)
     target = dest_dir / archive.name
     tmp = target.with_suffix(".zip.tmp")
-    shutil.copy2(archive, tmp)
     try:
+        shutil.copy2(archive, tmp)
         verify_backup(tmp)
+        tmp.replace(target)
     except Exception:
-        tmp.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)  # never leave a partial/bad copy behind (e.g. disk full)
         raise
-    tmp.replace(target)
     pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
     log.info("backup copied to secondary location", extra={"archive": str(target)})
     return target, tuple(pruned)
 
 
+def installation_id(home: Path) -> str:
+    """``<home folder name>-<8 hex of the resolved home path>``: separates checkouts sharing one secondary dir."""
+    resolved = str(Path(home).resolve()).lower()
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", Path(home).resolve().name or "home")[:40]
+    return f"{name}-{hashlib.sha256(resolved.encode()).hexdigest()[:8]}"
+
+
 def secondary_dir(settings: Any) -> Path | None:
+    """``<secondary_dir>/<environment>/<installation id>``: retention/restore never mix installations."""
     base = getattr(settings, "backup_secondary_dir", None)
-    return None if base is None else Path(base) / settings.environment
+    if base is None:
+        return None
+    return Path(base) / settings.environment / installation_id(settings.paths.home)
+
+
+def _pending_secondary(primary_dir: Path, second: Path, label: str, now: datetime,
+                       max_age: timedelta) -> Path | None:
+    """Newest primary archive (this label) younger than ``max_age`` whose copy is missing in ``second``."""
+    for archive in list_backups(primary_dir):
+        if not archive.name.startswith(f"{PREFIX}-{label}-"):
+            continue
+        if now - datetime.fromtimestamp(archive.stat().st_mtime, UTC) > max_age:
+            return None
+        return None if (second / archive.name).exists() else archive
+    return None
 
 
 def backup_settings(settings: Any, *, dest: Path | None = None, keep_last: int | None = None,
                     max_age_days: int | None = None, label: str = "", now: datetime | None = None,
-                    secondary: bool = True) -> BackupResult:
+                    secondary: bool = True, reuse_within: timedelta | None = None) -> BackupResult:
     """Back up per configuration (``[paths]``/``[backup]``) with retention; used by CLI and the backup job.
 
-    The verified archive is also copied to ``[backup] secondary_dir``/<environment> (verified again, same
-    retention). If that copy fails, :class:`BackupError` is raised *after* the primary archive is complete.
+    The verified archive is also copied to :func:`secondary_dir` (verified again, same retention). If that
+    copy fails, :class:`BackupError` is raised *after* the primary archive is complete.
+
+    ``reuse_within`` (the daily job): if the newest primary archive is younger than this and only its
+    secondary copy is missing (an earlier copy failed: drive unplugged), retry the copy of *that* archive
+    instead of creating another primary archive on every scheduler tick.
     """
     keep = keep_last or settings.backup_keep_last
     age = max_age_days or settings.backup_max_age_days
     second = secondary_dir(settings) if secondary else None
-    result = run_backup(backup_sources(settings), dest or settings.paths.backup_dir, keep_last=keep,
-                        max_age_days=age, home=settings.paths.home, label=label or settings.environment, now=now,
-                        exclude=[second] if second is not None else ())
+    primary_dir = dest or settings.paths.backup_dir
+    label = label or settings.environment
+    pending = None
+    if second is not None and reuse_within is not None:
+        pending = _pending_secondary(primary_dir, second, label, now or datetime.now(UTC), reuse_within)
+    if pending is not None:
+        manifest = verify_backup(pending)
+        result = BackupResult(pending, len(dict(manifest["files"])), pending.stat().st_size, ())  # type: ignore[call-overload]
+    else:
+        result = run_backup(backup_sources(settings), primary_dir, keep_last=keep, max_age_days=age,
+                            home=settings.paths.home, label=label, now=now,
+                            exclude=[second] if second is not None else ())
     if second is None:
         return result
     try:

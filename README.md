@@ -97,7 +97,7 @@ Each tick (`python -m trading_system scheduler --once`) decides from the exchang
   with rotation, low-disk alerts, data-source fallbacks.
 * **Backups, two local copies (no cloud):** the daily verified zip (paper state and ledgers, logs, the
   `honest-test` forward ledgers, `.env` if present; caches excluded) is written to `var\backups` and
-  copied + re-verified to `%USERPROFILE%\TradingSystemBackups\<env>` with the same retention. Better:
+  copied + re-verified to `%USERPROFILE%\TradingSystemBackups\<env>\<installation>` with the same retention. Better:
   point `[backup] secondary_dir` (or `TS__BACKUP__SECONDARY_DIR`) at a second physical drive, e.g.
   `D:\TradingSystemBackups`. **Backups may contain secrets** (`.env`): keep both folders private.
   Restore: `python -m trading_system restore <zip> --target <empty dir>` ([docs/ops.md](docs/ops.md#backups)).

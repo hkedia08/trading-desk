@@ -119,7 +119,9 @@ def check_missed_runs(ctx: JobContext, *, calendar: TradingCalendar | None = Non
 
 def run_backup_job(ctx: JobContext) -> Mapping[str, Any]:
     """Daily verified backup with retention; a failure raises (alerted by the job runner)."""
-    res = backup_mod.backup_settings(ctx.settings, now=ctx.now)
+    # A failed secondary copy is retried on the next ticks by copying the same (recent) archive again,
+    # not by creating a new primary archive every 15 minutes.
+    res = backup_mod.backup_settings(ctx.settings, now=ctx.now, reuse_within=timedelta(days=1))
     return {"archive": str(res.archive), "files": res.files, "bytes": res.bytes, "pruned": len(res.pruned),
             "secondary": None if res.secondary is None else str(res.secondary),
             "secondary_pruned": len(res.secondary_pruned)}
