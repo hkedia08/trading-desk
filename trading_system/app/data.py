@@ -146,8 +146,19 @@ class QualityGate:
             return f"{inst.symbol}: no bars"
         last = frame.index[-1].date()
         if last != session_date:
+            # Only "one session behind" can be a publication delay; anything older is a real data failure.
+            if last == self._previous_session(inst.market, session_date):
+                return f"{inst.symbol}: last bar {last} != session {session_date} (stale; not yet published)"
             return f"{inst.symbol}: last bar {last} != session {session_date} (stale)"
         return None
+
+    def _previous_session(self, market: Market, session_date: date) -> date | None:
+        try:
+            sessions = [d for d in self.provider.trading_calendar(market, session_date - timedelta(days=20),
+                                                                   session_date - timedelta(days=1))]
+        except Exception:
+            return None
+        return max((d if isinstance(d, date) else d.date() for d in sessions), default=None)
 
     def evaluate(self, market: Market, session_date: date) -> QualityResult:
         issues: list[str] = []
@@ -155,6 +166,7 @@ class QualityGate:
         if session_date not in set(self.provider.trading_calendar(market, session_date, session_date)):
             return QualityResult(False, (f"{session_date} is not a {market.value} trading session",), details)
         if not self.provider.is_session_complete(market, session_date):
+            details["data_pending"] = True
             return QualityResult(False, (f"{market.value} session {session_date} is not complete yet",), details)
         start = session_date - timedelta(days=self.lookback_days)
         guard = self.guard
@@ -221,7 +233,7 @@ class QualityGate:
                 "already_checked": sorted(checked_before & {i.symbol for i in instruments})}
 
 
-PENDING_MARKERS = ("(stale)", "is not complete yet", "DataNotYetPublishedError")
+PENDING_MARKERS = ("(stale; not yet published)", "is not complete yet", "DataNotYetPublishedError")
 
 
 def is_pending_issue(issue: str) -> bool:

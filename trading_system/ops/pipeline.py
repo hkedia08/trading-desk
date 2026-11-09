@@ -302,6 +302,19 @@ def _candidate_exclusions(strategies: Sequence[Any]) -> dict[str, Any]:
 CANDIDATE_EXCLUSIONS_SHOWN = 50
 
 
+def _held_symbols(ctx: RunContext) -> set[str] | None:
+    """Symbols currently held in this market (``None`` if the account cannot be read: fail safe)."""
+    broker = ctx.components.broker
+    if broker is None:
+        return set()
+    try:
+        account = broker.get_account()
+    except Exception:
+        log.exception("could not read the account for the target quality check")
+        return None
+    return {p.instrument.symbol for p in account.positions if p.quantity and p.instrument.market is ctx.market}
+
+
 def step_target_quality(ctx: RunContext) -> dict[str, Any]:
     """Quality-gate the new buy targets (reconciled source) and report candidate-scan exclusions.
 
@@ -324,15 +337,22 @@ def step_target_quality(ctx: RunContext) -> dict[str, Any]:
     for t in targets:
         weights[t.instrument.symbol] = weights.get(t.instrument.symbol, Decimal(0)) + t.weight
         instruments.setdefault(t.instrument.symbol, t.instrument)
-    buys = [instruments[s] for s, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0])) if w > 0]
+    # Never withhold a current holding (after settle: fills/renames): with no target the planner would
+    # liquidate it. Holdings are gated by quality_gate/strategy (fail closed) and the holdings guard.
+    held = _held_symbols(ctx)
+    if held is None:
+        return {"skipped": "account unavailable; target check skipped", "candidates": candidates}
+    buys = [instruments[s] for s, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0]))
+            if w > 0 and s not in held]
     out = dict(check(ctx.market, ctx.session_date, buys))
-    failed: dict[str, str] = dict(out.get("failed") or {})
+    failed: dict[str, str] = {s: r for s, r in dict(out.get("failed") or {}).items() if s not in held}
     if failed:
         ctx.artifacts["targets"] = [t for t in targets if t.instrument.symbol not in failed]
         ctx.artifacts["quality_withheld"] = {s: (weights[s], r) for s, r in failed.items()}
     details = {"scope": "strategy targets", "checked": list(out.get("checked") or []),
                "already_checked": list(out.get("already_checked") or []),
                "unchecked": list(out.get("unchecked") or []), "failed": failed,
+               "held_not_rechecked": sorted(held & set(weights)),
                "warnings": dict(out.get("warnings") or {}), "candidates": candidates}
     ctx.alerts.target_quality(market=ctx.market.value, run_id=ctx.run_id, withheld=failed, details=details)
     ctx.summary["targets_quality_checked"] = len(details["checked"]) + len(details["already_checked"])

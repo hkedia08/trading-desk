@@ -154,6 +154,10 @@ Safety invariants enforced by the pipeline regardless of components:
   new buy targets with the reconciled provider (at most `target_check_limit` = 100
   symbols, largest weights first, over 30 days). A failing target is withheld (no
   order, WARNING alert, listed as a skipped target); the strategy is not changed.
+  Current holdings (incl. ones filled in `settle`) are never withheld, so a target
+  check can never cause a liquidation.
+* Only "one session behind" (`last bar = previous session`) counts as data not yet
+  published; older stale data is a normal data-quality failure (ERROR, `blocked`).
 * Targets that produce no order (below one whole share, no price, data quality,
   frozen holding) are listed with weight, approximate value, price and reason in
   the run summary (`skipped_targets`), the daily-summary alert, the EOD statement
