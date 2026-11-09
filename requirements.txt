@@ -20,3 +20,4 @@ pre-commit>=3.7
 
 # Research tests (honest-test/test_*.py)
 backtesting>=0.6
+lightgbm>=4.0
