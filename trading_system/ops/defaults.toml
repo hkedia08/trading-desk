@@ -17,8 +17,9 @@ state_dir = "var/state"
 log_dir = "var/logs"
 report_dir = "var/reports"
 backup_dir = "var/backups"
-# Extra files/directories included in backups (ledgers, research paper ledgers, ...)
-backup_extra = []
+# Extra files/directories included in backups (ledgers, research paper ledgers, ...). Missing entries are
+# recorded in the archive manifest and skipped. The frozen research forward ledgers are included.
+backup_extra = ["honest-test/india-forward", "honest-test/us-forward"]
 
 [logging]
 level = "INFO"
@@ -108,6 +109,12 @@ url_secret = "TS_WEBHOOK_URL"
 [backup]
 keep_last = 14
 max_age_days = 90
+# Second local copy of every verified archive (no cloud): a folder outside the repo, ideally on another
+# physical drive (e.g. "D:/TradingSystemBackups" or "E:/TradingSystemBackups"). "~" and %VARS% expand;
+# archives go to <secondary_dir>/<environment>/ with the same retention. "" disables the copy.
+secondary_dir = "~/TradingSystemBackups"
+# Include <home>/.env when present. Backups may then contain secrets: keep the folders private.
+include_env_file = true
 
 [secrets]
 use_keyring = true

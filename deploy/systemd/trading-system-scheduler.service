@@ -15,6 +15,9 @@ WorkingDirectory=/opt/paper-trading-demo
 Environment=TS_ENV=paper
 Environment=TS_HOME=/opt/paper-trading-demo
 Environment=PYTHONUNBUFFERED=1
+# Second backup copy: off here (ProtectHome=true hides ~). To enable, set TS__BACKUP__SECONDARY_DIR=/mnt/<drive>/
+# TradingSystemBackups in /etc/trading-system/env and allow it: a drop-in with ReadWritePaths=/mnt/<drive>/...
+Environment=TS__BACKUP__SECONDARY_DIR=
 EnvironmentFile=-/etc/trading-system/env
 ExecStart=/opt/paper-trading-demo/.venv/bin/python -m trading_system scheduler
 Restart=always

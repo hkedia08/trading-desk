@@ -120,7 +120,9 @@ def check_missed_runs(ctx: JobContext, *, calendar: TradingCalendar | None = Non
 def run_backup_job(ctx: JobContext) -> Mapping[str, Any]:
     """Daily verified backup with retention; a failure raises (alerted by the job runner)."""
     res = backup_mod.backup_settings(ctx.settings, now=ctx.now)
-    return {"archive": str(res.archive), "files": res.files, "bytes": res.bytes, "pruned": len(res.pruned)}
+    return {"archive": str(res.archive), "files": res.files, "bytes": res.bytes, "pruned": len(res.pruned),
+            "secondary": None if res.secondary is None else str(res.secondary),
+            "secondary_pruned": len(res.secondary_pruned)}
 
 
 def _free_bytes(path: Path) -> int:
