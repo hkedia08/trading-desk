@@ -1,0 +1,1437 @@
+{
+  "created_utc": "2026-11-09T05:35:17.976977+00:00",
+  "preregistration_sha256": "c7e4a6c00703d48eb93b194789ea363c11f478d2740572901ecfdb26568f0ad3",
+  "rule": "top 3 validation (2017-2022) excess Sharpe among the 14 trials",
+  "finalists": [
+    "S5",
+    "S1",
+    "C1"
+  ],
+  "choices": {
+    "C1_satellite": "S5",
+    "C2_sleeve": "E1"
+  },
+  "dev_equity_sha256": "3fd297bd4bcf9d416d32bce3652a1f340962b2763d068312ee1053a87f7a2842",
+  "validation_sharpe": {
+    "E1": 0.5966399445808482,
+    "E2": 0.4224149629605425,
+    "E3": 0.3459265060888999,
+    "E4": 0.31937877773386436,
+    "E5": 0.5215234900011895,
+    "E6": 0.5757323782377404,
+    "S1": 0.6388855374907125,
+    "S2": 0.5561947839647254,
+    "S3": 0.5785601483853926,
+    "S4": 0.5328747816863444,
+    "S5": 0.6398506868019418,
+    "M1": 0.4979798926753694,
+    "C1": 0.6140208528901195,
+    "C2": 0.5987480121095954
+  },
+  "inputs": {
+    "stage": "dev",
+    "cutoff": "2022-12-30",
+    "irx": {
+      "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EIRX?period1=1041379200&period2=1793923200&interval=1d",
+      "fetched_at_utc": "2026-11-09T04:48:51.873572+00:00",
+      "first_date": "2003-01-02",
+      "last_date": "2026-11-05"
+    },
+    "etf_sources": {
+      "SPY": {
+        "first_date": "2003-01-02",
+        "last_date": "2026-11-05",
+        "bars": 6000,
+        "fetched_at_utc": "2026-11-09T04:50:47.036375+00:00",
+        "frame_sha256": "e7cbda49608636ee1f3cbaf98107891d267f38b1c6ff68b1001266fcb923bc32"
+      },
+      "IEF": {
+        "first_date": "2003-01-02",
+        "last_date": "2026-11-05",
+        "bars": 6000,
+        "fetched_at_utc": "2026-11-09T04:50:46.953685+00:00",
+        "frame_sha256": "1158718c39b8f9e1fddee23f19bf495f63c138f4867f468940c3fa9ef99d6063"
+      },
+      "BIL": {
+        "first_date": "2007-05-30",
+        "last_date": "2026-11-05",
+        "bars": 4892,
+        "fetched_at_utc": "2026-11-09T04:50:46.993897+00:00",
+        "frame_sha256": "d0ee7cfdb6199c9837004355c2fecfd59affbdf0d230367265ab6c27a30d8596"
+      }
+    },
+    "membership": {
+      "origin": "vendored",
+      "first_date": "1996-01-02",
+      "last_date": "2026-08-18",
+      "note": "dates after last_date carry the last known membership"
+    },
+    "window_tickers": 963,
+    "renames_applied": [
+      {
+        "old": "CA",
+        "new": "LIN",
+        "effective": "2018-11-06",
+        "evidence": "LIN date added 1992-07-01 precedes its first appearance 2018-11-06",
+        "strong": false
+      },
+      {
+        "old": "HRS",
+        "new": "LHX",
+        "effective": "2019-06-01",
+        "evidence": "LHX date added 2008-09-22 precedes its first appearance 2019-06-01",
+        "strong": true
+      },
+      {
+        "old": "TMK",
+        "new": "GL",
+        "effective": "2019-08-08",
+        "evidence": "GL date added 1989-04-30 precedes its first appearance 2019-08-08",
+        "strong": false
+      },
+      {
+        "old": "HCP",
+        "new": "PEAK",
+        "effective": "2019-11-05",
+        "evidence": "DOC date added 2008-03-31 precedes its first appearance 2024-03-04",
+        "strong": true
+      },
+      {
+        "old": "SYMC",
+        "new": "NLOK",
+        "effective": "2019-11-05",
+        "evidence": "GEN date added 2003-03-25 precedes its first appearance 2022-11-08",
+        "strong": true
+      },
+      {
+        "old": "CBS",
+        "new": "VIAC",
+        "effective": "2019-12-05",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false
+      },
+      {
+        "old": "BBT",
+        "new": "TFC",
+        "effective": "2019-12-09",
+        "evidence": "TFC date added 1997-12-04 precedes its first appearance 2019-12-09",
+        "strong": true
+      },
+      {
+        "old": "JEC",
+        "new": "J",
+        "effective": "2019-12-10",
+        "evidence": "J date added 2007-10-26 precedes its first appearance 2019-12-10",
+        "strong": true
+      },
+      {
+        "old": "UTX",
+        "new": "RTX",
+        "effective": "2020-04-03",
+        "evidence": "RTX date added 1957-03-04 precedes its first appearance 2020-04-03",
+        "strong": false
+      },
+      {
+        "old": "MYL",
+        "new": "VTRS",
+        "effective": "2020-11-17",
+        "evidence": "VTRS date added 2004-04-23 precedes its first appearance 2020-11-17",
+        "strong": true
+      },
+      {
+        "old": "WLTW",
+        "new": "WTW",
+        "effective": "2022-01-10",
+        "evidence": "WTW date added 2016-01-05 precedes its first appearance 2022-01-10",
+        "strong": true
+      },
+      {
+        "old": "VIAC",
+        "new": "PARA",
+        "effective": "2022-02-17",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false
+      },
+      {
+        "old": "BLL",
+        "new": "BALL",
+        "effective": "2022-05-10",
+        "evidence": "BALL date added 1984-10-31 precedes its first appearance 2022-05-10",
+        "strong": false
+      },
+      {
+        "old": "FB",
+        "new": "META",
+        "effective": "2022-06-09",
+        "evidence": "META date added 2013-12-23 precedes its first appearance 2022-06-09",
+        "strong": true
+      },
+      {
+        "old": "ANTM",
+        "new": "ELV",
+        "effective": "2022-06-28",
+        "evidence": "ELV date added 2002-07-25 precedes its first appearance 2022-06-28",
+        "strong": true
+      },
+      {
+        "old": "NLOK",
+        "new": "GEN",
+        "effective": "2022-11-08",
+        "evidence": "GEN date added 2003-03-25 precedes its first appearance 2022-11-08",
+        "strong": true
+      },
+      {
+        "old": "PKI",
+        "new": "RVTY",
+        "effective": "2023-05-16",
+        "evidence": "RVTY date added 1985-05-31 precedes its first appearance 2023-05-16",
+        "strong": false
+      },
+      {
+        "old": "RE",
+        "new": "EG",
+        "effective": "2023-07-10",
+        "evidence": "EG date added 2017-06-19 precedes its first appearance 2023-07-10",
+        "strong": true
+      },
+      {
+        "old": "ABC",
+        "new": "COR",
+        "effective": "2023-08-30",
+        "evidence": "COR date added 2001-08-30 precedes its first appearance 2023-08-30",
+        "strong": true
+      },
+      {
+        "old": "PEAK",
+        "new": "DOC",
+        "effective": "2024-03-04",
+        "evidence": "DOC date added 2008-03-31 precedes its first appearance 2024-03-04",
+        "strong": true
+      },
+      {
+        "old": "FLT",
+        "new": "CPAY",
+        "effective": "2024-03-25",
+        "evidence": "CPAY date added 2018-06-20 precedes its first appearance 2024-03-25",
+        "strong": true
+      },
+      {
+        "old": "MMC",
+        "new": "MRSH",
+        "effective": "2026-01-14",
+        "evidence": "MRSH date added 1987-08-31 precedes its first appearance 2026-01-14",
+        "strong": false
+      },
+      {
+        "old": "BK",
+        "new": "BNY",
+        "effective": "2026-05-21",
+        "evidence": "BNY date added 1995-03-31 precedes its first appearance 2026-05-21",
+        "strong": false
+      },
+      {
+        "old": "SATS",
+        "new": "ECHO",
+        "effective": "2026-06-24",
+        "evidence": "ECHO date added 2026-03-23 precedes its first appearance 2026-06-24",
+        "strong": true
+      },
+      {
+        "old": "EQR",
+        "new": "VMRK",
+        "effective": "2026-08-18",
+        "evidence": "VMRK date added 2001-12-03 precedes its first appearance 2026-08-18",
+        "strong": true
+      }
+    ],
+    "renames_skipped": [
+      {
+        "old": "PARA",
+        "new": "PSKY",
+        "effective": "2025-08-08",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false,
+        "reason": "old ticker still has Yahoo history"
+      }
+    ],
+    "stock_symbols_requested": 939,
+    "stock_fetch_failures": [
+      {
+        "symbol": "AABA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABKFQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABMD",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ACAS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ACS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ADS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AET",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AGN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AKS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ALTR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ALXN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AMCC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ANDV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ANDW",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ANRZQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ANSS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "APCC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "APOL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ARG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ARNC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ASN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ATGE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ATVI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "AVB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "AVP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "AW",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "AYE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BCR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BDK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BHGE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BIG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BJS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BLS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BMC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BMET",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BMS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BNI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BOL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BRCM",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BRL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BSC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BTUUQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "BXLT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CBE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CBH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CBSS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CCE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CCTYQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CDAY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CELG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CEPH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CERN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CFC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CFN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CHIR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CHK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CIN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CITGQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CMA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CMCSK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CMVT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CMX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "COG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "COL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "COV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CPGX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTLT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTRA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CTXS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CVC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CVG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CVH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "CXO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DAY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DCNAQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DDR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DF",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DFS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DISCA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DISCK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DISH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DJ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DNB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DNR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DRE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DTV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "DWDP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "EA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "EDS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "EKDKQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ENDP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "EOP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ESRX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ESV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ETFC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "EVHC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FBHS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FDC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FDO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FII",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FLIR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FRC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FRX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FSH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FSL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "FTR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GAS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GDW",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GGP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GMCR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GPS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "GTW",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HAR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HBI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HCBK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HCR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HES",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HET",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HFC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HMA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HNZ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HOLX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HOT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HPC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HSH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "HSP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "IAC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "IGT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "IPG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JCP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JNPR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JNS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JNY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JOY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "JWN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "K",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KATE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KMG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KORS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KRB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KRFT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KRI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KSE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KSU",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "KVUE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LEG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LEHMQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LLL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LLTC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LM",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LSI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LVLT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "LXK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MDP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MEE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MEL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MER",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MERQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MFE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MHS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MIL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MJN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MNK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MOLX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MON",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MRO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MTLQQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MWV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MWW",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MXIM",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "MYG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NAV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NBL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NCC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NCR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NFB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NLSN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NOVL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NSM",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NVLS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "NYX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ODP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "OMX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PBCT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PBG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PCP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PDCO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PETM",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PGL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PGN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PLL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PMCS",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PTV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "PXD",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "QEP",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "QLGC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "QRVO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RAI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RBK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RDC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RHT",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "ROH",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RRD",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RSHCQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RTN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "RX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SAF",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SBL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SCG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SEBL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SEE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SFA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SIAL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SIVB",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SLR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SNI",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SNV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SOV",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SRCL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "STJ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "STR",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SUNEQ",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SVU",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SWN",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "SWY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "TEG",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "TGNA",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "TIE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "TIF",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "TIN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TLAB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TRB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TSG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TSS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWTR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TXU",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "UVN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VAR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VIAB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VSTNQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WAMUQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WBA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WBD",
+        "error": "ValueError: No adjusted close for WBD; cannot fabricate total returns."
+      },
+      {
+        "symbol": "WCG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WFM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WFT",
+        "error": "URLError: <urlopen error [WinError 10065] A socket operation was attempted to an unreachable host>"
+      },
+      {
+        "symbol": "WIN",
+        "error": "URLError: <urlopen error [WinError 10065] A socket operation was attempted to an unreachable host>"
+      },
+      {
+        "symbol": "WPX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "WRK",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "WWY",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "WYE",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "WYND",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "X",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "XEC",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "XL",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "XLNX",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      },
+      {
+        "symbol": "XTO",
+        "error": "URLError: <urlopen error [Errno 11001] getaddrinfo failed>"
+      }
+    ],
+    "stock_frame_sha256": "54115d35c2d0a943651e08a050cd13be96a12e2b2ed75a0be4ae7727a975637e",
+    "load_seconds": 1134.8
+  },
+  "ml_fits": [
+    {
+      "fit_signal_date": "2009-12-31",
+      "train_rows": 10471,
+      "last_train_label_end": "2009-12-01",
+      "first_signal_predicted": "2009-12-31",
+      "last_signal_predicted": "2010-11-30"
+    },
+    {
+      "fit_signal_date": "2010-12-31",
+      "train_rows": 14503,
+      "last_train_label_end": "2010-12-01",
+      "first_signal_predicted": "2010-12-31",
+      "last_signal_predicted": "2011-11-30"
+    },
+    {
+      "fit_signal_date": "2011-12-30",
+      "train_rows": 18241,
+      "last_train_label_end": "2011-11-01",
+      "first_signal_predicted": "2011-12-30",
+      "last_signal_predicted": "2012-11-30"
+    },
+    {
+      "fit_signal_date": "2012-12-31",
+      "train_rows": 22432,
+      "last_train_label_end": "2012-11-01",
+      "first_signal_predicted": "2012-12-31",
+      "last_signal_predicted": "2013-11-29"
+    },
+    {
+      "fit_signal_date": "2013-12-31",
+      "train_rows": 26775,
+      "last_train_label_end": "2013-11-01",
+      "first_signal_predicted": "2013-12-31",
+      "last_signal_predicted": "2014-11-28"
+    },
+    {
+      "fit_signal_date": "2014-12-31",
+      "train_rows": 31573,
+      "last_train_label_end": "2014-12-01",
+      "first_signal_predicted": "2014-12-31",
+      "last_signal_predicted": "2015-11-30"
+    },
+    {
+      "fit_signal_date": "2015-12-31",
+      "train_rows": 36141,
+      "last_train_label_end": "2015-12-01",
+      "first_signal_predicted": "2015-12-31",
+      "last_signal_predicted": "2016-11-30"
+    },
+    {
+      "fit_signal_date": "2016-12-30",
+      "train_rows": 40505,
+      "last_train_label_end": "2016-11-01",
+      "first_signal_predicted": "2016-12-30",
+      "last_signal_predicted": "2017-11-30"
+    },
+    {
+      "fit_signal_date": "2017-12-29",
+      "train_rows": 45483,
+      "last_train_label_end": "2017-11-01",
+      "first_signal_predicted": "2017-12-29",
+      "last_signal_predicted": "2018-11-30"
+    },
+    {
+      "fit_signal_date": "2018-12-31",
+      "train_rows": 50598,
+      "last_train_label_end": "2018-11-01",
+      "first_signal_predicted": "2018-12-31",
+      "last_signal_predicted": "2019-11-29"
+    },
+    {
+      "fit_signal_date": "2019-12-31",
+      "train_rows": 55836,
+      "last_train_label_end": "2019-11-01",
+      "first_signal_predicted": "2019-12-31",
+      "last_signal_predicted": "2020-11-30"
+    },
+    {
+      "fit_signal_date": "2020-12-31",
+      "train_rows": 61681,
+      "last_train_label_end": "2020-12-01",
+      "first_signal_predicted": "2020-12-31",
+      "last_signal_predicted": "2021-11-30"
+    },
+    {
+      "fit_signal_date": "2021-12-31",
+      "train_rows": 67206,
+      "last_train_label_end": "2021-12-01",
+      "first_signal_predicted": "2021-12-31",
+      "last_signal_predicted": "2022-11-30"
+    }
+  ],
+  "runtime_seconds": 1230.9
+}
