@@ -33,8 +33,9 @@ from zoneinfo import ZoneInfo
 from trading_system.broker.audit import AuditLog
 from trading_system.broker.credentials import get_secret
 from trading_system.broker.paper import PaperBroker
-from trading_system.core.models import Instrument, Market, TradingMode
+from trading_system.core.models import Instrument, Market, OrderStatus, Side, TradingMode
 from trading_system.oms import OmsStore, OrderManager
+from trading_system.oms.statement import plan_date_of
 from trading_system.ops.components import Components, ComponentsUnavailableError
 from trading_system.ops.config import Settings
 from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_config
@@ -71,6 +72,8 @@ log = logging.getLogger("trading_system.app.factory")
 EXCHANGE_TZ = {Market.IN: ZoneInfo("Asia/Kolkata"), Market.US: ZoneInfo("America/New_York")}
 DEFAULT_OPEN = {Market.IN: time(9, 15), Market.US: time(9, 30)}
 
+
+UNFILLED_TERMINAL = frozenset({OrderStatus.REJECTED, OrderStatus.CANCELLED, OrderStatus.EXPIRED})
 
 class BrokerUnavailableError(ComponentsUnavailableError):
     """The configured sandbox broker cannot be used (e.g. missing credentials): the run is skipped."""
@@ -337,8 +340,19 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
             return None
         return latest_plan_skips(StateStore(state_db, read_only=True), market, broker.mode.value, as_of)
 
+    def failed_since(plan_date: date) -> dict[str, str]:
+        # Buys planned after the skipping plan that ended without any fill (rejected/cancelled/expired).
+        out: dict[str, str] = {}
+        for record in oms.store.orders():
+            planned = plan_date_of(record.client_order_id)
+            if (planned is not None and planned > plan_date and record.order.side is Side.BUY
+                    and record.status in UNFILLED_TERMINAL and not record.filled_quantity):
+                out[record.order.instrument.symbol] = record.status.value
+        return out
+
     strategy = FractionalCompletion(allocator, enabled=app.planner.fractional_shares, plan_skips=plan_skips,
-                                    held=held, instrument=lambda s: default_instrument(s, market))
+                                    held=held, instrument=lambda s: default_instrument(s, market),
+                                    failed_since=failed_since)
 
     components = Components(
         data_refresher=DataRefresher(gated, required, app.data_lookback_days),

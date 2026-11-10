@@ -53,6 +53,7 @@ from trading_system.core.quantity import (
     floor_quantity,
     is_valid_quantity,
     quantity_json,
+    split_quantity,
 )
 
 from .audit import AuditLog
@@ -581,7 +582,7 @@ class PaperBroker:
             exact = Decimal(qty) * ratio
             # Whole-share holdings get cash-in-lieu for the fraction; fractional holdings keep it
             # (down to the instrument's qty_step).
-            new_qty = floor_quantity(exact, instrument_from_dict(json.loads(row[0]))) if row is not None \
+            new_qty = split_quantity(qty, ratio, instrument_from_dict(json.loads(row[0]))) if row is not None \
                 else 0
             fraction = exact - new_qty
             new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else Decimal("0")

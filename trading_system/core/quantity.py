@@ -80,6 +80,20 @@ def floor_quantity(raw: Quantity, instrument: "Instrument") -> Quantity:
     return as_quantity(steps * step)
 
 
+
+def split_quantity(held: Quantity, ratio: Decimal, instrument: "Instrument") -> Quantity:
+    """Holding after a split/bonus of ``ratio`` (shares after / before).
+
+    One rule for the paper broker, the OMS ledger and the risk books: a fractionable instrument or an
+    already-fractional holding keeps the fraction (floored to ``qty_step``); a whole-share holding of a
+    whole-share instrument is floored to whole lots (the remainder is paid as cash-in-lieu).
+    """
+    exact = Decimal(held) * ratio
+    if instrument.fractionable or not isinstance(as_quantity(held), int):
+        step = instrument.qty_step if instrument.fractionable else DEFAULT_QTY_STEP
+        return as_quantity((exact / step).to_integral_value(rounding=ROUND_FLOOR) * step)
+    return floor_quantity(exact, instrument)
+
 def is_valid_quantity(value: Quantity, instrument: "Instrument") -> bool:
     """Positive and a whole multiple of the instrument's tradeable increment."""
     if value <= 0:

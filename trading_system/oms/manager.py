@@ -19,7 +19,7 @@ from trading_system.core.models import (
     RiskDecision,
     TargetWeight,
 )
-from trading_system.core.quantity import Quantity, as_quantity, floor_quantity
+from trading_system.core.quantity import Quantity, as_quantity, floor_quantity, split_quantity
 
 from ..broker.audit import AuditLog
 from ..broker.errors import BrokerError, TransientBrokerError, UnknownOrderError
@@ -455,15 +455,8 @@ class OrderManager:
         result = self.store.apply_split(key, instrument.symbol, ratio, price)
         if result is not None:
             self._log("ledger_corporate_action", None, adjustment=result)
-        # Whole-share books floor to whole shares (the fraction is paid as cash-in-lieu); fractional
-        # books keep the fraction down to the instrument's qty_step.
-        fractional = replace(instrument, fractionable=True) if not instrument.fractionable else instrument
-
-        def scale(q: Quantity) -> Quantity:
-            inst = instrument if isinstance(q, int) else fractional
-            return floor_quantity(Decimal(q) * ratio, inst)
-
-        self._adjust_risk_books(key, f"{instrument.market.value}:{instrument.symbol}", scale)
+        self._adjust_risk_books(key, f"{instrument.market.value}:{instrument.symbol}",
+                                lambda q: split_quantity(q, ratio, instrument))
         return result
 
     def apply_cash_dividend(self, key: str, instrument: Instrument,

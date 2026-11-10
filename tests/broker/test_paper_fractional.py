@@ -45,7 +45,8 @@ def test_fractional_moo_fills_next_open_and_survives_reopen(tmp_path: Path) -> N
     positions = {p.instrument.symbol: p for p in again.get_account().positions}
     assert positions["AMD"].quantity == Decimal("0.385386") and positions["AMD"].instrument.fractionable
     assert type(positions["SPY"].quantity) is int
-    assert [f.quantity for f in again.get_fills(SIGNAL - timedelta(days=1)) if f.instrument.symbol == "AMD"] == [Decimal("0.385386")]
+    fills = again.get_fills(SIGNAL - timedelta(days=1))
+    assert [f.quantity for f in fills if f.instrument.symbol == "AMD"] == [Decimal("0.385386")]
     assert again.position_opened_on("AMD") == OPEN1.date()
     # cash moved by exactly qty x fill price (US buys are fee-free); the OMS ledger books the same exact amount
     expected = Decimal("100000") - by["AMD"].quantity * by["AMD"].price - by["SPY"].quantity * by["SPY"].price
