@@ -53,6 +53,11 @@ class OrderIdMap:
             "CREATE UNIQUE INDEX IF NOT EXISTS order_ids_broker ON order_ids(broker_order_id) "
             "WHERE broker_order_id IS NOT NULL"
         )
+        # Additive table (no migration of order_ids): first time a write request was actually attempted.
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS order_attempts (client_order_id TEXT PRIMARY KEY, "
+            "first_attempt_at TEXT NOT NULL)"
+        )
 
     def get(self, client_order_id: str) -> OrderIdRecord | None:
         with self._lock:
@@ -93,6 +98,18 @@ class OrderIdMap:
         with self._lock:
             self._conn.execute("UPDATE order_ids SET broker_order_id=? WHERE client_order_id=?",
                                (broker_order_id, client_order_id))
+
+    def mark_attempted(self, client_order_id: str, when: datetime) -> None:
+        """Record (once) that a placement request for ``client_order_id`` is about to be sent."""
+        with self._lock:
+            self._conn.execute("INSERT OR IGNORE INTO order_attempts VALUES (?, ?)",
+                               (client_order_id, when.astimezone(UTC).isoformat()))
+
+    def attempted_at(self, client_order_id: str) -> datetime | None:
+        with self._lock:
+            row = self._conn.execute("SELECT first_attempt_at FROM order_attempts WHERE client_order_id=?",
+                                     (client_order_id,)).fetchone()
+        return None if row is None else datetime.fromisoformat(row[0])
 
     def all(self) -> list[OrderIdRecord]:
         with self._lock:

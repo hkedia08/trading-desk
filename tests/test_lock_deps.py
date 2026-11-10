@@ -27,7 +27,7 @@ def test_committed_lock_covers_pyproject() -> None:
 def _pyproject(tmp_path: Path, deps: str) -> Path:
     p = tmp_path / "pyproject.toml"
     p.write_text(f"[project]\nname='x'\ndependencies = [{deps}]\n[project.optional-dependencies]\n"
-                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\nui=[]\n", encoding="utf-8")
+                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\nui=[]\nibkr=[]\n", encoding="utf-8")
     return p
 
 

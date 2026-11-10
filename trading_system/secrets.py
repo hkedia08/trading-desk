@@ -9,6 +9,11 @@ Values are never logged, printed, returned by :func:`status` or written to files
 | ``alpaca_key_id`` | ``TS_ALPACA_KEY_ID`` | ``alpaca_key_id`` | Alpaca market-data API (paper keys, data only) |
 | ``alpaca_secret_key`` | ``TS_ALPACA_SECRET_KEY`` | ``alpaca_secret_key`` | Alpaca market-data API |
 | ``sec_contact`` | ``TS_SEC_CONTACT`` | ``sec_contact`` | SEC EDGAR User-Agent (``"Name email@example.com"``) |
+| ``dhan_client_id`` | ``TS_DHAN_CLIENT_ID`` | ``dhan_client_id`` | DhanHQ sandbox client id (``DhanBroker``) |
+| ``dhan_access_token`` | ``TS_DHAN_ACCESS_TOKEN`` | ``dhan_access_token`` | DhanHQ sandbox token (valid 24 h) |
+
+The Alpaca paper keys are also used by the ``sandbox`` environment's ``alpaca_paper`` broker when the
+broker-style names ``ALPACA_API_KEY_ID`` / ``ALPACA_API_SECRET_KEY`` are not set.
 
 CLI: ``python -m trading_system secrets set|status|delete <name>``.
 """
@@ -37,11 +42,16 @@ class SecretSpec:
 
 SECRETS: dict[str, SecretSpec] = {s.name: s for s in (
     SecretSpec("tiingo", "TS_TIINGO_API_KEY", "tiingo", "Tiingo API token: U.S. EOD history incl. delisted tickers"),
-    SecretSpec("alpaca_key_id", "TS_ALPACA_KEY_ID", "alpaca_key_id", "Alpaca paper key id (market-data API only)"),
+    SecretSpec("alpaca_key_id", "TS_ALPACA_KEY_ID", "alpaca_key_id",
+               "Alpaca PAPER key id (market data; also the sandbox alpaca_paper broker)"),
     SecretSpec("alpaca_secret_key", "TS_ALPACA_SECRET_KEY", "alpaca_secret_key",
-               "Alpaca paper secret key (market-data API only)"),
+               "Alpaca PAPER secret key (market data; also the sandbox alpaca_paper broker)"),
     SecretSpec("sec_contact", "TS_SEC_CONTACT", "sec_contact",
                "SEC EDGAR contact for the User-Agent, e.g. 'Jane Doe jane@example.com'"),
+    SecretSpec("dhan_client_id", "TS_DHAN_CLIENT_ID", "dhan_client_id",
+               "DhanHQ SANDBOX client id (Dhan Cloud; needs a KYC'd Dhan account)"),
+    SecretSpec("dhan_access_token", "TS_DHAN_ACCESS_TOKEN", "dhan_access_token",
+               "DhanHQ SANDBOX access token (JWT, valid 24 h)"),
 )}
 
 

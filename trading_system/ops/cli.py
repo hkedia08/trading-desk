@@ -175,6 +175,13 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--stdin", action="store_true",
                     help="set: read the value from the first line of stdin instead of a hidden prompt")
 
+    br = sub.add_parser("broker", help="read-only broker connectivity/credential check (never places orders)")
+    br.add_argument("action", choices=["check"])
+    br.add_argument("--market", type=_market, required=True)
+    br.add_argument("--env", choices=ENVIRONMENTS, default=argparse.SUPPRESS,
+                    help="environment (same as the global --env; e.g. sandbox)")
+    br.add_argument("--json", action="store_true")
+
     rv = sub.add_parser("review-actions",
                         help="complex corporate actions on holdings awaiting manual review (frozen symbols)")
     rv.add_argument("action", choices=["list", "resolve"])
@@ -392,6 +399,42 @@ def cmd_secrets(args: argparse.Namespace, out: TextIO, environ: dict[str, str] |
         return 1
 
 
+def cmd_broker(settings: Settings, args: argparse.Namespace, out: TextIO, environ: dict[str, str] | None) -> int:
+    """``broker check``: exit 0 when the broker the next run would use passes every read-only check, else 1."""
+    from trading_system.app.broker_check import check_brokers
+
+    try:
+        ok, report = check_brokers(settings, args.market, environ=environ)
+    except Exception as exc:  # configuration problems are reported, never raised at the operator
+        _print(out, f"broker check failed: {type(exc).__name__}: {exc}")
+        return EXIT_CONFIG
+    if args.json:
+        _print(out, json.dumps({"ok": ok, **report}, indent=2, default=str))
+        return 0 if ok else 1
+    _print(out, f"[{report.get('market', args.market.value)}] environment {report['environment']}: configured "
+                f"{report.get('configured')}" + (f", fallback {report['fallback']}" if report.get("fallback") else "")
+                + (f", state bound to {report['bound']}" if report.get("bound") else ""))
+    if report.get("error"):
+        _print(out, f"  ERROR: {report['error']}")
+    for r in report.get("results", []):
+        state = ("OK" if r["ok"] else "FAILED" if r.get("available", True)
+                 else "UNAVAILABLE" if r.get("configured", True) else "NOT CONFIGURED")
+        _print(out, f"  {r['broker']:<13} {state}")
+        if r.get("detail") is not None:
+            detail = r["detail"]
+            items = detail.items() if isinstance(detail, dict) else [("detail", detail)]
+            for key, value in items:
+                _print(out, f"      {key}: {value}")
+        if r.get("error"):
+            _print(out, f"      {r['error']}")
+    if report.get("results") and not report.get("configured_any", True):
+        _print(out, f"no {report.get('market')} broker is configured for {report['environment']}: its runs are skipped "
+                    "(the paper environment's built-in PaperBroker is unaffected)")
+    _print(out, f"next run would use: {report.get('would_use') or 'none (the run is skipped)'}; "
+                f"{'ready' if ok else 'NOT ready'} (no orders were placed)")
+    return 0 if ok else 1
+
+
 def cmd_review_actions(settings: Settings, args: argparse.Namespace, out: TextIO) -> int:
     from trading_system.app.action_review import ReviewStore
 
@@ -443,6 +486,8 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
         return cmd_kill_switch(settings, args, out, environ)
     if args.command == "review-actions":
         return cmd_review_actions(settings, args, out)
+    if args.command == "broker":
+        return cmd_broker(settings, args, out, environ)
     if args.command == "ui":
         # Read-only: never builds the runtime (which creates directories/databases) and never trades.
         from trading_system.ui.server import serve
