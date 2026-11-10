@@ -141,7 +141,7 @@ allowed and anything beyond it is rejected; each boundary has a test.
 | Rule | Applies to | Config | Passes when |
 |---|---|---|---|
 | Mode | all | `allowed_modes` (default BACKTEST, PAPER, SANDBOX) | order mode allowed **and** equals account mode |
-| Order sanity | all | — | qty > 0, multiple of `lot_size`; LIMIT has positive on-tick price; other types carry no limit; IDs non-empty; market configured |
+| Order sanity | all | — | qty > 0, multiple of `lot_size` (fractionable instruments: multiple of `qty_step`); LIMIT has positive on-tick price; other types carry no limit; IDs non-empty; market configured |
 | Restricted list | buys (and sells unless `allow_reducing_sells`) | `restricted.blocked`, `restricted.allowed` | symbol not blocked; on allow-list if one is set. Entries are `SYMBOL` or `MARKET:SYMBOL`, case-insensitive |
 | Market hours | all | `markets.<M>.*`, `require_calendar_in` | holiday calendar available in the required modes; MARKET/LIMIT: trading day and `open ≤ t < close` in exchange time (DST-aware). MOO: outside the session, at least `moo_cutoff_minutes` before the next open and at most `moo_max_lead_hours` (elapsed time) ahead |
 | Stale/skew | non-backtest | `max_order_age_seconds`, `max_account_age_seconds`, `max_clock_skew_seconds` | order and account snapshot are fresh, timezone-aware and not in the future beyond the skew |

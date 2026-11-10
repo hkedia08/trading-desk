@@ -176,8 +176,9 @@ name; `market` (optional) must match; stock strategies require `universe_provide
 
 * **Quantities and costs**: research simulated fractional synthetic total-return units with its own cost
   model (`india_momentum.trade_cost`, ADV-tiered US rates). Production only emits target weights; the OMS
-  converts them to whole-share quantities (lot sizes) and broker cost models apply real fees. Rounding leaves
-  small cash residuals and small names may round to zero shares.
+  converts them to quantities - whole shares (lot sizes) in India, fractional shares (0.000001 share) in the
+  U.S. paper/sandbox accounts - and broker cost models apply real fees. Rounding leaves small cash residuals;
+  in India small targets may round to zero shares (reported as skipped targets).
 * **Universe**: research ranked the full official listed universe (NSE `EQUITY_L` / Nasdaq Trader lists)
   fetched itself; production ranks the injected `universe_provider` pool plus held stocks. A prefilter that
   is stricter than the research filters changes results.

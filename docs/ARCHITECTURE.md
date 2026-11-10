@@ -44,7 +44,7 @@ flowchart TB
     Q --> S[settle<br/>SOD equity pin; paper: simulate the open<br/>for earlier MOO orders; OMS sync -> risk]
     S --> ST[strategy_targets<br/>SleeveAllocator: research ports<br/>month-end / initial build]
     ST --> TQ[target_quality<br/>reconciled gate on new buys, capped;<br/>candidate exclusions reported]
-    TQ --> P[order_planning<br/>OMS planner: whole shares, cash buffer,<br/>deterministic client_order_ids; skips reported]
+    TQ --> P[order_planning<br/>OMS planner: whole shares (IN) / fractional (US), cash buffer,<br/>deterministic client_order_ids; skips reported]
     P --> R[risk<br/>DefaultRiskEngine: limits, drawdown,<br/>daily loss, kill switch]
     R --> X[execute<br/>OMS: rate limit, audit, idempotent submit]
     X --> B[(Broker<br/>paper SQLite / Kite dry-run / Alpaca paper)]
@@ -171,7 +171,7 @@ checklist below.
 | Broker live approval: self-developed algos below 10 orders/sec need no exchange registration, but the broker tags them as algo orders; confirm with Zerodha | Not done |
 | 2FA/TOTP login and **daily logout**/token expiry handling (Kite tokens expire ~06:00 IST) | Manual login flow only |
 | U.S. live broker (Alpaca live or IBKR — IBKR adapter is a stub) under LRS rules | Not done |
-| Fractional shares (U.S.): whole-share sizing skips 0.2% satellite names priced above ~USD 196 on a USD 100k account (reported as `targets_skipped`) | Known limitation |
+| Fractional shares (U.S.): paper and Alpaca sandbox plan fractional quantities (`qty_step` 0.000001, USD 1 minimum); Alpaca sends fractional MOO as DAY market orders (no opening auction). India stays whole shares | Done (paper); verify Alpaca fractionable flags before live |
 | Chartered accountant review: tax treatment, Schedule FA, Form 67, TCS on LRS remittances | Not done |
 | Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
 | Off-machine backups (OneDrive/NAS) of `var/backups` | Two local copies: `var/backups` + `[backup] secondary_dir` (point it at a second drive) |

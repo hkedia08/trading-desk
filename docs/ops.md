@@ -460,6 +460,12 @@ pre-commit install            # optional hooks (.pre-commit-config.yaml)
 
 ## Known limitations
 
+* Fractional shares are U.S.-only (`[US.planner] fractional_shares`, packaged default `true` for paper
+  and sandbox; set it to `false` in a user app config to go back to whole shares). After switching it on,
+  the next run where the strategy is not due buys the names the latest rebalance skipped as
+  "whole shares only" (buy-only completion, see [broker.md](broker.md#fractional-shares)). Alpaca
+  executes fractional MOO orders as DAY market orders right after the open, not in the opening auction.
+
 * Exchange calendars come from the data package; a year it does not cover yet
   (e.g. next year's NSE list before calendar sync fetches it) falls back to
   weekdays (warning logged); `Components.calendar` still skips holidays at run time.

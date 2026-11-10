@@ -109,6 +109,41 @@ The exchange-assigned SEBI algo id (`algo_id=`) is recorded in the audit log onl
 **Alpaca** (`AlpacaBroker`): `POST /v2/orders` with native `client_order_id`; `MOO` -> `market` +
 `time_in_force=opg`. A 422 duplicate triggers `GET /v2/orders:by_client_order_id` and returns the
 existing id (only if symbol/side/qty match). Fills from `/v2/account/activities/FILL` (paginated).
+**Fractional caveat:** Alpaca accepts fractional quantities only with `time_in_force=day` (no `opg`),
+so a *fractional* MOO is sent as a DAY `market` order. Submitted outside market hours (our 09:00 IST
+run) Alpaca queues it and executes it at the next regular-session open - at market just after the
+opening auction, not in it (the price can differ slightly from the official open). Whole-share MOO
+orders keep `opg`. Alpaca rejects fractional orders for assets it does not mark `fractionable`; the OMS
+records the rejection (no retry) and the target shows as rejected in the report. Fractional positions
+and fills are parsed exactly (`Decimal`).
+
+### Fractional shares
+
+`Instrument.fractionable` / `Instrument.qty_step` (default `0.000001`) enable fractional quantities;
+`Order`/`Fill`/`Position` quantities are `Quantity = int | Decimal` (`trading_system.core.quantity`):
+whole amounts are always `int` (so India and every pre-existing order, fingerprint and JSON payload is
+unchanged), only genuinely fractional amounts are `Decimal`. Whole-share instruments (all of India,
+`lot_size >= 1`) still require multiples of `lot_size`; Kite rejects any fractional quantity.
+
+* **Planner**: with `[US.planner] fractional_shares = true` (packaged paper/sandbox U.S. default) every
+  U.S. instrument is planned fractionable: target quantity = floor(investable x weight / price, `qty_step`);
+  fractional trades must clear `max(min_notional, fractional_min_notional)` (`min_notional` = USD 50,
+  `fractional_min_notional` = USD 1, Alpaca's minimum). India planning is unchanged.
+* **PaperBroker**: validates multiples of `qty_step`, fills fractional MOO orders at the next open like
+  whole ones; cash moves by the exact `qty x price` (the OMS ledger books the same amount, so they
+  reconcile); a split keeps the fraction of a fractional holding (whole-share holdings still get
+  cash-in-lieu). SEC fee and FINRA TAF apply to fractional sells too (each rounded up to the cent).
+* **Risk**: the order-sanity rule checks the `qty_step` multiple; downsizing searches in `qty_step` units.
+* **Storage - no migration**: quantity columns are SQLite `INTEGER` affinity; a fractional value is written
+  as decimal text and stored as REAL. Any quantity with <= 15 significant digits (6 decimals and up to
+  999,999,999 shares) round-trips exactly through an IEEE double and is read back with
+  `as_quantity(repr(float))`; existing integer rows load unchanged as `int`. JSON payloads store fractional
+  quantities as strings (`"0.385386"`) and whole ones as ints. Covered by a property test.
+* **Completion of earlier whole-share skips** (`trading_system/app/completion.py`): when fractional shares
+  are on and the strategy is *not* due, the targets the latest planning run skipped only because of whole
+  shares are re-emitted with their original weights as buy-only completion targets (never held symbols,
+  never sells or liquidations, latest plan only, at most 14 days old). Strategies and weights are
+  unchanged; this finishes executing the portfolio already decided.
 
 Both adapters: injectable `HttpTransport` (unit tests never touch the network), an
 `OrderIdMap` (SQLite) reserving each id *before* the HTTP call, a `RateLimiter` before every
@@ -185,7 +220,8 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
 * Fees on Kite/Alpaca fills are model estimates; the broker contract note/FEE activity is
   authoritative, so ledger cash can drift from broker cash by small amounts (`cash_tolerance`).
 * Kite crash recovery by tag only covers the current day's order book; MOO uses AMO.
-* No order modification/replace; no shorting, margin, derivatives or fractional shares.
+* No order modification/replace; no shorting, margin or derivatives. Fractional shares: U.S. only
+  (paper and Alpaca, DAY orders - see above); India is whole shares.
 * Corporate actions (splits, bonuses, dividends) are not applied to the paper ledger;
   reconcile and re-baseline (`initialize_ledger(force=True)`) after such events.
 * The OMS ledger is single-currency per store; use one OMS store per broker account.
