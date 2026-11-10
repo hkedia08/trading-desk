@@ -9,7 +9,9 @@ is_session_complete(market, d) -> bool
 trading_calendar(market, start, end) -> list[date]
 ```
 
-No credentials are used anywhere. This layer never places orders.
+No credentials are required. Optional signup-based sources (Tiingo, the Alpaca market-data API, the SEC
+contact e-mail) are used only when configured — see [Optional sources and secrets](#optional-sources-and-secrets).
+This layer never places orders.
 
 ## Quick start
 
@@ -48,7 +50,9 @@ python -m trading_system.data calendar --market IN --start 2026-11-01 --end 2026
 
 | Basis | Source | Meaning |
 |---|---|---|
-| `provider_split_dividend_adjusted` | Yahoo | split- and dividend-adjusted total-return proxy |
+| `provider_split_dividend_adjusted` | Yahoo, Tiingo | split- and dividend-adjusted total-return proxy |
+| `official_split_dividend_adjusted` | `nse_official` (India production) | official NSE bhavcopy prices; OHLCV split-adjusted and `adj_close` split+dividend-adjusted from **verified** actions |
+| `provider_split_dividend_adjusted_no_events` | Alpaca market data | Alpaca `adjustment=split` OHLCV + `adjustment=all` close; no event list |
 | `unadjusted` | NSE bhavcopy | official raw prices; `adj_close == close` |
 | `provider_adjusted_unverified` | Nasdaq | split-adjusted, not dividend-adjusted; `adj_close == close` |
 
@@ -61,13 +65,57 @@ python -m trading_system.data calendar --market IN --start 2026-11-01 --end 2026
 is archived as `..._05112021.csv`) is recovered by also trying the next filename; a session archived as XLSX
 (2022-08-08) is rejected and reported as unavailable (no openpyxl dependency). Also `market_snapshot(d)` / `recent_snapshots(n)` for whole-market liquidity screens. Files are cached (sha256) in the document store; absence is remembered only once a file is a day overdue (the bhavcopy is published hours after the close). |
 | `NasdaqProvider` | US | `api.nasdaq.com/api/quote/{sym}/historical` | Free US fallback; tries `assetclass=stocks` then `etf`. |
+| `OfficialAdjustedProvider` (`nse_official`) | IN | store-backed `NseBhavcopyProvider` (+ `NseBhavcopyArchive` fallback) + Yahoo actions | **India production primary** — see [Official-first India prices](#official-first-india-prices). |
+| `TiingoProvider` | US | `api.tiingo.com/tiingo/daily/<ticker>/prices` | Optional (key). EOD incl. delisted tickers; token only in the `Authorization` header; per-run budget 45 requests (free tier 50/h). |
+| `AlpacaDataProvider` | US | `data.alpaca.markets/v2/stocks/<sym>/bars` | Optional (paper keys). Market-data API only (never the trading API); `feed=sip`, paginated, 2 requests/symbol. |
+| `SourceAwareReference` | any | per-market reference keyed by the serving source | Never reconciles a source against itself: `nse_official` is checked against Yahoo, Yahoo against raw bhavcopy. |
 | `FallbackProvider` | any | ordered list | First successful source wins; attempts in `attrs["fallback_attempts"]`. Only source errors trigger fallback, never quality errors. |
 | `MarketRouter` | any | per-market routing | Used for reconciliation references. |
 | `StoreBackedProvider` | any | wraps a provider + `BarStore` | Incremental, idempotent caching (below). |
 | `QualityGatedProvider` | any | wraps a provider (+ reference) | Runs the quality engine; raises `DataQualityError` when untradeable. |
 
-`build_market_data()` wires: IN = Yahoo `.NS` reconciled against NSE bhavcopy; US = Yahoo → Nasdaq fallback,
-reconciled against Nasdaq. With a store path every source is cached.
+`build_market_data()` wires: IN = `nse_official` (official bhavcopy, adjusted) → Yahoo `.NS` → Nasdaq,
+reconciled against Yahoo when the official source served (raw bhavcopy when Yahoo served); US = Yahoo →
+Nasdaq fallback, reconciled against Nasdaq. With a store path every source is cached. The production
+stack (`app/data.py: build_data_stack`) is the same plus the optional keyed U.S. sources:
+US = Yahoo → Tiingo (if configured) → Alpaca (if configured) → Nasdaq, with Tiingo/Alpaca as
+**non-blocking** cross-checks (at most WARN; a skipped check passes). Whole-market scans never use keyed
+sources (their quotas are tiny).
+
+### Official-first India prices
+
+`OfficialAdjustedProvider` (`trading_system/data/providers/official.py`, source `nse_official`) serves
+India EOD bars from the **official NSE bhavcopy** (`sec_bhavdata_full`; for sessions missing there, the
+legacy/UDiFF archive ZIPs — origin recorded per session in `provenance.extra.session_sources`).
+Bhavcopy prices are unadjusted, so for strategy lookbacks it applies corporate actions with the existing
+machinery (`nse_archive.adjustment_factors`):
+
+* Splits/bonuses/consolidations come from Yahoo's event feed and are applied **only when the ex-date
+  price ratio in the official series confirms the ratio**; an unverified split makes the provider refuse
+  (`DataUnavailableError`) so the chain falls back to Yahoo for that instrument — never a guess.
+* OHLC are split-adjusted and volume scaled (Yahoo's `Close` convention, which the jump and liquidity
+  filters expect); `adj_close` is CRSP-style split + cash-dividend adjusted (dividends restated per
+  post-split share).
+* The **latest bar is the official print**, so paper marks and fills are unchanged; the same Yahoo
+  `corporate_actions` are attached, so holdings bookkeeping (idempotent keys) is unchanged.
+* Provenance: `raw_source`, `session_sources`, `actions_source`, applied/rejected actions and the
+  `adj_close` gap vs. Yahoo (`extra.cross_check`).
+* If today's bhavcopy is not published yet (or missing in both archive formats) the official source
+  refuses and Yahoo serves, reconciled against the raw bhavcopy — the same behaviour as before
+  official-first (the latest bar is then unreconciled and reported). If Yahoo's actions are unavailable
+  the provider refuses and the fallback (Yahoo) is tried.
+* All corporate actions up to the session are attached (no lower bound), so the holdings settle step
+  catches up after downtime or a freeze.
+
+Parity proof on a read-only copy of production `var\paper` (`scripts\parity_india_official.py --source
+<var\paper> --work <empty dir> --targets`, 2026-11-10, session 2026-11-09): all 38 IN instruments (32
+holdings + benchmark/ETFs) served by `nse_official` and tradeable; last close/open identical to 1e-6;
+both IN sleeves' full rebalance targets identical; a forced dry-run replay of the run kept the same 32
+positions, moved no mark (0.0) and planned/sent no orders. 12-1 momentum differs for 34 names only
+because the official series is *more complete*: Yahoo lacks the 2026-02-01 Budget-day session (and
+2025-10-24 for several ETFs), has zero-volume placeholder bars (MON100 2025-10-24 at 217.32 vs. official
+241.80) and a transient 0.4% scaling of RATNAVEER 2026-08-17..24; on common dates `adj_close` matches
+exactly otherwise.
 
 **Stooq was evaluated and dropped**: its CSV endpoint now serves a JavaScript proof-of-work
 challenge, which is an access control. We do not bypass access controls.
@@ -268,6 +316,34 @@ alerted (INFO).
   (INFO) once it is listed and has clean, current data again. Core instruments (benchmark, sleeve ETFs,
   defensive fallback) are never frozen: their data failure still blocks the run (fail closed).
 
+### Complex corporate actions: review queue and freeze (`app/action_review.py`, `corporate_action_watch`)
+
+Only well-defined actions are booked automatically (splits/bonuses/consolidations, cash dividends,
+official NSE symbol changes). Actions whose cash/stock terms this system must not guess are detected on
+**held** symbols and put in a per-market review queue `<state_dir>/markets/<M>/corporate_action_review.json`
+(with evidence: purpose text or filing, date, URL) by the daily `corporate_action_watch` job:
+
+| Source | Detected | Policy |
+|---|---|---|
+| BSE corporate actions (cached by `reference_data_refresh`), mapped to NSE holdings by ISIN (`universe/IN/isins.json`, official `EQUITY_L.csv` + ETF list, weekly) then symbol; ex-dates −30/+90 days | amalgamation/merger, demerger/spin-off, rights issue, capital reduction, resolution plan | **freeze** |
+| same | buy-back | review (alert only: a holder who does not tender is unaffected) |
+| SEC EDGAR `submissions` per held U.S. company (needs the SEC contact; ≤ 120 companies/day), filings in the last 30 days | DEFM14A (merger proxy), SC 14D9 (tender offer for the company's shares), 8-K item 5.01 (change in control) | **freeze** |
+| same | Form 25-NSE/25 (delisting), 15-12B/G, SC TO-T, 8-K item 3.01 — class-specific (often notes/preferreds/debt; EDGAR's index does not say which class) — and 8-K 2.01 | review (a real delisting of the held stock is frozen by the listings path) |
+
+A *freeze* item freezes the holding in the next daily run through the existing frozen-holdings mechanism
+(valued at its last mark, never traded, excluded from strategies; kind `corporate_action`) with one
+WARNING alert; it is **not** released automatically while the item is pending, even when the data is
+clean again. Every new item raises one alert. Items are listed on the dashboard's *Risk & data quality*
+page and resolved by an operator after checking the terms (and, if shares/cash changed, reconciling the
+paper account by hand — resolving never books anything):
+
+```powershell
+python -m trading_system review-actions list
+python -m trading_system review-actions resolve --market IN --symbol XYZ --reason "checked scheme terms; no change"
+```
+
+NSE `symbolchange.csv` renames stay on the automatic rename path (and move any queue items).
+
 ## Free reference data: survivorship, corporate actions, benchmarks, fundamentals
 
 All sources below are public and need **no account or API key** (verified live 2026-11-08 by the
@@ -285,7 +361,8 @@ bypassed), and refreshed by the `reference_data_refresh` job ([ops.md](ops.md#ma
 | `bse.BseCorporateActionFeed`, `parse_purpose`, `map_to_nse` | `api.bseindia.com/BseIndiaAPI/api/DefaultData/w` (ex-date range) and `ListofScripData/w` (scrip master with ISIN) | India: splits, bonuses (`a:b` = a new per b held), consolidations, dividends with amount, and informational rights, buy-backs, amalgamations/schemes, spin-offs/demergers, capital reductions, resolution plans | Works with the ordinary `Referer`/`Origin` of bseindia.com. **Fragile**: Akamai returned `403 Access Denied` after ~10 quick probe requests and lifted it later, so the client waits 3 s between requests, caches per year (closed years are final), and backs off 3 days after a denial. |
 | `nifty_indices.TotalReturnIndexSource` | official `niftyindices.com/Backpage.aspx/getTotalReturnIndexString` (POST) | Nifty 50 / 200 / 200 Momentum 30 total-return index | **The official endpoint now redirects to a login page** (2026-11-08), detected as `AccessDeniedError`; tried weekly. Fallback: official NSE daily `ind_close_all_DDMMYYYY.csv` (close + dividend yield) -> `estimate_total_return_index` (yield accrued daily), basis `estimated_tri_from_official_price_and_yield` - an estimate, never labelled official. |
 | `sp500.Sp500Membership`, `refresh_sp500` | [fja05680/sp500](https://github.com/fja05680/sp500) (MIT) `S&P 500 Historical Components & Changes (Updated).csv` + `sp500.csv` | U.S.: point-in-time S&P 500 constituents since 1996 (`members_on(d)`), spans, changes; ticker renames inferred from the current list's "Date added" (FB->META, ANTM->ELV, ...; weak matches flagged) | Vendored xz snapshot in `resources/` with the original sha256 (`sp500_manifest.json`, license file); monthly refresh into the state dir, used only if valid and not older. Community-maintained; lags (snapshot ends 2026-08-18). |
-| `sec_edgar.SecEdgarClient`, `fundamental_factors`, `parse_form_index` | SEC `company_tickers.json`, `companyfacts`, `submissions`, `frames`, `full-index/YYYY/QTRn/form.gz` | U.S.: XBRL fundamentals with **point-in-time joins on the filing date** (gross profitability, ROE, book equity, shares, book-to-market given a price) and delisting filings (Form 25-NSE / 25) | Requires `TS_SEC_CONTACT` (`"<name> <email>"`) for the SEC User-Agent; 8 requests/s (SEC limit 10). `frames` are **not** point-in-time (restated values) - exploration only. Optional data module; no strategy uses it. |
+| `sec_edgar.SecEdgarClient`, `fundamental_factors`, `parse_form_index` | SEC `company_tickers.json`, `companyfacts`, `submissions`, `frames`, `full-index/YYYY/QTRn/form.gz` | U.S.: XBRL fundamentals with **point-in-time joins on the filing date** (gross profitability, ROE, book equity, shares, book-to-market given a price) and delisting filings (Form 25-NSE / 25) | Requires the SEC contact (`"<name> <email>"`: `TS_SEC_CONTACT` or `secrets set sec_contact`) for the SEC User-Agent; 8 requests/s (SEC limit 10). `frames` are **not** point-in-time (restated values) - exploration only. Optional data module; no strategy uses it. |
+| `india_financials.IndiaFinancials` | NSE `api/corporates-financial-results` (filing list with broadcast timestamp) + the filed XBRL instances (`nsearchives.nseindia.com/corporate/xbrl/...`, Ind-AS `in-bse-fin` taxonomy) | India: quarterly results — revenue, net profit, EPS (basic/diluted), and total assets / equity when the filing has a balance sheet; **point-in-time on the IST broadcast timestamp**, consolidated preferred | Optional module (no strategy uses it): `python -m trading_system.data financials --symbols INFY --as-of 2025-01-31T00:00:00+05:30`. Warms the NSE homepage cookie, ≤ 30 requests per instance, caches lists (1 day) and XBRL (forever); XBRL with DOCTYPE/ENTITY is rejected; an HTML answer = Akamai block → `AccessDeniedError`, the circuit breaker stops further requests and `point_in_time` returns `None` with `status[symbol]`. The quarter context is chosen by the latest reporting-period start (INFY Q2 FY25 mislabels its context `FourD`). BSE XBRL is not used (same filings; stricter bot protection). |
 
 **U.S. corporate-action cross-check.** When a held U.S. symbol disappears from the Nasdaq Trader
 directories, `universe_refresh` now attaches SEC evidence: the CIK remembered from the ticker history
@@ -303,18 +380,50 @@ official archives used here; not added as a dependency. NSEpy is broken and unus
 on these point-in-time universes to quantify survivorship bias (new research trials; see the research
 README).
 
+## Optional sources and secrets
+
+Everything works unchanged without keys; each source switches on when its secret is present.
+
+| Secret name | Environment variable (wins) | Keyring (service `trading_system`) | Enables |
+|---|---|---|---|
+| `tiingo` | `TS_TIINGO_API_KEY` | `tiingo` | `TiingoProvider`: U.S. fallback after Yahoo + non-blocking cross-check; delisted-ticker history for `honest-test/survivorship_bias.py` (cached, ≤ 45 new requests per run) |
+| `alpaca_key_id`, `alpaca_secret_key` | `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | `alpaca_key_id`, `alpaca_secret_key` | `AlpacaDataProvider` (paper keys; market-data API only): U.S. fallback + cross-check (both needed) |
+| `sec_contact` | `TS_SEC_CONTACT` | `sec_contact` | SEC EDGAR (User-Agent contact): fundamentals, U.S. delisting evidence, `corporate_action_watch` U.S. filings |
+
+Store them in the OS keyring (Windows Credential Manager) — values are read from a hidden prompt (or
+`--stdin`), never echoed, never written to files or logs; `status` shows presence and where it came from,
+never values:
+
+```powershell
+python -m trading_system secrets set tiingo
+python -m trading_system secrets set alpaca_key_id
+python -m trading_system secrets set alpaca_secret_key
+python -m trading_system secrets set sec_contact        # "<name> <email>"
+python -m trading_system secrets status                 # configured / not configured per secret
+python -m trading_system secrets delete tiingo
+```
+
+Each daily run records which providers served every instrument, fallbacks, cross-check mismatches and
+the optional sources' configured/not configured state (`data_refresh` step output `sources`); the
+dashboard shows them on the *Runs* and *Risk & data quality* pages.
+
 ## Known limitations and gaps
 
 * **Survivorship bias** (production universes): the daily strategies still rank current listings. The
   point-in-time NSE universe (archive incl. delisted names) and point-in-time S&P 500 membership are
   available for research/backtests; Yahoo still has no prices for most delisted U.S. companies, so U.S.
-  backtests remain partly survivorship-biased (quantified in the research output).
-* Corporate actions on holdings: only Yahoo splits/cash dividends are applied automatically (+ official
-  NSE symbol changes; U.S. renames detected, not migrated). BSE rights, mergers, spin-offs and buy-backs
-  are now collected as information but not booked; a delisting payout is not modelled (the holding stays
-  frozen at its last mark). NSE's corporate-action website API requires browser cookies and is
-  intentionally not scraped. NSE bhavcopy prices are unadjusted (splits/bonuses appear as jumps, flagged
-  unless a matching Yahoo split is supplied).
+  backtests remain partly survivorship-biased (quantified in the research output) unless a Tiingo key is
+  configured (then delisted members are filled from Tiingo; a reused ticker may map to a different
+  company on Tiingo — the fill count is reported).
+* Corporate actions on holdings: only splits/bonuses/cash dividends are applied automatically (+ official
+  NSE symbol changes; U.S. renames detected, not migrated). Mergers, demergers, rights issues, capital
+  reductions, U.S. delistings/tender offers freeze the holding for manual review; buy-backs are only
+  alerted. Nothing books their terms, and a delisting payout is not modelled (the holding stays frozen at
+  its last mark). NSE's corporate-action website API requires browser cookies and is intentionally not
+  scraped; the official-first adjustment uses Yahoo's split/dividend events verified against official
+  prices (BSE actions are used for research adjustment and for the review queue). A dividend whose
+  ex-date falls on a non-session day is applied by Yahoo on the previous session and by
+  `adjustment_factors` on the next one (one-day `adj_close` offset, e.g. LIQUIDBEES 2025-08-31).
 * Official Nifty TRI needs a niftyindices login; the free fallback is a labelled estimate.
 * Nasdaq fallback has no dividend adjustment; Yahoo `adjclose` methodology is the provider's own and is
   checked for internal consistency, not independently audited.
@@ -337,5 +446,10 @@ bhavcopies around the split, a Nasdaq payload, and the verified NSE/US session l
 holds trimmed real legacy/UDiFF archive bhavcopies (TATASTEEL 2022 split, RELIANCE 2024 bonus), NSE index
 snapshots, a BSE corporate-action sample, Apple's SEC companyfacts, an EDGAR form index and the structure
 of NSE `delisted.xlsx` (`tests/data/test_reference_sources.py`, `tests/app/test_reference_data_job.py`).
-The opt-in smoke tests also hit each new source once (`TS_SEC_CONTACT` needed for the SEC one; BSE is
-skipped with a reason when Akamai refuses the client).
+The opt-in smoke tests also hit each new source once (the SEC one needs the SEC contact; Tiingo/Alpaca
+are skipped without keys; BSE and NSE financials are skipped with a reason when Akamai refuses the
+client). Offline coverage of this round: `tests/data/test_official_india.py` (adjustment, verification,
+fallback, archive origin, source-aware reference), `test_optional_sources.py` (Tiingo/Alpaca decoding,
+token handling, budgets, secrets CLI, stack wiring, survivorship fill), `test_india_financials.py` (real
+trimmed INFY XBRL + results list) and `tests/app/test_action_review.py` (queue, freeze/no-release, SEC/BSE
+policies).

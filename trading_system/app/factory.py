@@ -227,7 +227,8 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
              universe: Any, calendars: Any | None = None,
              clock: Callable[[], datetime] = lambda: datetime.now(UTC),
              symbol_changes: Any | None = None, listings: Any | None = None,
-             alerts: Any | None = None) -> Components:
+             alerts: Any | None = None, source_status: dict[str, Any] | None = None,
+             action_review: Any | None = None) -> Components:
     """Wire components from already-built data providers (used by the factory and by offline E2E tests).
 
     ``symbol_changes`` (``changes(market) -> [SymbolChange]``; production: the cached official NSE list),
@@ -235,6 +236,7 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
     under ``<state_dir>/universe/<M>``) and ``alerts`` (``maintenance(level, title, body, ...)``) drive
     the automatic holdings maintenance (see :mod:`trading_system.app.corporate_actions`).
     """
+    from trading_system.app.action_review import ReviewStore
     from trading_system.data.symbol_changes import ListingStore
     from trading_system.strategies import SleeveAllocator
     from trading_system.strategies.instruments import default_instrument
@@ -266,7 +268,9 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         symbol_changes=symbol_changes,
         listings=(listings if listings is not None
                   else ListingStore(settings.paths.state_dir / "universe" / market.value)),
-        alert=alert)
+        alert=alert,
+        review=(action_review if action_review is not None
+                else ReviewStore.for_state_dir(settings.paths.state_dir, market)))
     guard_ref["guard"] = guard
 
     def required() -> list[Instrument]:
@@ -355,7 +359,8 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
                                     failed_since=failed_since)
 
     components = Components(
-        data_refresher=DataRefresher(gated, required, app.data_lookback_days),
+        data_refresher=DataRefresher(gated, required, app.data_lookback_days,
+                                     configured=(lambda: dict(source_status)) if source_status is not None else None),
         quality_gate=QualityGate(gated, required, app.data_lookback_days, guard=guard),
         data_provider=provider,
         strategies=[strategy],
@@ -407,4 +412,5 @@ def components_factory(settings: Settings, market: Market, session_date: date | 
     changes = (SymbolChangeFeed(settings.paths.state_dir / "universe" / Market.IN.value, nse_http)
                if market is Market.IN else None)
     return assemble(app, settings, reconciled=stack.reconciled, scan=stack.scan, universe=_universe(app, stack),
-                    calendars=stack.calendars, symbol_changes=changes, alerts=_production_alerts(settings))
+                    calendars=stack.calendars, symbol_changes=changes, alerts=_production_alerts(settings),
+                    source_status=stack.configured)

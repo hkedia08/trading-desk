@@ -57,12 +57,25 @@ class SecConfigError(ValueError):
     """No SEC contact configured (the SEC requires one in the User-Agent)."""
 
 
-def sec_contact(explicit: str | None = None, *, environ: Mapping[str, str] | None = None) -> str:
-    value = (explicit if explicit is not None else (environ if environ is not None else os.environ).get(
-        SEC_CONTACT_ENV, "")).strip()
+def sec_contact(explicit: str | None = None, *, environ: Mapping[str, str] | None = None,
+                use_keyring: bool | None = None) -> str:
+    """``explicit``, else ``TS_SEC_CONTACT``, else the keyring entry ``trading_system/sec_contact``.
+
+    The keyring is consulted only when reading the real process environment (``environ`` is None) unless
+    ``use_keyring`` says otherwise, so tests with an explicit environment stay hermetic.
+    """
+    if explicit is not None:
+        value = explicit.strip()
+    else:
+        from trading_system.secrets import lookup
+
+        keyring_ok = environ is None if use_keyring is None else use_keyring
+        value = (lookup("sec_contact", environ=environ if environ is not None else os.environ,
+                        use_keyring=keyring_ok) or "").strip()
     if not value or not _EMAIL.search(value):
         raise SecConfigError(f"SEC EDGAR needs a contact in the User-Agent: set {SEC_CONTACT_ENV} to "
-                             "'<name> <email>' (e.g. 'Jane Doe jane@example.com').")
+                             "'<name> <email>' (e.g. 'Jane Doe jane@example.com') or store it with "
+                             "'python -m trading_system secrets set sec_contact'.")
     return value
 
 

@@ -1,0 +1,22 @@
+{% macro coverage(src, market) %}
+{% if src %}
+<p class="small muted">Latest data refresh: session {{ src.session|day }} · {{ src.at|ist_short }}</p>
+<table class="tbl"><thead><tr><th>Served by</th><th class="r">Instruments</th></tr></thead>
+  <tbody>{% for name, n in src.by_source.items() %}<tr><td><b>{{ name }}</b>{% if name == "failed" %} <span class="neg">(no source)</span>{% endif %}</td><td class="r num">{{ n }}</td></tr>{% endfor %}</tbody></table>
+{% if src.references %}<p class="small">Reconciled against: {% for name, n in src.references.items() %}<b>{{ name }}</b> ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if src.secondary_checks %}<p class="small">Optional cross-checks: {% for name, counts in src.secondary_checks.items() %}<b>{{ name }}</b> {% for st, n in counts.items() %}{{ st }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+{% if src.cross_check_issues %}
+<details class="small" open><summary class="warn">{{ src.cross_check_issues|length }} cross-check mismatch(es)</summary><ul>{% for sym, note in src.cross_check_issues.items() %}<li><b>{{ sym }}</b>: {{ note }}</li>{% endfor %}</ul></details>
+{% else %}<p class="small muted">No cross-check mismatches.</p>{% endif %}
+{% if src.fallbacks %}
+<details class="small"><summary>{{ src.fallbacks|length }} instrument(s) served by a fallback</summary><ul>{% for sym, why in src.fallbacks.items() %}<li><b>{{ sym }}</b>: {{ why|join("; ") }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% if src.failed %}<details class="small"><summary class="neg">{{ src.failed|length }} instrument(s) failed</summary><ul>{% for sym, err in src.failed.items() %}<li><b>{{ sym }}</b>: {{ err }}</li>{% endfor %}</ul></details>{% endif %}
+{% else %}<p class="muted small">No {{ market }} data refresh with source coverage recorded yet (appears after the next daily run).</p>{% endif %}
+{% endmacro %}
+
+{% macro optional(rows) %}
+<table class="tbl"><thead><tr><th>Optional source</th><th>Key</th></tr></thead>
+  <tbody>{% for o in rows %}<tr><td>{{ o.label }}</td><td>{% if o.configured %}<span class="badge badge-good">configured</span>{% else %}<span class="badge">{{ o.state }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+<p class="hint">Presence only, as recorded by the latest run{% if rows and rows[0].as_of %} ({{ rows[0].as_of|ist_short }}){% endif %}. Add keys with <code>python -m trading_system secrets set tiingo</code> (also <code>alpaca_key_id</code>, <code>alpaca_secret_key</code>, <code>sec_contact</code>); everything works without them.</p>
+{% endmacro %}

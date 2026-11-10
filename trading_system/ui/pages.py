@@ -308,11 +308,14 @@ class Pages:
                 "adjusted": adjusted[-50:][::-1], "warned": warned[-50:][::-1], "lifecycle": other[-30:][::-1],
                 "skipped": skipped[:50], "quality": quality[:20], "target_quality": target_quality[:20],
                 "dq_events": dq_events[:30], "coverage": self.prod.data_coverage(issues, m),
+                "sources": self.prod.source_coverage(runs, steps, m),
+                "reviews": self.prod.action_reviews(issues, m),
                 "exists": acct["exists"],
             })
         risk_events = self.prod.events(issues, limit=100, categories=("risk", "kill_switch", "reconcile", "oms"))
         return {"markets": markets, "kill_switch_audit": self.prod.kill_switch_audit(issues),
-                "risk_events": risk_events}
+                "risk_events": risk_events,
+                "optional_sources": self.prod.optional_sources([m["sources"] for m in markets])}
 
     def _limit_usage(self, market: str, acct: dict[str, Any], risk: dict[str, Any],
                      cfg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -394,9 +397,12 @@ class Pages:
              "status": r["status"], "at": r["started_at"]} for r in hist]}
         counts = Counter(r["status"] for r in runs)
         events = self.prod.events(issues, limit=300, min_severity=severity or None)
+        recent = self.prod.steps(issues, [r["run_id"] for r in runs[:40] if r.get("market")])
+        coverage = {m: self.prod.source_coverage(runs, recent, m) for m in self.cfg.markets}
         return {"runs": runs[:200], "selected": sel, "steps": sel_steps, "charts": charts, "counts": dict(counts),
                 "events": events, "severity": severity or "", "maintenance": self.prod.maintenance(issues),
                 "heartbeat": self.prod.heartbeat(issues),
+                "data_sources": coverage, "optional_sources": self.prod.optional_sources(list(coverage.values())),
                 "missed": read_json(self.cfg.state_dir / "missed_runs.json", issues=issues) or {},
                 "retried": [r for r in runs if r["attempts"] > 1][:50],
                 "pending_data": [r for r in runs if r["data_pending"]][:50]}

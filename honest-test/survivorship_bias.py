@@ -12,7 +12,9 @@ Re-runs, unchanged, the two stock-momentum rules whose historical results used c
   restricted to point-in-time S&P 500 members (fja05680/sp500; ticker renames inferred from "Date added"),
   versus today's S&P 500 members back-tested over the same window (the classic survivorship-biased setup).
   Yahoo has no history for most acquired/delisted members, so the PIT run can only hold members with
-  data; the missing share is reported as residual bias.
+  data; the missing share is reported as residual bias. With an optional Tiingo key (``python -m
+  trading_system secrets set tiingo``) those members are filled from Tiingo's delisted-ticker EOD history
+  (cached, capped at ``TIINGO_CAP`` new requests per run; rerun to continue) and the fill is reported.
 
 Both universes of a market use the same prices, costs, calendar and rule; the difference isolates the
 universe-selection (survivorship/look-ahead) effect. Four new designs are counted as research trials in
@@ -78,6 +80,88 @@ NEW_TRIALS = [
     ("US liquid stock momentum, today's S&P 500 members back-tested (control)", 1),
 ]
 TRIALS = PRIOR_TRIALS + sum(count for _, count in NEW_TRIALS)
+TIINGO_CAP = 45  # new Tiingo requests per run (free tier: 50/hour); cached, so a rerun continues the fill
+
+
+def tiingo_research_frame(bars):
+    """Tiingo bars (split-adjusted OHLCV + ``adj_close``) -> the research columns of ``decode_history``."""
+    frame = bars.loc[str(DATA_START):END]
+    factor = frame["adj_close"] / frame["close"]
+    return pd.DataFrame({"Open": frame["open"], "Close": frame["close"], "Volume": frame["volume"],
+                         "AdjustedClose": frame["adj_close"], "AdjustedOpen": frame["open"] * factor},
+                        index=frame.index)
+
+
+def tiingo_fill(symbols, cache_dir, *, cap=TIINGO_CAP, provider=None, environ=None):
+    """Histories for PIT members Yahoo lacks (mostly acquired/delisted), from Tiingo when a key is configured.
+
+    Optional: without ``TS_TIINGO_API_KEY`` / keyring ``tiingo`` nothing is requested and the research is
+    unchanged. Responses (and "no data" answers) are cached per symbol with url/fetched_at/sha256; at most
+    ``cap`` new requests per run. A reused ticker can map to a different company on Tiingo; a series is kept
+    only when it has prices inside the research window, and the count of such fills is reported.
+    """
+    import gzip
+    import hashlib
+
+    from trading_system.data.errors import AccessDeniedError, DataError, TransientSourceError
+    from trading_system.data.providers.tiingo import TiingoProvider, decode_prices, tiingo_ticker
+    from trading_system.secrets import lookup
+
+    status = {"status": "not configured", "candidates": len(symbols), "requested": 0, "from_cache": 0,
+              "filled": 0, "no_data": 0, "deferred_by_cap": 0, "stopped": None}
+    if provider is None:
+        key = lookup("tiingo", environ=environ, use_keyring=environ is None)
+        if not key:
+            return {}, status
+        provider = TiingoProvider(key, max_requests=cap)
+    status["status"] = "configured"
+    out = {}
+    for symbol in symbols:
+        path = Path(cache_dir) / f"{symbol.replace('.', '-')}.json.gz"
+        envelope = None
+        if path.exists():
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                envelope = json.load(fh)
+            status["from_cache"] += 1
+        elif status["stopped"] or status["requested"] >= cap:
+            status["deferred_by_cap"] += 1
+            continue
+        else:
+            status["requested"] += 1
+            try:
+                payload, url, fetched_at = provider.raw_history(tiingo_ticker(symbol), DATA_START, END.date())
+                envelope = {"symbol": symbol, "url": url, "fetched_at": fetched_at.isoformat(), "payload": payload,
+                            "sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()}
+            except TransientSourceError as exc:  # budget/rate limit: stop politely, keep what we have
+                status["stopped"] = str(exc)[:200]
+                status["deferred_by_cap"] += 1
+                continue
+            except AccessDeniedError as exc:  # 401/403/429: bad key, plan or rate limit; never cache a refusal
+                status["stopped"] = str(exc)[:200]
+                status["deferred_by_cap"] += 1
+                continue
+            except DataError as exc:  # genuine "no data" (404 / empty): cached so reruns don't re-ask
+                envelope = {"symbol": symbol, "fetched_at": datetime.now(UTC).isoformat(), "error": str(exc)[:300]}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            with gzip.open(tmp, "wt", encoding="utf-8") as fh:
+                json.dump(envelope, fh)
+            tmp.replace(path)
+        if envelope.get("error"):
+            status["no_data"] += 1
+            continue
+        try:
+            bars, _ = decode_prices(envelope["payload"], symbol)
+            frame = tiingo_research_frame(bars).dropna(subset=["Open", "Close", "AdjustedClose"])
+        except (DataError, KeyError, ValueError):
+            status["no_data"] += 1
+            continue
+        if frame.empty or (frame[["Open", "Close", "AdjustedClose"]] <= 0).any().any():
+            status["no_data"] += 1
+            continue
+        out[symbol] = frame
+        status["filled"] += 1
+    return out, status
 
 
 def write_csv(path, rows, fields=None):
@@ -250,6 +334,11 @@ def united_states():
     current = {yahoo_symbol(m["symbol"]) for m in membership.current}
     symbols = sorted({s for s in (resolve(t) for t in window_tickers) if s} | current | {"SPY"})
     histories, failures, _ = fetch_many(symbols, "5y")
+    # Optional: Tiingo (key configured) for PIT members Yahoo has no history for (acquired/delisted).
+    pit_needed = sorted({s for s in (resolve(t) for t in window_tickers) if s} - set(histories))
+    tiingo_histories, tiingo_status = tiingo_fill(pit_needed, CACHE / "US" / "tiingo")
+    histories.update(tiingo_histories)
+    tiingo_status["filled_symbols"] = sorted(tiingo_histories)
     if "SPY" not in histories:
         raise RuntimeError("SPY history unavailable; no U.S. comparison claimed.")
     calendar = histories.pop("SPY").dropna(subset=["Open", "Close"]).loc[str(DATA_START):END].index
@@ -294,6 +383,7 @@ def united_states():
         "window_tickers": len(window_tickers), "renames_applied": len(applied_renames),
         "renames_skipped": len(skipped_renames), "yahoo_symbols_requested": len(symbols),
         "yahoo_failures": len(failures),
+        "tiingo_fill": tiingo_status,
         "pit_member_coverage_mean_percent": round(float(np.mean([100 - r["missing_percent"] for r in coverage])), 2),
         "runtime_seconds": round(time.monotonic() - started, 1),
     }

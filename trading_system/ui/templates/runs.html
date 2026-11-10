@@ -1,5 +1,6 @@
 {% extends layout %}
 {% import "_macros.html" as ui %}
+{% import "_sources.html" as srcs %}
 {% block content %}
 <section class="kpi-strip card">
   <div class="kpi"><div class="kpi-label">Runs recorded</div><div class="kpi-val">{{ runs|length }}</div></div>
@@ -72,6 +73,19 @@
     <table class="tbl"><thead><tr><th>Job</th><th>Status</th><th>Last success</th><th class="r">Failures</th></tr></thead>
       <tbody>{% for j in maintenance %}<tr><td><b>{{ j.name }}</b>{% if j.last_error %}<div class="tiny neg">{{ j.last_error }}</div>{% endif %}</td><td>{{ ui.chip("ok" if j.ok else "failed") }}</td><td class="small">{{ j.last_success|ago }}</td><td class="r num">{{ j.failures }}</td></tr>{% endfor %}</tbody></table>
     {% else %}{{ ui.empty("No maintenance state yet") }}{% endif %}
+  </article>
+</section>
+
+<section class="grid grid-{{ (data_sources|length) + 1 }}">
+  {% for m, src in data_sources.items() %}
+  <article class="card">
+    <div class="card-head"><div><div class="eyebrow">{{ ui.market_tag(m) }}</div><h3>Data sources</h3></div></div>
+    {{ srcs.coverage(src, m) }}
+  </article>
+  {% endfor %}
+  <article class="card">
+    <div class="card-head"><h3>Optional sources</h3></div>
+    {{ srcs.optional(optional_sources) }}
   </article>
 </section>
 
