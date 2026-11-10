@@ -49,6 +49,11 @@ powershell -ExecutionPolicy Bypass -File deploy\windows\open-dashboard.ps1   # s
 
 Signals use the session close; market-on-open orders fill at the next session's real open in the
 paper broker (with statutory costs and slippage). Rebalances happen at month-end (plus an initial build).
+India trades whole shares (targets below one share are skipped and reported). The U.S. account trades
+**fractional shares** (0.000001 share, USD 1 minimum) like the research, so 0.2% satellite names priced
+above their ~USD 200 target are bought instead of skipped. Alpaca does not accept fractional
+market-on-open (`opg`) orders: in the Alpaca sandbox a fractional MOO is sent as a DAY market order that
+executes at the next open, just after the opening auction ([docs/broker.md](docs/broker.md#fractional-shares)).
 
 * Daily operation and runbook: [docs/ops.md](docs/ops.md) · strategies: [docs/strategies.md](docs/strategies.md)
 * Data and calendars: [docs/data.md](docs/data.md) · orders/brokers: [docs/broker.md](docs/broker.md)
