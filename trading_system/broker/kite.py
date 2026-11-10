@@ -381,6 +381,8 @@ class KiteBroker:
             raise self._reject(order, "empty trading symbol")
         if order.quantity <= 0:
             raise self._reject(order, "quantity must be positive")
+        if not isinstance(order.quantity, int) or instrument.fractionable:
+            raise self._reject(order, f"fractional quantity {order.quantity}: NSE equities trade in whole shares")
         if floor_to_lot(order.quantity, instrument.lot_size) != order.quantity:
             raise self._reject(order, f"quantity {order.quantity} is not a multiple of lot size "
                                       f"{instrument.lot_size}")

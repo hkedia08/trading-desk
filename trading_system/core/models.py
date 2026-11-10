@@ -5,6 +5,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 
+from .quantity import DEFAULT_QTY_STEP, Quantity, as_quantity
+
 
 class Market(Enum):
     IN = "IN"
@@ -48,6 +50,14 @@ class Instrument:
     isin: str | None = None
     lot_size: int = 1
     tick_size: Decimal = Decimal("0.01")
+    # Fractional shares (e.g. U.S. paper/Alpaca): quantities are multiples of qty_step. Whole-share
+    # instruments (default; all of India) trade multiples of lot_size and keep int quantities.
+    fractionable: bool = False
+    qty_step: Decimal = DEFAULT_QTY_STEP
+
+    def __post_init__(self) -> None:
+        if self.fractionable and not Decimal("0") < self.qty_step <= Decimal("1"):
+            raise ValueError("Instrument.qty_step must be in (0, 1] for fractionable instruments.")
 
 
 @dataclass(frozen=True)
@@ -65,7 +75,7 @@ class Order:
     strategy_id: str
     instrument: Instrument
     side: Side
-    quantity: int
+    quantity: Quantity
     order_type: OrderType
     limit_price: Decimal | None
     created_at: datetime
@@ -75,6 +85,7 @@ class Order:
     def __post_init__(self) -> None:
         if self.created_at.tzinfo is None or self.created_at.utcoffset() is None:
             raise ValueError("Order.created_at must be timezone-aware.")
+        object.__setattr__(self, "quantity", as_quantity(self.quantity))
 
 
 @dataclass(frozen=True)
@@ -83,17 +94,23 @@ class Fill:
     broker_order_id: str
     instrument: Instrument
     side: Side
-    quantity: int
+    quantity: Quantity
     price: Decimal
     fees: Decimal
     filled_at: datetime
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "quantity", as_quantity(self.quantity))
 
 
 @dataclass(frozen=True)
 class Position:
     instrument: Instrument
-    quantity: int
+    quantity: Quantity
     avg_cost: Decimal
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "quantity", as_quantity(self.quantity))
 
 
 @dataclass(frozen=True)
@@ -112,4 +129,4 @@ class RiskDecision:
     approved: bool
     order: Order
     reasons: tuple[str, ...]
-    adjusted_quantity: int | None = None
+    adjusted_quantity: Quantity | None = None

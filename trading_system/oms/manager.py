@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
-from decimal import ROUND_FLOOR, Decimal
+from decimal import Decimal
 
 from trading_system.core.interfaces import Broker, RiskEngine
 from trading_system.core.models import (
@@ -19,11 +19,11 @@ from trading_system.core.models import (
     RiskDecision,
     TargetWeight,
 )
+from trading_system.core.quantity import Quantity, as_quantity, floor_quantity
 
 from ..broker.audit import AuditLog
 from ..broker.errors import BrokerError, TransientBrokerError, UnknownOrderError
 from ..broker.ratelimit import RateLimiter
-from ..broker.rounding import floor_to_lot
 from ..broker.serialization import order_to_dict
 from .planner import PlannerConfig, RebalancePlan, make_client_order_id, plan_rebalance
 from .reconcile import ReconciliationReport, reconcile
@@ -241,7 +241,7 @@ class OrderManager:
                 return self.store.require(cid)
             adjusted = decision.adjusted_quantity
             if adjusted is not None and adjusted != order.quantity:
-                qty = floor_to_lot(min(adjusted, order.quantity), order.instrument.lot_size)
+                qty = floor_quantity(min(adjusted, order.quantity), order.instrument)
                 if qty <= 0:
                     self._transition(cid, OrderStatus.REJECTED, "risk adjusted quantity to zero",
                                      reasons=decision.reasons)
@@ -455,8 +455,15 @@ class OrderManager:
         result = self.store.apply_split(key, instrument.symbol, ratio, price)
         if result is not None:
             self._log("ledger_corporate_action", None, adjustment=result)
-        self._adjust_risk_books(key, f"{instrument.market.value}:{instrument.symbol}",
-                                lambda q: int((Decimal(q) * ratio).to_integral_value(ROUND_FLOOR)))
+        # Whole-share books floor to whole shares (the fraction is paid as cash-in-lieu); fractional
+        # books keep the fraction down to the instrument's qty_step.
+        fractional = replace(instrument, fractionable=True) if not instrument.fractionable else instrument
+
+        def scale(q: Quantity) -> Quantity:
+            inst = instrument if isinstance(q, int) else fractional
+            return floor_quantity(Decimal(q) * ratio, inst)
+
+        self._adjust_risk_books(key, f"{instrument.market.value}:{instrument.symbol}", scale)
         return result
 
     def apply_cash_dividend(self, key: str, instrument: Instrument,
@@ -474,7 +481,7 @@ class OrderManager:
                                 new_key=f"{new.market.value}:{new.symbol}")
         return result
 
-    def _adjust_risk_books(self, key: str, book_key: str, scale: Callable[[int], int], *,
+    def _adjust_risk_books(self, key: str, book_key: str, scale: Callable[[Quantity], Quantity], *,
                            new_key: str | None = None) -> list[str]:
         """Keep the risk engine's per-strategy attributed quantities consistent with the position.
 
@@ -493,13 +500,13 @@ class OrderManager:
             if self.store.meta(marker):
                 continue
             book = books[strategy_id]
-            qty = int(book.get(book_key, 0))
+            qty = as_quantity(book.get(book_key, 0))
             reason = f"corporate action {key}"
             try:
                 if qty and new_key is None:
                     attribute(account_id, strategy_id, book_key, max(0, scale(qty)), reason, "corporate_actions")
                 elif qty and new_key is not None:
-                    attribute(account_id, strategy_id, new_key, int(book.get(new_key, 0)) + qty, reason,
+                    attribute(account_id, strategy_id, new_key, as_quantity(book.get(new_key, 0) + qty), reason,
                               "corporate_actions")
                     attribute(account_id, strategy_id, book_key, 0, reason, "corporate_actions")
             except Exception as exc:

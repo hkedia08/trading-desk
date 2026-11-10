@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from trading_system.core.models import AccountSnapshot, Order, OrderType, Side, TradingMode
+from trading_system.core.quantity import Quantity, is_valid_quantity
 
 from .config import MarketConfig, RiskConfig
 from .market_hours import MarketClock, estimate_fees
@@ -42,14 +43,14 @@ class CheckContext:
     unit_price: Decimal | None
     equity: Decimal
     cash: Decimal
-    held_qty: int
+    held_qty: Quantity
     instrument_mv: Decimal
     gross_mv: Decimal
     pending_buy_total: Decimal
     pending_buy_instrument: Decimal
     pending_buy_strategy: Decimal
     pending_buy_sector: Decimal
-    pending_sell_qty: int
+    pending_sell_qty: Quantity
     reserved_cash: Decimal
     orders_today: int
     turnover_today: Decimal
@@ -64,8 +65,8 @@ class CheckContext:
     stale_orders: tuple[str, ...] = ()
     missing_prices: tuple[str, ...] = ()
     unattributed: tuple[str, ...] = ()
-    strategy_book_qty: int = 0
-    pending_sell_qty_strategy: int = 0
+    strategy_book_qty: Quantity = 0
+    pending_sell_qty_strategy: Quantity = 0
     sod_source: str | None = None
     market_day: date | None = None
     durable_missing: tuple[str, ...] = ()
@@ -74,19 +75,19 @@ class CheckContext:
     def is_buy(self) -> bool:
         return self.order.side is Side.BUY
 
-    def notional(self, qty: int) -> Decimal:
+    def notional(self, qty: Quantity) -> Decimal:
         if self.unit_price is None:
             raise RuntimeError("notional requested before the unit price was resolved")
         return self.unit_price * qty
 
-    def fees(self, qty: int) -> Decimal:
+    def fees(self, qty: Quantity) -> Decimal:
         if self.market is None or self.unit_price_local is None or self.fx is None:
             raise RuntimeError("fees requested before market, local price and FX were resolved")
         return estimate_fees(self.market.fees, self.is_buy, self.unit_price_local * qty) * self.fx
 
 
 GateRule = Callable[[CheckContext], list[str]]
-SizingRule = Callable[[CheckContext, int], str | None]
+SizingRule = Callable[[CheckContext, Quantity], str | None]
 
 
 def _matches(entries: tuple[str, ...], ctx: CheckContext) -> bool:
@@ -114,7 +115,10 @@ def rule_order_sanity(ctx: CheckContext) -> list[str]:
         out.append("order: strategy_id is empty")
     if o.quantity <= 0:
         out.append(f"order: quantity must be positive, got {o.quantity}")
-    elif o.instrument.lot_size <= 0 or o.quantity % o.instrument.lot_size:
+    elif o.instrument.fractionable:
+        if not is_valid_quantity(o.quantity, o.instrument):
+            out.append(f"order: quantity {o.quantity} is not a multiple of qty step {o.instrument.qty_step}")
+    elif o.instrument.lot_size <= 0 or not isinstance(o.quantity, int) or o.quantity % o.instrument.lot_size:
         out.append(f"order: quantity {o.quantity} is not a multiple of lot size {o.instrument.lot_size}")
     if o.order_type is OrderType.LIMIT:
         if o.limit_price is None or o.limit_price <= 0:
@@ -293,7 +297,7 @@ GATE_RULES: tuple[GateRule, ...] = (
 
 # -------------------------------------------------------------- sizing rules
 
-def size_order_notional(ctx: CheckContext, qty: int) -> str | None:
+def size_order_notional(ctx: CheckContext, qty: Quantity) -> str | None:
     limits = ctx.config.limits
     cap = limits.max_order_pct_equity * ctx.equity
     if ctx.market is not None and ctx.market.max_order_notional is not None and ctx.fx is not None:
@@ -304,7 +308,7 @@ def size_order_notional(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_turnover(ctx: CheckContext, qty: int) -> str | None:
+def size_turnover(ctx: CheckContext, qty: Quantity) -> str | None:
     cap = ctx.config.limits.max_turnover_pct_per_day * ctx.turnover_base
     total = ctx.turnover_today + ctx.notional(qty)
     if total > cap:
@@ -313,7 +317,7 @@ def size_turnover(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_no_short(ctx: CheckContext, qty: int) -> str | None:
+def size_no_short(ctx: CheckContext, qty: Quantity) -> str | None:
     if ctx.is_buy:
         return None
     available = ctx.held_qty - ctx.pending_sell_qty
@@ -328,7 +332,7 @@ def size_no_short(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_position_weight(ctx: CheckContext, qty: int) -> str | None:
+def size_position_weight(ctx: CheckContext, qty: Quantity) -> str | None:
     if not ctx.is_buy:
         return None
     cap = ctx.config.limits.position_cap(ctx.order.instrument.market.value, ctx.order.instrument.symbol)
@@ -338,7 +342,7 @@ def size_position_weight(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_gross_exposure(ctx: CheckContext, qty: int) -> str | None:
+def size_gross_exposure(ctx: CheckContext, qty: Quantity) -> str | None:
     if not ctx.is_buy:
         return None
     cap = ctx.status.effective_gross_cap
@@ -349,7 +353,7 @@ def size_gross_exposure(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_cash(ctx: CheckContext, qty: int) -> str | None:
+def size_cash(ctx: CheckContext, qty: Quantity) -> str | None:
     if not ctx.is_buy:
         return None
     buffer = ctx.config.limits.cash_buffer_pct * ctx.equity
@@ -361,7 +365,7 @@ def size_cash(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_strategy_allocation(ctx: CheckContext, qty: int) -> str | None:
+def size_strategy_allocation(ctx: CheckContext, qty: Quantity) -> str | None:
     allocation = ctx.config.strategies.allocations.get(ctx.order.strategy_id)
     if not ctx.is_buy or allocation is None:
         return None
@@ -373,7 +377,7 @@ def size_strategy_allocation(ctx: CheckContext, qty: int) -> str | None:
     return None
 
 
-def size_sector(ctx: CheckContext, qty: int) -> str | None:
+def size_sector(ctx: CheckContext, qty: Quantity) -> str | None:
     cfg = ctx.config.portfolio.sectors
     if not ctx.is_buy:
         return None
@@ -393,7 +397,7 @@ SIZING_RULES: tuple[SizingRule, ...] = (
 )
 
 
-def min_notional_violation(ctx: CheckContext, qty: int) -> str | None:
+def min_notional_violation(ctx: CheckContext, qty: Quantity) -> str | None:
     if ctx.market is None or ctx.fx is None:
         return None
     floor = ctx.market.min_order_notional * ctx.fx

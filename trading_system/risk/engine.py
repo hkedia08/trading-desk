@@ -35,6 +35,7 @@ from trading_system.core.models import (
     Side,
     TradingMode,
 )
+from trading_system.core.quantity import Quantity, as_quantity, step_of
 
 from ._io import ProcessLock
 from .audit import RiskAuditLog, iter_audit_log, verify_records
@@ -50,7 +51,7 @@ ONE = Decimal("1")
 FxRateFn = Callable[[str, str], Decimal | None]
 TERMINAL_STATUSES = frozenset({OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED,
                                OrderStatus.EXPIRED})
-Valuation = tuple[dict[str, Decimal], dict[str, int], dict[str, Instrument], tuple[str, ...]]
+Valuation = tuple[dict[str, Decimal], dict[str, Quantity], dict[str, Instrument], tuple[str, ...]]
 
 
 def instrument_key(instrument: Instrument) -> str:
@@ -222,7 +223,7 @@ class DefaultRiskEngine:
                 acct.loss_breached_day = None
             self._commit("sod_equity_set", {"account_id": account_id, "equity": equity, "day": day})
 
-    def attribute_position(self, account_id: str, strategy_id: str, key: str, quantity: int,
+    def attribute_position(self, account_id: str, strategy_id: str, key: str, quantity: Quantity,
                            reason: str, actor: str) -> None:
         """Seed or correct a strategy's attributed quantity for ``key`` ('MARKET:SYMBOL')."""
         if quantity < 0 or not strategy_id.strip() or ":" not in key or not reason.strip() or not actor.strip():
@@ -418,7 +419,7 @@ class DefaultRiskEngine:
 
     def _valuation(self, account: AccountSnapshot, prices: dict[str, Decimal]) -> Valuation:
         values: dict[str, Decimal] = {}
-        qty: dict[str, int] = {}
+        qty: dict[str, Quantity] = {}
         instruments: dict[str, Instrument] = {}
         missing: list[str] = []
         for pos in account.positions:
@@ -527,7 +528,7 @@ class DefaultRiskEngine:
         elif not sizing_ready and not reasons:
             reasons.append("sizing: cannot evaluate quantity limits without price, FX, equity and market config")
 
-        approved_qty: int | None = None
+        approved_qty: Quantity | None = None
         notes: list[str] = []
         if not reasons and not caps:
             approved_qty = order.quantity
@@ -583,16 +584,17 @@ class DefaultRiskEngine:
             self._safe_audit_decision(rejected, account, metrics, warnings)
         return rejected
 
-    def _max_quantity(self, ctx: CheckContext) -> int:
-        lot = max(1, ctx.order.instrument.lot_size)
-        lo, hi = 0, ctx.order.quantity // lot
+    def _max_quantity(self, ctx: CheckContext) -> Quantity:
+        # Binary search in tradeable units: lots for whole-share instruments, qty_step for fractional.
+        unit = step_of(ctx.order.instrument)
+        lo, hi = 0, int(Decimal(ctx.order.quantity) // unit)
         while lo < hi:
             mid = (lo + hi + 1) // 2
-            if all(rule(ctx, mid * lot) is None for rule in SIZING_RULES):
+            if all(rule(ctx, as_quantity(mid * unit)) is None for rule in SIZING_RULES):
                 lo = mid
             else:
                 hi = mid - 1
-        return lo * lot
+        return as_quantity(lo * unit)
 
     def _context(self, order: Order, account: AccountSnapshot, prices: dict[str, Decimal], now: datetime,
                  status: PortfolioRiskStatus, valuation: Valuation) -> CheckContext:
@@ -681,7 +683,7 @@ class DefaultRiskEngine:
                         f"{int((now - record.approved_at).total_seconds())}s ago")
         return None
 
-    def _record_approval(self, ctx: CheckContext, qty: int, now: datetime) -> None:
+    def _record_approval(self, ctx: CheckContext, qty: Quantity, now: datetime) -> None:
         order = ctx.order
         notional = ctx.notional(qty)
         fees = ctx.fees(qty)
@@ -704,7 +706,7 @@ class DefaultRiskEngine:
             "gross_exposure": status.gross_exposure,
         }
 
-    def _metrics(self, ctx: CheckContext, approved_qty: int | None) -> dict[str, Any]:
+    def _metrics(self, ctx: CheckContext, approved_qty: Quantity | None) -> dict[str, Any]:
         metrics = self._status_metrics(ctx.status)
         qty = approved_qty if approved_qty is not None else ctx.order.quantity
         sized = ctx.unit_price is not None and ctx.fx is not None and ctx.market is not None and qty > 0

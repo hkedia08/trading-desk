@@ -47,6 +47,13 @@ from trading_system.core.models import (
     Side,
     TradingMode,
 )
+from trading_system.core.quantity import (
+    Quantity,
+    as_quantity,
+    floor_quantity,
+    is_valid_quantity,
+    quantity_json,
+)
 
 from .audit import AuditLog
 from .costs import CostModel, cost_model_for
@@ -86,7 +93,7 @@ class PaperOrderRecord:
     order: Order
     broker_order_id: str
     status: OrderStatus
-    filled_quantity: int
+    filled_quantity: Quantity
     reason: str | None
 
 
@@ -234,16 +241,18 @@ class PaperBroker:
             self.audit.append(event, client_order_id=client_order_id, broker="paper",
                               mode=self.mode.value, account_id=self.account_id, **payload)
 
-    def _position_qty(self, symbol: str) -> int:
+    def _position_qty(self, symbol: str) -> Quantity:
         row = self._conn.execute("SELECT quantity FROM positions WHERE symbol=?", (symbol,)).fetchone()
-        return 0 if row is None else int(row[0])
+        return 0 if row is None else as_quantity(row[0])
 
-    def _pending_sell_qty(self, symbol: str) -> int:
-        row = self._conn.execute(
-            "SELECT COALESCE(SUM(json_extract(order_json,'$.quantity') - filled_qty), 0) FROM orders "
-            "WHERE symbol=? AND side='SELL' AND status IN (?,?)",
-            (symbol, *(s.value for s in OPEN_STATUSES))).fetchone()
-        return int(row[0])
+    def _pending_sell_qty(self, symbol: str) -> Quantity:
+        # Summed in Python (not SQL) so fractional quantities stay exact Decimals.
+        total: Quantity = 0
+        for order_json, filled in self._conn.execute(
+                "SELECT order_json, filled_qty FROM orders WHERE symbol=? AND side=? AND status IN (?,?)",
+                (symbol, Side.SELL.value, *(s.value for s in OPEN_STATUSES))):
+            total += as_quantity(json.loads(order_json)["quantity"]) - as_quantity(filled)
+        return as_quantity(total)
 
     # ------------------------------------------------------------------ Broker protocol
     def submit(self, order: Order) -> str:
@@ -284,8 +293,9 @@ class PaperBroker:
             raise OrderRejectedError(f"{inst.symbol} currency {inst.currency} != {self.currency}")
         if order.quantity <= 0:
             raise OrderRejectedError("quantity must be positive")
-        if order.quantity % inst.lot_size:
-            raise OrderRejectedError(f"quantity {order.quantity} is not a multiple of lot {inst.lot_size}")
+        if not is_valid_quantity(order.quantity, inst):
+            unit = f"step {inst.qty_step}" if inst.fractionable else f"lot {inst.lot_size}"
+            raise OrderRejectedError(f"quantity {order.quantity} is not a multiple of {unit}")
         if order.order_type is OrderType.LIMIT:
             if order.limit_price is None or order.limit_price <= 0:
                 raise OrderRejectedError("LIMIT order requires a positive limit_price")
@@ -312,7 +322,7 @@ class PaperBroker:
         rows = self._conn.execute(
             "SELECT client_order_id, broker_order_id, instrument_json, side, quantity, price, fees,"
             " filled_at FROM fills ORDER BY seq").fetchall()
-        fills = [Fill(r[0], r[1], instrument_from_dict(json.loads(r[2])), Side(r[3]), int(r[4]),
+        fills = [Fill(r[0], r[1], instrument_from_dict(json.loads(r[2])), Side(r[3]), as_quantity(r[4]),
                       Decimal(r[5]), Decimal(r[6]), datetime.fromisoformat(r[7])) for r in rows]
         return [f for f in fills if f.filled_at >= since]
 
@@ -334,7 +344,7 @@ class PaperBroker:
         if row is None:
             raise UnknownOrderError(client_order_id)
         return PaperOrderRecord(order_from_dict(json.loads(row[0])), row[1], OrderStatus(row[2]),
-                                int(row[3]), row[4])
+                                as_quantity(row[3]), row[4])
 
     def get_order(self, client_order_id: str) -> PaperOrderRecord:
         return self._record(client_order_id)
@@ -349,7 +359,7 @@ class PaperBroker:
         rows = self._conn.execute(
             "SELECT instrument_json, quantity, avg_cost FROM positions WHERE quantity != 0 "
             "ORDER BY symbol").fetchall()
-        return [Position(instrument_from_dict(json.loads(r[0])), int(r[1]), Decimal(r[2])) for r in rows]
+        return [Position(instrument_from_dict(json.loads(r[0])), as_quantity(r[1]), Decimal(r[2])) for r in rows]
 
     def marks(self) -> dict[str, Decimal]:
         return {r[0]: Decimal(r[1]) for r in self._conn.execute("SELECT symbol, price FROM marks")}
@@ -364,11 +374,12 @@ class PaperBroker:
 
     # ------------------------------------------------------------------ simulation
     def _set_status(self, conn: sqlite3.Connection, client_order_id: str, status: OrderStatus,
-                    reason: str | None = None, filled_qty: int | None = None) -> None:
+                    reason: str | None = None, filled_qty: Quantity | None = None) -> None:
         conn.execute(
             "UPDATE orders SET status=?, updated_at=?, reason=COALESCE(?, reason),"
             " filled_qty=COALESCE(?, filled_qty) WHERE client_order_id=?",
-            (status.value, self._clock().isoformat(), reason, filled_qty, client_order_id))
+            (status.value, self._clock().isoformat(), reason,
+             None if filled_qty is None else quantity_json(filled_qty), client_order_id))
 
     def mark_to_market(self, prices: Mapping[str, Decimal], as_of: datetime) -> None:
         with self._tx() as conn:
@@ -430,11 +441,11 @@ class PaperBroker:
                 price = self._fill_price(order, bar)
                 if price is None:
                     continue
-                remaining = order.quantity - record.filled_quantity
-                qty = remaining
+                remaining = as_quantity(order.quantity - record.filled_quantity)
+                qty: Quantity = remaining
                 cap = self._participation_cap(order, bar)
                 if cap is not None:
-                    qty = min(qty, cap)
+                    qty = min(qty, floor_quantity(cap, order.instrument))
                 symbol = order.instrument.symbol
                 if order.side is Side.SELL:
                     qty = min(qty, self._position_qty(symbol))
@@ -457,7 +468,7 @@ class PaperBroker:
                     conn.execute("INSERT OR IGNORE INTO dp_charged VALUES (?,?)", (symbol, session_date))
                 cash = cash - notional - costs.total if order.side is Side.BUY else cash + notional - costs.total
                 self._apply_position(conn, order.instrument, order.side, qty, price)
-                filled = record.filled_quantity + qty
+                filled = as_quantity(record.filled_quantity + qty)
                 status = OrderStatus.FILLED if filled == order.quantity else OrderStatus.PARTIALLY_FILLED
                 self._set_status(conn, order.client_order_id, status, filled_qty=filled)
                 fill_id = hashlib.sha256(
@@ -468,11 +479,12 @@ class PaperBroker:
                     "INSERT INTO fills (fill_id, client_order_id, broker_order_id, instrument_json, side,"
                     " quantity, price, fees, fee_items, filled_at, session_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (fill_id, fill.client_order_id, fill.broker_order_id,
-                     canonical_json(order.instrument), fill.side.value, qty, str(price), str(costs.total),
+                     canonical_json(order.instrument), fill.side.value, quantity_json(qty), str(price),
+                     str(costs.total),
                      canonical_json(dict(costs.items)), as_of.isoformat(), session_key))
                 fills.append(fill)
                 events.append(("paper_fill", order.client_order_id, {
-                    "fill_id": fill_id, "quantity": qty, "price": price, "fees": costs.total,
+                    "fill_id": fill_id, "quantity": quantity_json(qty), "price": price, "fees": costs.total,
                     "fee_items": dict(costs.items), "status": status.value}))
             self._set_cash(conn, cash)
             for symbol, bar in sorted(bars.items()):
@@ -483,23 +495,23 @@ class PaperBroker:
             self._audit(event, cid, session=session_key, **payload)
         return fills
 
-    def _apply_position(self, conn: sqlite3.Connection, instrument: Instrument, side: Side, qty: int,
+    def _apply_position(self, conn: sqlite3.Connection, instrument: Instrument, side: Side, qty: Quantity,
                         price: Decimal) -> None:
         row = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
                            (instrument.symbol,)).fetchone()
         held, avg, realized = (0, Decimal("0"), Decimal("0")) if row is None else (
-            int(row[0]), Decimal(row[1]), Decimal(row[2]))
+            as_quantity(row[0]), Decimal(row[1]), Decimal(row[2]))
         if side is Side.BUY:
-            new_qty = held + qty
+            new_qty = as_quantity(held + qty)
             avg = ((avg * held) + (price * qty)) / new_qty
         else:
-            new_qty = held - qty
+            new_qty = as_quantity(held - qty)
             realized += (price - avg) * qty
             if new_qty == 0:
                 avg = Decimal("0")
         conn.execute(
             "INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
-            (instrument.symbol, canonical_json(instrument), new_qty,
+            (instrument.symbol, canonical_json(instrument), quantity_json(new_qty),
              str(avg.quantize(Decimal("0.000001"))), str(money(realized))))
 
     def expire_open_orders(self, reason: str = "session ended", *,
@@ -565,16 +577,19 @@ class PaperBroker:
             row = conn.execute("SELECT instrument_json, quantity, avg_cost, realized_pnl FROM positions"
                                " WHERE symbol=?", (symbol,)).fetchone()
             qty, avg, realized = (0, Decimal("0"), Decimal("0")) if row is None else (
-                int(row[1]), Decimal(row[2]), Decimal(row[3]))
+                as_quantity(row[1]), Decimal(row[2]), Decimal(row[3]))
             exact = Decimal(qty) * ratio
-            new_qty = int(exact.to_integral_value(rounding=ROUND_FLOOR))
+            # Whole-share holdings get cash-in-lieu for the fraction; fractional holdings keep it
+            # (down to the instrument's qty_step).
+            new_qty = floor_quantity(exact, instrument_from_dict(json.loads(row[0]))) if row is not None \
+                else 0
             fraction = exact - new_qty
             new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else Decimal("0")
             cash_in_lieu = money(fraction * price)
             realized += cash_in_lieu - fraction * avg / ratio
             if row is not None:
                 conn.execute("UPDATE positions SET quantity=?, avg_cost=?, realized_pnl=? WHERE symbol=?",
-                             (new_qty, str(new_avg), str(money(realized)), symbol))
+                             (quantity_json(new_qty), str(new_avg), str(money(realized)), symbol))
             mark = conn.execute("SELECT price FROM marks WHERE symbol=?", (symbol,)).fetchone()
             new_mark = None if mark is None else (Decimal(mark[0]) / ratio).quantize(Decimal("0.000001"))
             if new_mark is not None:
@@ -583,7 +598,8 @@ class PaperBroker:
             self._set_cash(conn, cash)
             payload: dict[str, object] = {
                 "key": key, "kind": "split", "symbol": symbol, "effective": effective.isoformat(),
-                "ratio": str(ratio), "old_quantity": qty, "new_quantity": new_qty, "old_avg_cost": str(avg),
+                "ratio": str(ratio), "old_quantity": quantity_json(qty), "new_quantity": quantity_json(new_qty),
+                "old_avg_cost": str(avg),
                 "new_avg_cost": str(new_avg), "fraction": str(fraction), "cash_in_lieu": str(cash_in_lieu),
                 "cash_in_lieu_price": str(price), "new_mark": None if new_mark is None else str(new_mark)}
             self._record_adjustment(conn, key, "split", symbol, effective, payload)
@@ -603,7 +619,7 @@ class PaperBroker:
             self._set_cash(conn, self._cash() + credit)
             payload: dict[str, object] = {
                 "key": key, "kind": "dividend", "symbol": symbol, "effective": effective.isoformat(),
-                "quantity": qty, "amount_per_share": str(amount_per_share), "credit": str(credit),
+                "quantity": quantity_json(qty), "amount_per_share": str(amount_per_share), "credit": str(credit),
                 "note": "gross cash dividend; taxes not modelled"}
             self._record_adjustment(conn, key, "dividend", symbol, effective, payload)
         self._audit("paper_corporate_action", None, adjustment=payload)
@@ -624,17 +640,17 @@ class PaperBroker:
             opened = self.position_opened_on(old)
             row = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
                                (old,)).fetchone()
-            qty = 0 if row is None else int(row[0])
+            qty = 0 if row is None else as_quantity(row[0])
             if row is not None:
                 existing = conn.execute("SELECT quantity, avg_cost, realized_pnl FROM positions WHERE symbol=?",
                                         (new.symbol,)).fetchone()
                 q2, a2, r2 = (0, Decimal("0"), Decimal("0")) if existing is None else (
-                    int(existing[0]), Decimal(existing[1]), Decimal(existing[2]))
-                total = qty + q2
+                    as_quantity(existing[0]), Decimal(existing[1]), Decimal(existing[2]))
+                total = as_quantity(qty + q2)
                 avg = ((Decimal(row[1]) * qty + a2 * q2) / total).quantize(Decimal("0.000001")) if total else \
                     Decimal("0")
                 conn.execute("INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
-                             (new.symbol, canonical_json(new), total, str(avg),
+                             (new.symbol, canonical_json(new), quantity_json(total), str(avg),
                               str(money(Decimal(row[2]) + r2))))
                 conn.execute("DELETE FROM positions WHERE symbol=?", (old,))
             mark = conn.execute("SELECT price, as_of FROM marks WHERE symbol=?", (old,)).fetchone()
@@ -643,7 +659,7 @@ class PaperBroker:
                 conn.execute("DELETE FROM marks WHERE symbol=?", (old,))
             payload: dict[str, object] = {
                 "key": key, "kind": "rename", "symbol": old, "new_symbol": new.symbol,
-                "effective": effective.isoformat(), "quantity": qty,
+                "effective": effective.isoformat(), "quantity": quantity_json(qty),
                 "opened_on": None if opened is None else opened.isoformat()}
             self._record_adjustment(conn, key, "rename", old, effective, payload, new_symbol=new.symbol)
         self._audit("paper_corporate_action", None, adjustment=payload)
@@ -651,12 +667,12 @@ class PaperBroker:
 
     def position_opened_on(self, symbol: str) -> date | None:
         """Session date the current holding streak in ``symbol`` began (fills, splits and renames)."""
-        events: list[tuple[date, int, int, int]] = []  # (day, order, seq, delta)
+        events: list[tuple[date, int, int, Quantity]] = []  # (day, order, seq, delta)
         for seq, inst_json, side, qty, filled_at in self._conn.execute(
                 "SELECT seq, instrument_json, side, quantity, filled_at FROM fills ORDER BY seq"):
             if json.loads(inst_json).get("symbol") != symbol:
                 continue
-            delta = int(qty) if side == Side.BUY.value else -int(qty)
+            delta = as_quantity(qty) if side == Side.BUY.value else -as_quantity(qty)
             events.append((datetime.fromisoformat(filled_at).date(), 1, int(seq), delta))
         for seq, kind, old, new_symbol, effective, payload in self._conn.execute(
                 "SELECT seq, kind, symbol, new_symbol, effective, payload FROM adjustments ORDER BY seq"):
@@ -665,12 +681,13 @@ class PaperBroker:
             if kind == "rename" and new_symbol == symbol:  # the streak continues from the old symbol
                 started = data.get("opened_on")
                 events.append((date.fromisoformat(started) if started else day, 0, int(seq),
-                               int(data.get("quantity", 0))))
+                               as_quantity(data.get("quantity", 0))))
             elif kind == "rename" and old == symbol:
-                events.append((day, 0, int(seq), -int(data.get("quantity", 0))))
+                events.append((day, 0, int(seq), -as_quantity(data.get("quantity", 0))))
             elif kind == "split" and old == symbol:
-                events.append((day, 0, int(seq), int(data["new_quantity"]) - int(data["old_quantity"])))
-        held, opened = 0, None
+                events.append((day, 0, int(seq), as_quantity(data["new_quantity"]) - as_quantity(data["old_quantity"])))
+        held: Quantity = 0
+        opened = None
         for day, _, _, delta in sorted(events):
             if held <= 0 < held + delta:
                 opened = day

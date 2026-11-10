@@ -27,6 +27,15 @@ duplicates with HTTP 422, in which case the existing order is looked up via
 ``GET /v2/orders:by_client_order_id`` and its id returned. Retrying ``submit`` with the same order
 after a :class:`TransientBrokerError` (timeout, 429, 5xx) therefore never creates a second order.
 
+Fractional shares
+-----------------
+Fractional quantities (``Instrument.fractionable``, multiple of ``qty_step``) are sent as decimal
+strings. Alpaca only accepts them with ``time_in_force=day`` - not ``opg`` (market-on-open) - so a
+fractional MOO order is sent as a DAY *market* order. Submitted outside market hours (our runs are at
+09:00 IST) it is queued and executes at the next regular-session open, at market right after the
+opening auction rather than in it. Whole-share MOO orders still use ``opg``. Alpaca rejects fractional
+orders for assets it does not mark ``fractionable`` (the OMS records the rejection; nothing is retried).
+
 Fees
 ----
 Alpaca is commission-free but books SEC Section 31 and FINRA TAF regulatory fees as separate
@@ -55,6 +64,7 @@ from trading_system.core.models import (
     Side,
     TradingMode,
 )
+from trading_system.core.quantity import Quantity, as_quantity, is_valid_quantity, quantity_text
 
 from .audit import AuditLog
 from .costs import USCostModel
@@ -172,12 +182,12 @@ def _decimal(value: Any, field_name: str) -> Decimal:
         raise BrokerError(f"Alpaca field {field_name}={value!r} is not a decimal") from exc
 
 
-def _whole(value: Any, field_name: str) -> int:
+def _quantity(value: Any, field_name: str) -> Quantity:
+    """Share quantity from Alpaca (whole -> ``int``, fractional -> ``Decimal``)."""
     amount = _decimal(value, field_name)
-    if amount != amount.to_integral_value():
-        raise BrokerError(
-            f"Alpaca field {field_name}={value!r} is fractional; only whole shares are supported")
-    return int(amount)
+    if not amount.is_finite():
+        raise BrokerError(f"Alpaca field {field_name}={value!r} is not a finite quantity")
+    return as_quantity(amount)
 
 
 def _parse_timestamp(value: Any) -> datetime:
@@ -297,9 +307,12 @@ class AlpacaBroker:
                 f"Alpaca only trades U.S. instruments; {order.instrument.symbol} is "
                 f"{order.instrument.market.value}")
         quantity: object = order.quantity
-        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
-            raise OrderRejectedError(f"Order {cid}: quantity must be a positive whole number of "
-                                     f"shares (got {order.quantity!r})")
+        if isinstance(quantity, bool) or not isinstance(quantity, (int, Decimal)) or quantity <= 0:
+            raise OrderRejectedError(f"Order {cid}: quantity must be positive (got {order.quantity!r})")
+        if not isinstance(quantity, int) and not (order.instrument.fractionable
+                                                  and is_valid_quantity(quantity, order.instrument)):
+            raise OrderRejectedError(f"Order {cid}: fractional quantity {quantity} needs a fractionable "
+                                     f"instrument and a multiple of its qty_step")
         if order.order_type is OrderType.LIMIT:
             price = order.limit_price
             if price is None or price <= 0:
@@ -313,12 +326,17 @@ class AlpacaBroker:
 
     @staticmethod
     def _order_body(order: Order) -> dict[str, Any]:
+        # Alpaca accepts fractional quantities only with time_in_force=day (no OPG / opening auction).
+        # A fractional MOO is therefore sent as a DAY market order: submitted outside market hours it
+        # is queued and executes at the next regular-session open (right after the auction, at market).
+        fractional = not isinstance(order.quantity, int)
+        opg = order.order_type is OrderType.MOO and not fractional
         body: dict[str, Any] = {
             "symbol": order.instrument.symbol,
-            "qty": str(order.quantity),
+            "qty": quantity_text(order.quantity),
             "side": _SIDE_TO_ALPACA[order.side],
             "type": "limit" if order.order_type is OrderType.LIMIT else "market",
-            "time_in_force": "opg" if order.order_type is OrderType.MOO else "day",
+            "time_in_force": "opg" if opg else "day",
             "client_order_id": order.client_order_id,
         }
         if order.order_type is OrderType.LIMIT:
@@ -502,7 +520,7 @@ class AlpacaBroker:
             if instrument is None:
                 instrument = order_from_dict(json.loads(record.order_json)).instrument
                 instruments[record.client_order_id] = instrument
-            quantity = _whole(activity.get("qty"), "qty")
+            quantity = _quantity(activity.get("qty"), "qty")
             price = _decimal(activity.get("price"), "price")
             fees = self.cost_model.fees(instrument, side, quantity, price).total
             fill = Fill(client_order_id=record.client_order_id, broker_order_id=broker_id,
@@ -525,7 +543,7 @@ class AlpacaBroker:
             row = _require_dict(item, "Alpaca position")
             symbol = str(row["symbol"])
             instrument = Instrument(symbol, Market.US, str(row.get("exchange") or "US"), "USD")
-            positions.append(Position(instrument, _whole(row.get("qty"), f"{symbol}.qty"),
+            positions.append(Position(instrument, _quantity(row.get("qty"), f"{symbol}.qty"),
                                       _decimal(row.get("avg_entry_price"), f"{symbol}.avg_entry_price")))
         positions.sort(key=lambda p: p.instrument.symbol)
         account_id = account.get("account_number") or account.get("id") or ""

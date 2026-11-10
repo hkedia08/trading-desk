@@ -19,6 +19,9 @@ from trading_system.core.models import (
     Side,
     TradingMode,
 )
+from trading_system.core.quantity import DEFAULT_QTY_STEP, as_quantity
+
+_FRACTIONAL_FIELDS = frozenset({"fractionable", "qty_step"})
 
 
 def to_jsonable(value: Any) -> Any:
@@ -30,6 +33,15 @@ def to_jsonable(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, Instrument):
+        # Fractional-share fields are omitted at their defaults so whole-share instruments (and the
+        # order fingerprints / plan hashes derived from them) serialize exactly as before.
+        data = {f.name: to_jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)
+                if f.name not in _FRACTIONAL_FIELDS}
+        if value.fractionable:
+            data["fractionable"] = True
+            data["qty_step"] = str(value.qty_step)
+        return data
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {f.name: to_jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
     if isinstance(value, dict):
@@ -54,6 +66,8 @@ def instrument_from_dict(data: dict[str, Any]) -> Instrument:
         symbol=data["symbol"], market=Market(data["market"]), exchange=data["exchange"],
         currency=data["currency"], isin=data.get("isin"), lot_size=int(data.get("lot_size", 1)),
         tick_size=Decimal(str(data.get("tick_size", "0.01"))),
+        fractionable=bool(data.get("fractionable", False)),
+        qty_step=Decimal(str(data.get("qty_step", DEFAULT_QTY_STEP))),
     )
 
 
@@ -67,7 +81,7 @@ def order_from_dict(data: dict[str, Any]) -> Order:
     return Order(
         client_order_id=data["client_order_id"], strategy_id=data["strategy_id"],
         instrument=instrument_from_dict(data["instrument"]), side=Side(data["side"]),
-        quantity=int(data["quantity"]), order_type=OrderType(data["order_type"]),
+        quantity=as_quantity(data["quantity"]), order_type=OrderType(data["order_type"]),
         limit_price=None if limit is None else Decimal(str(limit)),
         created_at=datetime.fromisoformat(data["created_at"]), mode=TradingMode(data["mode"]),
         tag=data.get("tag"),
@@ -83,11 +97,11 @@ def fill_from_dict(data: dict[str, Any]) -> Fill:
     return Fill(
         client_order_id=data["client_order_id"], broker_order_id=data["broker_order_id"],
         instrument=instrument_from_dict(data["instrument"]), side=Side(data["side"]),
-        quantity=int(data["quantity"]), price=Decimal(str(data["price"])),
+        quantity=as_quantity(data["quantity"]), price=Decimal(str(data["price"])),
         fees=Decimal(str(data["fees"])), filled_at=datetime.fromisoformat(data["filled_at"]),
     )
 
 
 def position_from_dict(data: dict[str, Any]) -> Position:
-    return Position(instrument_from_dict(data["instrument"]), int(data["quantity"]),
+    return Position(instrument_from_dict(data["instrument"]), as_quantity(data["quantity"]),
                     Decimal(str(data["avg_cost"])))

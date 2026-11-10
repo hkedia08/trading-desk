@@ -121,7 +121,7 @@ class TargetWeightPlanner:
             inst = insts[sym]
             target_qty = int((account.equity * weights[sym] / price / inst.lot_size).to_integral_value(ROUND_DOWN))
             target_qty *= inst.lot_size
-            delta = target_qty - (held[sym].quantity if sym in held else 0)
+            delta = int(target_qty - (held[sym].quantity if sym in held else 0))
             if delta == 0 or abs(delta) * price < self.min_trade_value:
                 continue
             orders.append(Order(f"{as_of:%Y%m%d}-{sym}-{'B' if delta > 0 else 'S'}", "planner", inst,

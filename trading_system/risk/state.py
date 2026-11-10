@@ -10,6 +10,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.quantity import Quantity, as_quantity
+
 from ._io import atomic_write_json, to_jsonable
 
 STATE_VERSION = 1
@@ -26,7 +28,7 @@ class OrderRecord:
     market: str
     symbol: str
     side: str
-    quantity: int
+    quantity: Quantity
     order_type: str
     limit_price: Decimal | None
     approved_at: datetime
@@ -34,13 +36,13 @@ class OrderRecord:
     notional: Decimal
     est_cost: Decimal
     fingerprint: str
-    filled_quantity: int = 0
+    filled_quantity: Quantity = 0
     open: bool = True
     fill_keys: list[str] = field(default_factory=list)
 
     @property
-    def remaining(self) -> int:
-        return max(0, self.quantity - self.filled_quantity) if self.open else 0
+    def remaining(self) -> Quantity:
+        return as_quantity(max(0, self.quantity - self.filled_quantity)) if self.open else 0
 
     @property
     def instrument_key(self) -> str:
@@ -51,12 +53,12 @@ class OrderRecord:
         return cls(
             client_order_id=data["client_order_id"], strategy_id=data["strategy_id"],
             market=data["market"], symbol=data["symbol"], side=data["side"],
-            quantity=int(data["quantity"]), order_type=data["order_type"],
+            quantity=as_quantity(data["quantity"]), order_type=data["order_type"],
             limit_price=Decimal(data["limit_price"]) if data.get("limit_price") is not None else None,
             approved_at=datetime.fromisoformat(data["approved_at"]),
             trading_day=date.fromisoformat(data["trading_day"]),
             notional=Decimal(data["notional"]), est_cost=Decimal(data["est_cost"]),
-            fingerprint=data["fingerprint"], filled_quantity=int(data.get("filled_quantity", 0)),
+            fingerprint=data["fingerprint"], filled_quantity=as_quantity(data.get("filled_quantity", 0)),
             open=bool(data.get("open", True)), fill_keys=[str(k) for k in data.get("fill_keys", [])],
         )
 
@@ -71,7 +73,7 @@ class AccountState:
     loss_breached_day: date | None = None
     equity_history: dict[date, Decimal] = field(default_factory=dict)
     orders: dict[str, OrderRecord] = field(default_factory=dict)
-    strategy_books: dict[str, dict[str, int]] = field(default_factory=dict)
+    strategy_books: dict[str, dict[str, Quantity]] = field(default_factory=dict)
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> AccountState:
@@ -85,11 +87,11 @@ class AccountState:
                                if data.get("loss_breached_day") else None),
             equity_history={date.fromisoformat(k): Decimal(v) for k, v in data.get("equity_history", {}).items()},
             orders={k: OrderRecord.from_json(v) for k, v in data.get("orders", {}).items()},
-            strategy_books={s: {k: int(q) for k, q in book.items()}
+            strategy_books={s: {k: as_quantity(q) for k, q in book.items()}
                             for s, book in data.get("strategy_books", {}).items()},
         )
 
-    def book_quantity(self, strategy_id: str, instrument_key: str) -> int:
+    def book_quantity(self, strategy_id: str, instrument_key: str) -> Quantity:
         return self.strategy_books.get(strategy_id, {}).get(instrument_key, 0)
 
 
