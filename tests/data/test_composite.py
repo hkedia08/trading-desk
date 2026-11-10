@@ -30,6 +30,8 @@ from trading_system.data.providers import (
     StoreBackedProvider,
     YahooProvider,
 )
+from trading_system.data.providers.composite import SourceAwareReference
+from trading_system.data.providers.official import OfficialAdjustedProvider
 from trading_system.data.quality import QualityGatedProvider, QualityPolicy, Severity, check_bars
 from trading_system.data.store import BarStore, Coverage
 
@@ -442,11 +444,16 @@ def test_factory_without_store_wires_providers():
     assert gate.policy is policy and gate.on_report == reports.append
     assert gate.calendars is CALENDARS and gate.now_fn() == NOW
     assert isinstance(gate.provider, FallbackProvider)
-    yahoo, nasdaq = gate.provider.providers
+    official, yahoo, nasdaq = gate.provider.providers
+    assert isinstance(official, OfficialAdjustedProvider) and official.actions is yahoo
+    assert isinstance(official.raw, NseBhavcopyProvider) and official.raw.archive is not None
     assert isinstance(yahoo, YahooProvider) and isinstance(nasdaq, NasdaqProvider)
     assert yahoo.calendars is CALENDARS and nasdaq.now_fn() == NOW
     assert isinstance(gate.reference, MarketRouter)
-    assert isinstance(gate.reference.routes[Market.IN], NseBhavcopyProvider)
+    india = gate.reference.routes[Market.IN]
+    assert isinstance(india, SourceAwareReference) and isinstance(india.default, NseBhavcopyProvider)
+    assert india.reference_for(RELIANCE, "nse_official") is yahoo   # official bars are checked against Yahoo
+    assert india.reference_for(RELIANCE, "yahoo") is india.default  # Yahoo bars against the raw bhavcopy
     assert isinstance(gate.reference.routes[Market.US], NasdaqProvider)
     assert gate.is_session_complete(Market.IN, LAST)
 
@@ -454,16 +461,18 @@ def test_factory_without_store_wires_providers():
 def test_factory_with_store_wraps_every_source(tmp_path):
     gate = build_market_data(tmp_path / "md.sqlite", calendars=CALENDARS, now_fn=lambda: NOW)
     try:
-        cached = gate.provider.providers + list(gate.reference.routes.values())
+        official = gate.provider.providers[0]
+        cached = [official.raw, *gate.provider.providers[1:], gate.reference.routes[Market.IN].default,
+                  gate.reference.routes[Market.US]]
         assert all(isinstance(p, StoreBackedProvider) for p in cached)
-        assert [p.name for p in cached] == ["yahoo", "nasdaq", "nse_bhavcopy", "nasdaq"]
+        assert [p.name for p in cached] == ["nse_bhavcopy", "yahoo", "nasdaq", "nse_bhavcopy", "nasdaq"]
         stores = {id(p.store) for p in cached}
         assert len(stores) == 1
-        nse = gate.reference.routes[Market.IN].upstream
-        assert nse.documents is cached[0].store
+        nse = gate.reference.routes[Market.IN].default.upstream
+        assert nse.documents is cached[0].store and nse.archive.documents is cached[0].store
         assert (tmp_path / "md.sqlite").exists()
     finally:
-        gate.provider.providers[0].store.close()
+        gate.provider.providers[1].store.close()
 
 
 def test_factory_without_reconcile_has_no_reference():

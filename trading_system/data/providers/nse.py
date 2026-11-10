@@ -21,7 +21,7 @@ import pandas as pd
 from trading_system.core.models import Instrument, Market
 
 from ..calendars import CalendarRegistry
-from ..errors import AccessDeniedError, DataNotYetPublishedError, DataUnavailableError, SchemaError
+from ..errors import AccessDeniedError, DataError, DataNotYetPublishedError, DataUnavailableError, SchemaError
 from ..frames import BASIS_UNADJUSTED
 from ..http import HttpClient, RetryPolicy
 from ..store import DocumentCache, MemoryDocumentCache
@@ -80,14 +80,22 @@ def parse_bhavcopy(text: str, expected: date) -> pd.DataFrame:
 
 
 class NseBhavcopyProvider(BaseProvider):
-    """Unadjusted official OHLCV for NSE EQ/BE series (``adj_close == close``)."""
+    """Unadjusted official OHLCV for NSE EQ/BE series (``adj_close == close``).
+
+    Per session the daily ``sec_bhavdata_full`` file is used; when it is missing or unreadable (e.g. the
+    2022-08-08 XLSX quirk, or published later than the cash-market archive) the official CM archive
+    (UDiFF, legacy before 2024-07-08; ``archive``) is tried. Which file served each bar is recorded in
+    ``provenance.extra["session_sources"]``. Parsed sessions are kept in a compact per-session index of
+    EQ/BE rows so a full lookback over many symbols parses every file once.
+    """
 
     name = "nse_bhavcopy"
     markets = frozenset({Market.IN})
 
     def __init__(self, http: HttpClient | None = None, *, documents: DocumentCache | None = None,
                  calendars: CalendarRegistry | None = None, now_fn: Callable[[], datetime] = utc_now,
-                 series: Iterable[str] = EQUITY_SERIES, session_cache_size: int = 260) -> None:
+                 series: Iterable[str] = EQUITY_SERIES, session_cache_size: int = 260,
+                 archive: Any | None = None, index_cache_size: int = 520) -> None:
         super().__init__(calendars=calendars, now_fn=now_fn)
         self.http = http or nse_http()
         self.documents: DocumentCache = documents if documents is not None else MemoryDocumentCache()
@@ -95,9 +103,34 @@ class NseBhavcopyProvider(BaseProvider):
         self._sessions: OrderedDict[date, pd.DataFrame] = OrderedDict()
         self.session_cache_size = session_cache_size
         self._unavailable: dict[date, str] = {}
+        self.archive = archive
+        self.index_cache_size = index_cache_size
+        self._index: OrderedDict[date, tuple[pd.DataFrame, str]] = OrderedDict()
+        self.session_origin: dict[date, str] = {}
 
-    def session_table(self, d: date) -> pd.DataFrame:
-        """Whole-market bhavcopy for one completed session (cached once validated)."""
+    def _from_archive(self, d: date) -> pd.DataFrame | None:
+        """Official CM archive (UDiFF/legacy) mapped to the ``sec_bhavdata_full`` schema, or None."""
+        if self.archive is None:
+            return None
+        try:
+            frame = self.archive.session(d)
+        except AccessDeniedError:
+            raise
+        except DataError:
+            return None
+        out = pd.DataFrame({"symbol": frame["symbol"], "series": frame["series"]})
+        for column in ("prev_close", "open", "high", "low", "last", "close", "volume", "traded_value", "trades"):
+            if column in frame.columns:
+                out[column] = pd.to_numeric(frame[column], errors="coerce")
+        out["turnover_lacs"] = out["traded_value"] / 100_000.0
+        out["date"] = pd.Timestamp(d)
+        fmt = str(getattr(self.archive, "sources", {}).get(d, {}).get("format", "archive"))
+        self.session_origin[d] = f"cm_archive_{fmt}"
+        return out.reset_index(drop=True)
+
+    def session_table(self, d: date, *, keep: bool = True) -> pd.DataFrame:
+        """Whole-market bhavcopy for one completed session (cached once validated; ``keep=False`` skips the
+        in-memory full-table cache, used when only the compact per-symbol index is needed)."""
         if d in self._sessions:
             self._sessions.move_to_end(d)
             return self._sessions[d]
@@ -112,6 +145,7 @@ class NseBhavcopyProvider(BaseProvider):
         cached = self.documents.get_document(self.name, key)
         if cached is not None:
             table = parse_bhavcopy(cached.text, d)
+            self.session_origin[d] = "sec_bhavdata_full"
         else:
             table = None
             errors: list[str] = []
@@ -127,7 +161,10 @@ class NseBhavcopyProvider(BaseProvider):
                     errors.append(f"{url}: {exc}")
                     continue
                 self.documents.put_document(self.name, key, url, response.content, response.fetched_at)
+                self.session_origin[d] = "sec_bhavdata_full"
                 break
+            if table is None:
+                table = self._from_archive(d)
             if table is None:
                 message = f"No valid NSE bhavcopy for {d}: " + " | ".join(errors)
                 # Only remember absence once the file is overdue by a day; today's bhavcopy is
@@ -136,10 +173,28 @@ class NseBhavcopyProvider(BaseProvider):
                     self._unavailable[d] = message
                     raise DataUnavailableError(message)
                 raise DataNotYetPublishedError(message)
-        self._sessions[d] = table
-        while len(self._sessions) > self.session_cache_size:
-            self._sessions.popitem(last=False)
+        if keep:
+            self._sessions[d] = table
+            while len(self._sessions) > self.session_cache_size:
+                self._sessions.popitem(last=False)
         return table
+
+    def _session_index(self, d: date) -> tuple[pd.DataFrame, str]:
+        """EQ/BE rows of one session indexed by symbol (preferred series first) + which file served it."""
+        if d in self._index:
+            self._index.move_to_end(d)
+            return self._index[d]
+        table = self.session_table(d, keep=False)
+        eligible = table.loc[table["series"].isin(self.series), ["symbol", "series", "open", "high", "low",
+                                                                "close", "volume"]]
+        rank = eligible["series"].map({s: i for i, s in enumerate(self.series)})
+        compact = (eligible.assign(_rank=rank).sort_values(["symbol", "_rank"], kind="stable")
+                   .drop_duplicates("symbol").drop(columns="_rank").set_index("symbol"))
+        entry = (compact, self.session_origin.get(d, "sec_bhavdata_full"))
+        self._index[d] = entry
+        while len(self._index) > self.index_cache_size:
+            self._index.popitem(last=False)
+        return entry
 
     def market_snapshot(self, d: date, series: Iterable[str] | None = None) -> pd.DataFrame:
         """EQ/BE rows indexed by symbol with series, close, volume, traded_value (INR) - liquidity input."""
@@ -168,22 +223,23 @@ class NseBhavcopyProvider(BaseProvider):
         symbol = instrument.symbol.strip().upper().removesuffix(".NS")
         rows: list[dict[str, Any]] = []
         missing: list[str] = []
+        origins: dict[str, int] = {}
         latest_fetch: datetime | None = None
         for day in calendar.sessions(start, end):
             try:
-                table = self.session_table(day)
+                index, origin = self._session_index(day)
             except DataUnavailableError as exc:
                 missing.append(f"{day}: {exc}")
                 continue
-            hits = table.loc[(table["symbol"] == symbol) & table["series"].isin(self.series)]
-            if hits.empty:
+            if symbol not in index.index:
                 continue
-            ranked = hits.assign(_rank=hits["series"].map({s: i for i, s in enumerate(self.series)}))
-            row = ranked.sort_values("_rank").iloc[0]
-            rows.append({"date": row["date"], "open": row["open"], "high": row["high"], "low": row["low"],
+            row = index.loc[symbol]
+            rows.append({"date": pd.Timestamp(day), "open": row["open"], "high": row["high"], "low": row["low"],
                          "close": row["close"], "adj_close": row["close"], "volume": row["volume"],
                          "series": row["series"]})
-            doc = self.documents.get_document(self.name, f"sec_bhavdata_full/{day.isoformat()}")
+            origins[origin] = origins.get(origin, 0) + 1
+            doc = self.documents.get_document(self.name, f"sec_bhavdata_full/{day.isoformat()}") \
+                if origin == "sec_bhavdata_full" else None
             if doc is not None and (latest_fetch is None or doc.fetched_at > latest_fetch):
                 latest_fetch = doc.fetched_at
         if not rows:
@@ -193,6 +249,9 @@ class NseBhavcopyProvider(BaseProvider):
         notes = ["unadjusted official prices; adj_close equals close (no corporate-action adjustment)"]
         if missing:
             notes.append(f"{len(missing)} session file(s) unavailable")
+        if set(origins) - {"sec_bhavdata_full"}:
+            notes.append("some sessions from the official CM archive: "
+                         + ", ".join(f"{k}={v}" for k, v in sorted(origins.items())))
         return FetchResult(frame, BHAVCOPY_URL.replace("{d:%d%m%Y}", "<DDMMYYYY>"),
                            latest_fetch or self.now_fn(), BASIS_UNADJUSTED, None, notes,
-                           {"series": series_seen, "unavailable_sessions": missing})
+                           {"series": series_seen, "unavailable_sessions": missing, "session_sources": origins})

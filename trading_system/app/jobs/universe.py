@@ -25,8 +25,9 @@ from pathlib import Path
 from typing import Any
 
 from trading_system.core.models import Market
-from trading_system.data.symbol_changes import ListingSnapshot, ListingStore, SymbolChangeFeed
+from trading_system.data.symbol_changes import ListingSnapshot, ListingStore, SymbolChangeFeed, atomic_write_json
 from trading_system.data.universe import (
+    build_nse_etf_universe,
     build_nse_universe,
     build_us_universe,
     fetch_listing_documents,
@@ -97,7 +98,14 @@ def refresh_market(state_dir: Path, market: Market, *, now: datetime, http: Any,
     texts, docs = fetch_listing_documents(http, market)
     if market is Market.IN:
         listed = listed_nse_symbols(texts["EQUITY_L.csv"], texts["eq_etfseclist.csv"])
-        counts = dict(build_nse_universe(texts["EQUITY_L.csv"], texts["eq_etfseclist.csv"]).counts)
+        nse = build_nse_universe(texts["EQUITY_L.csv"], texts["eq_etfseclist.csv"])
+        counts = dict(nse.counts)
+        # ISINs for mapping BSE corporate actions to NSE holdings (corporate_action_watch).
+        members = list(nse.members) + list(build_nse_etf_universe(texts["eq_etfseclist.csv"]).members)
+        atomic_write_json(directory / "isins.json", {
+            "fetched_at": now.isoformat(), "sources": [{"name": d.name, "url": d.url, "sha256": d.sha256}
+                                                       for d in docs],
+            "isins": dict(sorted({m.symbol: [m.isin] for m in members if m.isin}.items()))})
     else:
         listed = listed_us_symbols(texts["nasdaqlisted.txt"], texts["otherlisted.txt"])
         counts = dict(build_us_universe(texts["nasdaqlisted.txt"], texts["otherlisted.txt"]).counts)

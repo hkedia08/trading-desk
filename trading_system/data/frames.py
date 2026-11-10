@@ -26,6 +26,11 @@ PRICE_COLUMNS: tuple[str, ...] = ("open", "high", "low", "close", "adj_close")
 BASIS_TOTAL_RETURN = "provider_split_dividend_adjusted"   # Yahoo adjclose
 BASIS_UNADJUSTED = "unadjusted"                           # NSE bhavcopy (adj_close == close)
 BASIS_PROVIDER_ADJUSTED = "provider_adjusted_unverified"  # Stooq (adj_close == close)
+# Official exchange prices back-adjusted here with corporate actions verified against those prices:
+# open/high/low/close split-adjusted (the Yahoo "Close" convention), adj_close split- and dividend-adjusted.
+BASIS_OFFICIAL_ADJUSTED = "official_split_dividend_adjusted"
+# Split- and dividend-adjusted by a provider that publishes no per-event feed (Alpaca bars).
+BASIS_TOTAL_RETURN_NO_EVENTS = "provider_split_dividend_adjusted_no_events"
 
 
 @dataclass(frozen=True)

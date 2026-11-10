@@ -158,11 +158,12 @@ class HoldingsGuard:
 
     def __init__(self, *, market: Market, broker: Any, registry: FrozenRegistry, core_symbols: Iterable[str],
                  symbol_changes: Any | None = None, listings: Any | None = None,
-                 alert: Alerter | None = None) -> None:
+                 alert: Alerter | None = None, review: Any | None = None) -> None:
         self.market, self.broker, self.registry = market, broker, registry
         self.core = set(core_symbols)
         self.symbol_changes, self.listings = symbol_changes, listings
         self.alert = alert or Alerter(None, market)
+        self.review = review
         self._changes: list[SymbolChange] | None = None
         self._removed: dict[str, dict[str, Any]] | None = None
         self._positions: tuple[float, dict[str, Any]] | None = None
@@ -251,22 +252,56 @@ class HoldingsGuard:
         return (f"absent from the official {self.market.value} listings since {entry.get('removed_on')} "
                 "(delisted/suspended?); no rename on record")
 
+    def corporate_action_problem(self, symbol: str) -> str | None:
+        """Reason to freeze a held, non-core symbol with complex corporate actions awaiting manual review."""
+        if self.review is None or symbol not in self.freezable():
+            return None
+        try:
+            pending = self.review.pending_freeze(symbol)
+        except Exception as exc:  # an unreadable queue never blocks the run (logged)
+            log.warning("corporate-action review queue unreadable: %s", exc)
+            return None
+        if not pending:
+            return None
+        from trading_system.app.action_review import freeze_reason
+
+        return freeze_reason(pending)
+
     def freeze(self, symbol: str, reason: str, *, kind: str, session_date: date) -> bool:
         """Freeze a held, non-core symbol; returns False if it may not be frozen (fail closed)."""
         if symbol not in self.freezable():
             return False
         reason = reason.removeprefix(f"{symbol}: ")
+        current = self.registry.get(symbol) or {}
+        if current.get("kind") == "corporate_action" and kind != "corporate_action":
+            kind = "corporate_action"  # a manual-review freeze is only lifted by resolving the review item
+            reason = str(current.get("reason", reason))
         new = self.registry.freeze(symbol, reason=reason, kind=kind, since=session_date, last_mark=self.mark(symbol))
         if new:
             hint = ("" if self.market is Market.IN else
                     " The U.S. has no free official rename feed: if it was renamed, migrate it manually.")
+            if kind == "corporate_action":
+                tail = ("It stays frozen until the review item is resolved (python -m trading_system review-actions "
+                        "list / resolve); nothing is booked automatically.")
+            else:
+                tail = f"unfreezes automatically once it trades again with clean data.{hint}"
             self.alert("WARNING", f"Holding {symbol} frozen", f"{symbol}: {reason}. It is valued at its last mark "
-                       f"({self.mark(symbol)}), excluded from trading and unfreezes automatically once it trades "
-                       f"again with clean data.{hint}",
+                       f"({self.mark(symbol)}), excluded from trading and {tail}",
                        {"symbol": symbol, "reason": reason, "kind": kind, "since": session_date.isoformat()})
         return True
 
     def release(self, symbol: str, session_date: date) -> bool:
+        current = self.registry.get(symbol)
+        if current is None:
+            return False
+        if current.get("kind") == "corporate_action" and self.review is not None:
+            try:
+                pending = self.review.pending_freeze(symbol)
+            except Exception as exc:  # unreadable queue: keep the manual-review freeze (fail safe)
+                log.warning("corporate-action review queue unreadable; %s stays frozen: %s", symbol, exc)
+                return False
+            if pending:
+                return False
         entry = self.registry.unfreeze(symbol)
         if entry is None:
             return False
@@ -356,6 +391,9 @@ class CorporateActionProcessor:
                 applied = self.oms.broker.rename_symbol(change.key, change.old, new, effective=change.effective)
                 self.oms.apply_symbol_change(change.key, current, new)
                 moved = self.guard.registry.rename(change.old, change.new)
+                if self.guard.review is not None:
+                    with contextlib.suppress(Exception):
+                        self.guard.review.rename(change.old, change.new)
                 current = new
                 self.guard.invalidate()
                 out["cancelled"].extend(cancelled)

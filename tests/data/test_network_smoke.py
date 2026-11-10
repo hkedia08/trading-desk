@@ -116,14 +116,74 @@ def test_live_sp500_membership_refresh(tmp_path):
 
 
 def test_live_sec_edgar_point_in_time_factors():
-    import os
-
     from trading_system.data.sec_edgar import SecEdgarClient, fundamental_factors
+    from trading_system.secrets import lookup
 
-    if not os.environ.get("TS_SEC_CONTACT"):
-        pytest.skip("set TS_SEC_CONTACT='<name> <email>' to run the SEC smoke test")
-    client = SecEdgarClient()
+    contact = lookup("sec_contact")  # TS_SEC_CONTACT or keyring (python -m trading_system secrets set sec_contact)
+    if not contact:
+        pytest.skip("set TS_SEC_CONTACT='<name> <email>' or 'secrets set sec_contact' to run the SEC smoke test")
+    client = SecEdgarClient(contact=contact)
     cik = client.company_tickers()["AAPL"]
     factors = fundamental_factors(client.company_facts(cik), date(2024, 11, 15), price=225.0)
     assert 0.3 < factors["gross_profitability"] < 0.7 and factors["book_to_market"] > 0
     assert client.form_index(2024, 1)
+
+
+# --------------------------------------------------------------------------- official-first India + optional sources
+
+
+def test_live_official_india_provider_matches_bhavcopy(tmp_path):
+    """The production India stack serves NSE bhavcopy prices (split/dividend-adjusted from verified actions)."""
+    from trading_system.app.data import build_data_stack
+
+    start, end = _window(40)
+    stack = build_data_stack(tmp_path / "md.sqlite", environ={})
+    frame, report = stack.reconciled.evaluate(RELIANCE, start, end)
+    prov = frame.attrs["provenance"]
+    if prov["source"] != "nse_official":  # e.g. Yahoo actions unavailable right now: fell back, say so
+        pytest.skip(f"official provider not used right now: {frame.attrs.get('fallback_attempts')}")
+    day = frame.index[-1].date()
+    raw = NseBhavcopyProvider().market_snapshot(day)
+    assert frame["close"].iloc[-1] == pytest.approx(raw.loc["RELIANCE", "close"], rel=1e-9)
+    assert report.tradeable, report.to_json()
+
+
+def test_live_india_financials_point_in_time():
+    from trading_system.data.india_financials import IndiaFinancials
+
+    fin = IndiaFinancials(max_requests=4)
+    stmt = fin.point_in_time("INFY", datetime(2025, 1, 31, tzinfo=UTC))
+    if stmt is None:
+        pytest.skip(f"NSE results/XBRL not reachable right now (Akamai?): {fin.status}")
+    assert stmt["revenue"] > 0 and stmt["net_profit"] > 0 and stmt["filed_at"] <= "2025-01-31"
+
+
+def _key(name):
+    from trading_system.secrets import lookup
+
+    return lookup(name)
+
+
+def test_live_tiingo_eod_and_delisted_ticker():
+    from trading_system.data.providers.tiingo import TiingoProvider
+
+    key = _key("tiingo")
+    if not key:
+        pytest.skip("Tiingo not configured (python -m trading_system secrets set tiingo)")
+    provider = TiingoProvider(key, max_requests=2)
+    start, end = _window()
+    assert len(provider.get_daily_bars(SPY, start, end)) > 10
+    twtr = Instrument("TWTR", Market.US, "NYSE", "USD")  # delisted 2022-11 after the take-private
+    frame = provider.get_daily_bars(twtr, date(2022, 9, 1), date(2022, 10, 31))
+    assert len(frame) > 30 and frame.index[-1] <= datetime(2022, 10, 31)
+
+
+def test_live_alpaca_market_data():
+    from trading_system.data.providers.alpaca import AlpacaDataProvider
+
+    key_id, secret = _key("alpaca_key_id"), _key("alpaca_secret_key")
+    if not (key_id and secret):
+        pytest.skip("Alpaca not configured (secrets set alpaca_key_id / alpaca_secret_key)")
+    start, end = _window()
+    frame = AlpacaDataProvider(key_id, secret).get_daily_bars(SPY, start, end)
+    assert len(frame) > 10 and (frame["adj_close"] > 0).all()

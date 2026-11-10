@@ -128,6 +128,37 @@ def test_runs_page_shows_failure_retry_and_steps(client: Any) -> None:
     assert [j["name"] for j in failing] == ["disk_space"]
 
 
+def test_source_coverage_and_action_review_on_risk_and_runs_pages(client: Any) -> None:
+    risk = client.get("/api/risk").json()
+    r_in = risk["markets"][0]
+    assert r_in["sources"]["by_source"] == {"nse_official": 8, "yahoo": 1}
+    assert r_in["sources"]["references"] == {"yahoo": 1, "nse_bhavcopy": 1}
+    assert [i["symbol"] for i in r_in["reviews"]["pending"]] == ["ACUTAAS"] and r_in["reviews"]["frozen"] == 1
+    assert [i["symbol"] for i in r_in["reviews"]["resolved"]] == ["NIFTYBEES"]
+    states = {o["name"]: o["state"] for o in risk["optional_sources"]}
+    assert states == {"tiingo": "not configured", "alpaca_data": "not configured", "sec_edgar": "configured"}
+    html = client.get("/risk").text
+    assert "Source coverage" in html and "nse_official" in html and "1 cross-check mismatch" in html
+    assert "Corporate actions under review" in html and "Scheme of Arrangement - Demerger" in html
+    assert "review-actions resolve --market IN" in html and "not configured" in html
+    runs = client.get("/api/runs").json()
+    assert runs["data_sources"]["IN"]["fallbacks"] == {"GOLDBEES": ["nse_official: split not verified"]}
+    assert runs["data_sources"]["US"] is None
+    html = client.get("/runs").text
+    assert "Data sources" in html and "secrets set tiingo" in html and "served by a fallback" in html
+
+
+def test_source_coverage_absent_for_legacy_runs(env: dict[str, Any]) -> None:
+    from trading_system.ui.production import Production
+
+    prod = Production(env["cfg"])
+    runs = [{"run_id": "r1", "market": "IN", "session_date": "2026-11-06"}]
+    steps = {"r1": [{"name": "data_refresh", "output": {"refreshed": 9}, "started_at": "x"}]}
+    assert prod.source_coverage(runs, steps, "IN") is None
+    rows = prod.optional_sources([None])
+    assert {r["state"] for r in rows} == {"unknown (no run recorded it yet)"} and not any(r["configured"] for r in rows)
+
+
 def test_research_page_labels_v2_archived_v1_and_backtests(client: Any) -> None:
     html = client.get("/research").text
     assert "V2 · current" in html and "V1 · archived" in html

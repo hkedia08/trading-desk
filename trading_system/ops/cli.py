@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import signal
 import sys
 from collections.abc import Callable, Sequence
@@ -165,6 +166,21 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     ui.add_argument("--research-dir", type=Path, help="honest-test directory (default: <home>/honest-test)")
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
+
+    from trading_system.secrets import SECRETS
+
+    se = sub.add_parser("secrets", help="optional data-source keys in the OS keyring (values are never shown)")
+    se.add_argument("action", choices=["set", "status", "delete"])
+    se.add_argument("name", nargs="?", choices=sorted(SECRETS), help="secret name (status: all when omitted)")
+    se.add_argument("--stdin", action="store_true",
+                    help="set: read the value from the first line of stdin instead of a hidden prompt")
+
+    rv = sub.add_parser("review-actions",
+                        help="complex corporate actions on holdings awaiting manual review (frozen symbols)")
+    rv.add_argument("action", choices=["list", "resolve"])
+    rv.add_argument("--market", type=_market)
+    rv.add_argument("--symbol", help="resolve: the held symbol whose pending items are resolved")
+    rv.add_argument("--reason", default="", help="resolve: what you checked/did (required)")
     return p
 
 
@@ -329,11 +345,89 @@ def cmd_backup(rt: Runtime, args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def cmd_secrets(args: argparse.Namespace, out: TextIO, environ: dict[str, str] | None = None,
+                stdin: TextIO | None = None) -> int:
+    """``secrets set|status|delete``: OS keyring only; values are never printed, logged or written to files."""
+    from trading_system import secrets as sec
+
+    if args.action == "status":
+        names = [args.name] if args.name else list(sec.SECRETS)
+        _print(out, f"keyring backend: {sec.keyring_backend()} (service '{sec.KEYRING_SERVICE}')")
+        for name in names:
+            st = sec.status(name, environ=environ)
+            _print(out, f"{name:<18} {'configured' if st['configured'] else 'not configured':<15} "
+                        f"{st['source'] if st['configured'] else ''}  ({st['env']} or keyring '{name}')")
+        return 0
+    if not args.name:
+        _print(out, f"secrets {args.action}: a name is required ({', '.join(sorted(sec.SECRETS))})")
+        return EXIT_CONFIG
+    try:
+        if args.action == "set":
+            if args.stdin:
+                value = (stdin or sys.stdin).readline().rstrip("\r\n")
+            else:
+                import getpass
+
+                value = getpass.getpass(f"Value for {args.name} ({sec.spec(args.name).description}; input hidden): ")
+            if args.name == "sec_contact":
+                from trading_system.data.sec_edgar import SecConfigError, sec_contact
+
+                try:
+                    sec_contact(value)
+                except SecConfigError:
+                    _print(out, "sec_contact must look like 'Your Name you@example.com'; nothing stored")
+                    return EXIT_CONFIG
+            sec.set_secret(args.name, value)
+            _print(out, f"{args.name}: stored in the OS keyring (service '{sec.KEYRING_SERVICE}', "
+                        f"key '{sec.spec(args.name).keyring_key}'); value not shown")
+            env = sec.spec(args.name).env
+            if (environ if environ is not None else os.environ).get(env):
+                _print(out, f"note: {env} is also set in this environment and takes precedence")
+            return 0
+        removed = sec.delete_secret(args.name)
+        _print(out, f"{args.name}: {'removed from' if removed else 'not present in'} the OS keyring")
+        return 0
+    except sec.SecretsError as exc:
+        _print(out, f"secrets {args.action} failed: {exc}")
+        return 1
+
+
+def cmd_review_actions(settings: Settings, args: argparse.Namespace, out: TextIO) -> int:
+    from trading_system.app.action_review import ReviewStore
+
+    markets = [args.market] if args.market else [Market.IN, Market.US]
+    if args.action == "list":
+        rows: list[dict[str, Any]] = []
+        for market in markets:
+            store = ReviewStore.for_state_dir(settings.paths.state_dir, market)
+            rows.extend({"market": market.value, **item} for item in store.items())
+        if not rows:
+            _print(out, "no corporate actions recorded for review")
+        for r in sorted(rows, key=lambda r: (r["status"] != "pending", r["market"], r["symbol"])):
+            _print(out, f"[{r['market']}] {r['symbol']:<12} {r['status']:<9} {r['action']:<7} {r['kind']:<16} "
+                        f"{r.get('date') or ''}  {r.get('summary', '')}")
+        return 0
+    if args.market is None or not args.symbol or not args.reason.strip():
+        _print(out, "review-actions resolve needs --market, --symbol and --reason")
+        return EXIT_CONFIG
+    store = ReviewStore.for_state_dir(settings.paths.state_dir, args.market)
+    resolved = store.resolve(args.symbol.upper(), args.reason.strip(), actor="cli")
+    if not resolved:
+        _print(out, f"no pending review items for {args.market.value}:{args.symbol.upper()}")
+        return 1
+    _print(out, f"resolved {len(resolved)} item(s) for {args.market.value}:{args.symbol.upper()}; the next daily run "
+                "unfreezes the holding if its data is clean (nothing was booked automatically)")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
          factory: ComponentsFactory | None = None, clock: Callable[[], datetime] | None = None,
          environ: dict[str, str] | None = None) -> int:
     out = stdout or sys.stdout
     args = build_parser().parse_args(argv)
+    if args.command == "secrets":
+        # Needs no configuration: works in a bare shell, never echoes or logs values, writes no files.
+        return cmd_secrets(args, out, environ)
     overrides = {"logging": {"level": args.log_level}} if args.log_level else None
     # Only commands that trade/contact brokers need secrets and live authorisation; read-only and
     # emergency commands (kill-switch, status, health, report, backup) must work in a bare shell.
@@ -347,6 +441,8 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
 
     if args.command == "kill-switch":
         return cmd_kill_switch(settings, args, out, environ)
+    if args.command == "review-actions":
+        return cmd_review_actions(settings, args, out)
     if args.command == "ui":
         # Read-only: never builds the runtime (which creates directories/databases) and never trades.
         from trading_system.ui.server import serve

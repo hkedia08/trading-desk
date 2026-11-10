@@ -186,6 +186,11 @@ class QualityGate:
                 if delisted and guard.freeze(inst.symbol, delisted, kind="delisted", session_date=session_date):
                     details.setdefault("frozen", {})[inst.symbol] = delisted
                     continue
+                under_review = guard.corporate_action_problem(inst.symbol)
+                if under_review and guard.freeze(inst.symbol, under_review, kind="corporate_action",
+                                                 session_date=session_date):
+                    details.setdefault("frozen", {})[inst.symbol] = under_review
+                    continue
             problem = self._problem(target, start, session_date, details)
             if problem is None:
                 if guard is not None and guard.release(inst.symbol, session_date):
@@ -299,26 +304,100 @@ class DataCalendar:
 
 
 class DataRefresher:
-    """Warms the bar store for required instruments and reports what was fetched."""
+    """Warms the bar store for required instruments and reports what was fetched and from where.
 
-    def __init__(self, provider: Any, required: Callable[[], Sequence[Instrument]], lookback_days: int) -> None:
+    ``sources`` in the output (shown on the dashboard's Runs and Risk & data-quality pages) says which
+    provider served each instrument, which fallbacks were used, and the cross-check results (blocking
+    reconciliation against the independent reference + optional non-blocking Tiingo/Alpaca checks).
+    """
+
+    def __init__(self, provider: Any, required: Callable[[], Sequence[Instrument]], lookback_days: int,
+                 configured: Callable[[], dict[str, Any]] | None = None) -> None:
         self.provider, self.required, self.lookback_days = provider, required, lookback_days
+        self.configured = configured
 
     def refresh(self, market: Market, session_date: date) -> dict[str, Any]:
         ok, failed = [], {}
         start = session_date - timedelta(days=self.lookback_days)
+        coverage = SourceCoverage()
         for inst in self.required():
             try:
                 can = getattr(self.provider, "can_evaluate", True)
                 fetch = getattr(self.provider, "evaluate", None) if can else None
                 if fetch is not None:
-                    fetch(inst, start, session_date)
+                    frame, report = fetch(inst, start, session_date)
+                    coverage.add(inst.symbol, frame, report)
                 else:
-                    self.provider.get_daily_bars(inst, start, session_date)
+                    frame = self.provider.get_daily_bars(inst, start, session_date)
+                    coverage.add(inst.symbol, frame, None)
                 ok.append(inst.symbol)
             except Exception as exc:
                 failed[inst.symbol] = f"{type(exc).__name__}: {exc}"
-        return {"refreshed": len(ok), "failed": failed}
+                coverage.failed(inst.symbol, failed[inst.symbol])
+        sources = coverage.summary()
+        if self.configured is not None:
+            try:
+                sources["configured"] = self.configured()
+            except Exception as exc:  # presence check only; never fatal
+                sources["configured"] = {"error": f"{type(exc).__name__}"}
+        return {"refreshed": len(ok), "failed": failed, "sources": sources}
+
+
+class SourceCoverage:
+    """Per-run record of which data source served each instrument and how the cross-checks went."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, dict[str, Any]] = {}
+
+    def add(self, symbol: str, frame: Any, report: Any | None) -> None:
+        attrs = getattr(frame, "attrs", {}) or {}
+        prov = attrs.get("provenance") or {}
+        row: dict[str, Any] = {"source": prov.get("source", "unknown"), "basis": prov.get("basis")}
+        attempts = attrs.get("fallback_attempts") or []
+        skipped = [f"{a['source']}: {a['error']}"[:240] for a in attempts if a.get("error")]
+        if skipped:
+            row["fallback_from"] = skipped
+        if report is not None:
+            for check in getattr(report, "checks", ()):
+                if check.name == "reconciliation":
+                    row["reference"] = check.details.get("reference_source") or check.message.split(" ")[0]
+                    row["reconciliation"] = check.severity.name
+                    mism = check.details.get("mismatches") or []
+                    if mism or check.severity.name != "PASS":
+                        row["reconciliation_note"] = check.message[:240]
+                elif check.name.startswith("cross_check:"):
+                    row.setdefault("cross_checks", {})[check.name.split(":", 1)[1]] = {
+                        "status": "skipped" if check.details.get("skipped") else check.severity.name,
+                        "note": check.message[:200]}
+        extra = prov.get("extra") or {}
+        if isinstance(extra.get("cross_check"), dict):
+            gap = extra["cross_check"].get("adj_close_max_rel_gap")
+            if gap is not None:
+                row["adj_close_gap_vs_actions_source"] = round(float(gap), 8)
+        self.rows[symbol] = row
+
+    def failed(self, symbol: str, error: str) -> None:
+        self.rows[symbol] = {"source": None, "error": error[:300]}
+
+    def summary(self) -> dict[str, Any]:
+        by_source: dict[str, int] = {}
+        mismatches: dict[str, str] = {}
+        secondary: dict[str, dict[str, int]] = {}
+        fallbacks: dict[str, list[str]] = {}
+        for symbol, row in self.rows.items():
+            key = str(row.get("source") or "failed")
+            by_source[key] = by_source.get(key, 0) + 1
+            if row.get("reconciliation") in ("WARN", "FAIL") and row.get("reconciliation_note"):
+                mismatches[symbol] = f"{row['reconciliation']}: {row['reconciliation_note']}"
+            for name, result in (row.get("cross_checks") or {}).items():
+                counts = secondary.setdefault(name, {})
+                counts[result["status"]] = counts.get(result["status"], 0) + 1
+                if result["status"] == "WARN":
+                    mismatches[f"{symbol} vs {name}"] = result["note"]
+            if row.get("fallback_from"):
+                fallbacks[symbol] = row["fallback_from"]
+        return {"by_source": dict(sorted(by_source.items())), "cross_check_issues": mismatches,
+                "secondary_checks": secondary, "fallbacks": fallbacks, "instruments": self.rows}
 
 
 # --------------------------------------------------------------------------- universes
@@ -421,13 +500,58 @@ class DataStack:
     nse: Any
     nse_http: Any
     nasdaq_http: Any
+    optional: dict[str, Any] = field(default_factory=dict)
+    configured: dict[str, Any] = field(default_factory=dict)
 
 
-def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = None) -> DataStack:
-    """Production free-data stack (no credentials): Yahoo primary, NSE bhavcopy / Nasdaq references.
+def optional_source_status(environ: Any = None) -> dict[str, Any]:
+    """Which optional signup-based sources are configured (presence only, never values)."""
+    from trading_system.secrets import status
+
+    def ok(name: str) -> bool:
+        return bool(status(name, environ=environ, use_keyring=environ is None)["configured"])
+
+    return {"tiingo": "configured" if ok("tiingo") else "not configured",
+            "alpaca_data": "configured" if ok("alpaca_key_id") and ok("alpaca_secret_key") else "not configured",
+            "sec_edgar": "configured" if ok("sec_contact") else "not configured"}
+
+
+def optional_us_sources(store: Any, common: dict[str, Any], environ: Any = None) -> dict[str, Any]:
+    """Store-backed Tiingo / Alpaca market-data providers for the keys that are configured (else empty)."""
+    from trading_system.data import StoreBackedProvider
+    from trading_system.secrets import lookup
+
+    use_keyring = environ is None
+    out: dict[str, Any] = {}
+    token = lookup("tiingo", environ=environ, use_keyring=use_keyring)
+    if token:
+        from trading_system.data.providers.tiingo import TiingoProvider
+
+        out["tiingo"] = StoreBackedProvider(TiingoProvider(token, **common), store)
+    key_id = lookup("alpaca_key_id", environ=environ, use_keyring=use_keyring)
+    secret = lookup("alpaca_secret_key", environ=environ, use_keyring=use_keyring)
+    if key_id and secret:
+        from trading_system.data.providers.alpaca import AlpacaDataProvider
+
+        out["alpaca_data"] = StoreBackedProvider(AlpacaDataProvider(key_id, secret, **common), store)
+    return out
+
+
+def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = None, *,
+                     environ: Any = None) -> DataStack:
+    """Production data stack. India is official-first, the U.S. keeps Yahoo first.
+
+    * IN primary: ``nse_official`` (NSE bhavcopy, CM-archive fallback, adjusted with corporate actions
+      verified against official prices) -> Yahoo ``.NS``. Cross-check: Yahoo for official bars, the raw
+      bhavcopy for Yahoo bars (a source is never reconciled against itself).
+    * US primary: Yahoo -> Tiingo (if a key is configured) -> Alpaca data API (if paper keys are configured)
+      -> Nasdaq. Cross-check: Nasdaq; Tiingo/Alpaca add non-blocking cross-checks when configured.
+    * Candidate scans (rebalance days): IN official -> Yahoo, US Yahoo only (the optional keyed sources are
+      reserved for the instruments that matter; Tiingo's free tier allows 50 requests/hour).
 
     Calendars are the bundled ones overlaid with the automatically synced official snapshots under
-    ``<state_dir>/calendars`` (``store_path`` is ``<state_dir>/market_data.sqlite``).
+    ``<state_dir>/calendars`` (``store_path`` is ``<state_dir>/market_data.sqlite``). Optional keys come
+    from the environment or the OS keyring (``environ`` given = environment only, for tests).
     """
     from trading_system.data import (
         BarStore,
@@ -441,8 +565,11 @@ def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = N
     )
     from trading_system.data.calendar_sync import load_calendars
     from trading_system.data.http import utc_now
+    from trading_system.data.nse_archive import NseBhavcopyArchive
+    from trading_system.data.providers.composite import SourceAwareReference
     from trading_system.data.providers.nasdaq import nasdaq_http
     from trading_system.data.providers.nse import nse_http
+    from trading_system.data.providers.official import OfficialAdjustedProvider
 
     now = now_fn or utc_now
     calendars = load_calendars(Path(store_path).parent)
@@ -451,9 +578,19 @@ def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = N
     n_http, q_http = nse_http(), nasdaq_http()
     yahoo = StoreBackedProvider(YahooProvider(**common), store)
     nasdaq = StoreBackedProvider(NasdaqProvider(q_http, **common), store)
-    nse_raw = NseBhavcopyProvider(n_http, documents=store, **common)
-    primary = FallbackProvider([yahoo, nasdaq], **common)
-    reference = MarketRouter({Market.IN: StoreBackedProvider(nse_raw, store), Market.US: nasdaq}, **common)
-    reconciled = QualityGatedProvider(primary, reference=reference, calendars=calendars, now_fn=now)
-    scan = QualityGatedProvider(yahoo, calendars=calendars, now_fn=now)
-    return DataStack(calendars, reconciled, scan, nse_raw, n_http, q_http)
+    archive = NseBhavcopyArchive(n_http, documents=store, calendars=calendars, now_fn=now)
+    nse_raw = NseBhavcopyProvider(n_http, documents=store, archive=archive, **common)
+    nse_store = StoreBackedProvider(nse_raw, store)
+    official = OfficialAdjustedProvider(nse_store, yahoo, calendars=calendars, now_fn=now)
+    optional = optional_us_sources(store, common, environ)
+    keyed = list(optional.values())
+    primary = FallbackProvider([official, yahoo, *keyed, nasdaq], **common)
+    reference = MarketRouter({
+        Market.IN: SourceAwareReference(nse_store, {"nse_official": yahoo}, **common),
+        Market.US: SourceAwareReference(nasdaq, {"nasdaq": keyed[0] if keyed else None}, **common),
+    }, **common)
+    reconciled = QualityGatedProvider(primary, reference=reference, calendars=calendars, now_fn=now,
+                                      cross_checks=keyed)
+    scan = QualityGatedProvider(FallbackProvider([official, yahoo], **common), calendars=calendars, now_fn=now)
+    return DataStack(calendars, reconciled, scan, nse_raw, n_http, q_http, optional,
+                     optional_source_status(environ))

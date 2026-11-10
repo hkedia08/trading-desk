@@ -101,8 +101,45 @@ class MarketRouter(CalendarMixin):
     def get_daily_bars(self, instrument: Instrument, start: date, end: date) -> pd.DataFrame:
         return self._route(instrument).get_daily_bars(instrument, start, end)
 
+    def reference_for(self, instrument: Instrument, primary_source: str | None) -> Any | None:
+        """The cross-check provider for bars served by ``primary_source`` (see :class:`SourceAwareReference`)."""
+        route = self._route(instrument)
+        pick = getattr(route, "reference_for", None)
+        return pick(instrument, primary_source) if callable(pick) else route
+
     def get_corporate_actions(self, instrument: Instrument, start: date, end: date) -> list[CorporateAction]:
         return self._route(instrument).get_corporate_actions(instrument, start, end)
+
+
+class SourceAwareReference(CalendarMixin):
+    """Reconciliation reference that depends on which source served the primary bars.
+
+    A source is never reconciled against itself: e.g. India bars from ``nse_official`` are cross-checked
+    against Yahoo, and Yahoo bars (official source unavailable) against the raw NSE bhavcopy. ``None`` in
+    ``by_primary`` means "no independent reference for this source".
+    """
+
+    def __init__(self, default: Any, by_primary: dict[str, Any | None], *, calendars: CalendarRegistry | None = None,
+                 now_fn: Callable[[], datetime] = utc_now) -> None:
+        self.default = default
+        self.by_primary = dict(by_primary)
+        self.calendars = calendars if calendars is not None else default.calendars
+        self.now_fn = now_fn
+        self.name = getattr(default, "name", "reference")
+
+    def supports(self, market: Any) -> bool:
+        return bool(self.default.supports(market))
+
+    def reference_for(self, instrument: Instrument, primary_source: str | None) -> Any | None:
+        if primary_source is not None and primary_source in self.by_primary:
+            return self.by_primary[primary_source]
+        return self.default
+
+    def get_daily_bars(self, instrument: Instrument, start: date, end: date) -> pd.DataFrame:
+        return self.default.get_daily_bars(instrument, start, end)
+
+    def get_corporate_actions(self, instrument: Instrument, start: date, end: date) -> list[CorporateAction]:
+        return self.default.get_corporate_actions(instrument, start, end)
 
 
 class StoreBackedProvider(CalendarMixin):
@@ -225,8 +262,10 @@ class StoreBackedProvider(CalendarMixin):
         frame = slice_dates(frame, start, end)
         provenance = frame.attrs.get("provenance", {})
         basis = provenance.get("basis", "unknown")
+        # Only this source's own events: several sources (Yahoo, Tiingo) share the actions table, and mixing
+        # them would double every dividend/split.
         actions: list[CorporateAction] | None = self.store.read_corporate_actions(
-            instrument.market, instrument.symbol)
+            instrument.market, instrument.symbol, source=self.name)
         if not actions and basis != BASIS_TOTAL_RETURN:
             actions = None  # source has no corporate-action feed; don't pretend "none happened"
         attach_provenance(frame, Provenance(
@@ -238,4 +277,4 @@ class StoreBackedProvider(CalendarMixin):
         return frame
 
     def get_corporate_actions(self, instrument: Instrument, start: date, end: date) -> list[CorporateAction]:
-        return self.store.read_corporate_actions(instrument.market, instrument.symbol, start, end)
+        return self.store.read_corporate_actions(instrument.market, instrument.symbol, start, end, source=self.name)

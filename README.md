@@ -126,20 +126,25 @@ Emergency stop: `python -m trading_system kill-switch on --reason "<why>"` (or c
 
 ## Free data sources: what is covered and what still needs a signup
 
-Everything below runs without any account or API key (SEC only asks for a contact e-mail in the
-User-Agent: set `TS_SEC_CONTACT`). The daily `reference_data_refresh` job keeps it current with
-provenance; details and caveats in [docs/data.md](docs/data.md#free-reference-data-survivorship-corporate-actions-benchmarks-fundamentals).
+Everything below runs without any account or API key. Optional keyed sources (Tiingo, Alpaca market
+data, the SEC contact e-mail) switch on when configured with `python -m trading_system secrets set <name>`
+(OS keyring; or env vars) and are shown as *configured / not configured* on the dashboard. The daily
+`reference_data_refresh` and `corporate_action_watch` jobs keep reference data and the corporate-action
+review queue current with provenance; details and caveats in [docs/data.md](docs/data.md#free-reference-data-survivorship-corporate-actions-benchmarks-fundamentals).
 
-| Gap | Status | Free source now used | Needs signup / paid to close fully |
+| Gap | Status | Source now used | Needs signup / paid to close fully |
 |---|---|---|---|
+| India EOD prices (production) | **Official-first** | NSE bhavcopy (`sec_bhavdata_full` + legacy/UDiFF archives) primary, adjusted with verified splits/bonuses/dividends; Yahoo `.NS` fallback and cross-check; parity proven on a copy of production (same holdings/marks/targets, no orders) | Broker-grade feeds (Dhan/Upstox/Kite). |
 | India survivorship (delisted names missing from backtests) | **Covered for research** | NSE `delisted.xlsx` + legacy/UDiFF bhavcopy archives -> point-in-time NSE universe incl. delisted, renamed series merged | - (production strategies still rank current listings by design) |
-| India corporate actions (splits, bonuses, dividends, rights, mergers) | **Mostly covered** | BSE official corporate-action API (split/bonus/dividend adjustments verified against prices; rights/mergers/spin-offs collected as information) + NSE `symbolchange.csv` | Booking rights/mergers/spin-offs on holdings; BSE throttles aggressively (cached, backs off). Broker APIs (Dhan/Upstox/Kite) for broker-grade feeds. |
+| India corporate actions (splits, bonuses, dividends, rights, mergers) | **Covered (complex ones by manual review)** | Splits/bonuses/dividends applied automatically (verified against official prices); NSE `symbolchange.csv` renames migrated; BSE mergers/demergers/rights/capital reductions on holdings **freeze the holding + alert** (dashboard review queue), buy-backs alerted | Booking the terms of rights/mergers/spin-offs (never guessed). BSE throttles aggressively (cached, backs off). |
+| India company financials | **Covered (optional module)** | NSE filed XBRL quarterly results (revenue, net profit, EPS, assets, equity), point-in-time on the broadcast timestamp; capped, degrades to "unavailable" when Akamai blocks | - |
 | India total-return benchmarks (Nifty 50/200/200 Momentum 30) | **Estimated** | Official NSE daily index snapshots (price + dividend yield) -> labelled TRI estimate | Official TRI from niftyindices.com now needs a login. |
-| U.S. survivorship (historical index membership) | **Covered** | S&P 500 point-in-time membership (fja05680/sp500, MIT, vendored + monthly refresh) | Prices of delisted/acquired U.S. stocks: **not free** (Tiingo free tier with signup; Norgate/CRSP/Sharadar paid). |
-| U.S. fundamentals (point-in-time) | **Covered (optional module)** | SEC EDGAR XBRL companyfacts with filing-date joins: gross profitability, ROE, book-to-market inputs | FMP (signup) only for convenience/coverage of non-XBRL history. |
-| U.S. renames / delistings cross-check | **Partly covered** | SEC ticker->CIK history + Form 25-NSE/25 delisting filings; Nasdaq Trader directories | A machine-readable rename feed (Nasdaq Trader's page is JS/Incapsula-gated): FMP/Tiingo/Polygon with signup. |
-| Execution-grade India prices, intraday | Not covered | Yahoo + NSE bhavcopy (EOD) | Dhan / Upstox (free with account) or Kite Connect (paid). |
-| U.S. broker paper/live | Not covered | local paper broker | Alpaca account (paper keys). |
+| U.S. survivorship (historical index membership) | **Covered** | S&P 500 point-in-time membership (fja05680/sp500, MIT, vendored + monthly refresh) | Prices of delisted/acquired U.S. stocks: **Tiingo (free signup) — wired**: set the key and the survivorship research fills them; Norgate/CRSP/Sharadar paid. |
+| U.S. EOD prices | **Covered; optional extras wired** | Yahoo primary, Nasdaq fallback + reconciliation | Tiingo and Alpaca market data (free signups) — wired as optional fallbacks/cross-checks. |
+| U.S. fundamentals (point-in-time) | **Covered (optional module)** | SEC EDGAR XBRL companyfacts with filing-date joins: gross profitability, ROE, book-to-market inputs (needs the SEC contact e-mail) | FMP (signup) only for convenience/coverage of non-XBRL history. |
+| U.S. renames / delistings / mergers | **Covered with SEC contact** | SEC ticker->CIK history + DEFM14A, SC 14D9 and 8-K 5.01 on holdings -> freeze + review; class-specific Form 25-NSE/25, 15-12B/G, SC TO-T, 8-K 3.01 -> review alert; Nasdaq Trader directories (delisted holdings frozen) | A machine-readable rename feed (Nasdaq Trader's page is JS/Incapsula-gated): FMP/Tiingo/Polygon with signup. |
+| Execution-grade India prices, intraday | Not covered | NSE bhavcopy + Yahoo (EOD) | Dhan / Upstox (free with account) or Kite Connect (paid). |
+| U.S. broker paper/live | Not covered | local paper broker (Alpaca keys are used for market data only) | Alpaca trading API (paper keys). |
 | Phone alerts | Not covered | console/file/email/webhook | Telegram bot (account). |
 | Always-on host off this PC | Not covered | Windows Task Scheduler on this machine | Oracle Cloud free tier (account). |
 

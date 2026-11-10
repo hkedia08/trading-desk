@@ -44,7 +44,29 @@ def main(argv: list[str] | None = None) -> int:
     cal.add_argument("--market", choices=[m.value for m in Market], required=True)
     cal.add_argument("--start", type=date.fromisoformat, required=True)
     cal.add_argument("--end", type=date.fromisoformat, required=True)
+    fin = sub.add_parser("financials", help="India quarterly financials from filed XBRL (point-in-time)")
+    fin.add_argument("--symbols", nargs="+", required=True)
+    fin.add_argument("--as-of", type=datetime.fromisoformat, default=None,
+                     help="ISO timestamp (default now); only filings broadcast on/before it are used")
+    fin.add_argument("--store", default=None, help="SQLite document cache (e.g. var\\paper\\state\\reference\\"
+                                                   "reference.sqlite); default: in memory")
+    fin.add_argument("--standalone", action="store_true", help="prefer standalone over consolidated results")
+    fin.add_argument("--max-requests", type=int, default=30)
     args = parser.parse_args(argv)
+    if args.command == "financials":
+        from .india_financials import IndiaFinancials
+        from .store import BarStore
+
+        documents = BarStore(args.store) if args.store else None
+        as_of = args.as_of or datetime.now(UTC)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=UTC)
+        source = IndiaFinancials(documents=documents, max_requests=args.max_requests)
+        for symbol in args.symbols:
+            row = source.point_in_time(symbol, as_of, consolidated=not args.standalone)
+            print(json.dumps(row if row is not None else {"symbol": symbol.upper(), "status": "unavailable",
+                                                          "error": source.status.get(symbol.upper())}))
+        return 0 if all(s not in source.status for s in (x.upper() for x in args.symbols)) else 1
     market = Market(args.market)
 
     if args.command == "calendar":

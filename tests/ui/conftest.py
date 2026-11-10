@@ -44,7 +44,15 @@ def build_state(root: Path) -> Path:
          "2026-11-06T14:00:00+00:00", "2026-11-06T14:02:00+00:00", "2026-11-06T14:02:00+00:00", "h", 2, 0, 1,
          None, json.dumps(summary)),
     ])
-    steps = [("data_refresh", {"refreshed": 9}), ("quality_gate", {"passed": True, "issues": []}),
+    sources = {"by_source": {"nse_official": 8, "yahoo": 1},
+               "cross_check_issues": {"ACUTAAS": "WARN: yahoo close differs 0.6% on 2026-11-05"},
+               "secondary_checks": {}, "fallbacks": {"GOLDBEES": ["nse_official: split not verified"]},
+               "configured": {"tiingo": "not configured", "alpaca_data": "not configured", "sec_edgar": "configured"},
+               "instruments": {"NIFTYBEES": {"source": "nse_official", "reference": "yahoo", "reconciliation": "PASS"},
+                               "GOLDBEES": {"source": "yahoo", "reference": "nse_bhavcopy",
+                                            "reconciliation": "PASS"}}}
+    steps = [("data_refresh", {"refreshed": 9, "failed": {}, "sources": sources}),
+             ("quality_gate", {"passed": True, "issues": []}),
              ("order_planning", {"orders": 2, "skipped": [["POWERINDIA", "target 16333 is below one lot; whole shares only"]]}),
              ("risk", {"approved": 1, "rejected": 1}), ("execute", {"sent": 2}), ("report", {})]
     for i, (name, out) in enumerate(steps):
@@ -144,6 +152,16 @@ def build_state(root: Path) -> Path:
                                                               "side": "BUY", "quantity": 900}},
     ]
     (risk_dir / "audit.jsonl").write_text("\n".join(json.dumps(d) for d in decisions) + "\n", encoding="utf-8")
+    _write(state / "markets" / "IN" / "corporate_action_review.json", {"market": "IN", "items": {
+        "IN:ACUTAAS:demerger:2026-11-20:543349": {
+            "symbol": "ACUTAAS", "kind": "demerger", "action": "freeze", "date": "2026-11-20", "date_kind": "ex_date",
+            "source": "bse", "summary": "Scheme of Arrangement - Demerger", "status": "pending",
+            "url": "https://www.bseindia.com/stock-share-price/x/acutaas/543349/",
+            "detected_at": "2026-11-06T14:00:00+00:00"},
+        "IN:NIFTYBEES:rights:2026-10-01:1": {
+            "symbol": "NIFTYBEES", "kind": "rights", "action": "freeze", "date": "2026-10-01", "source": "bse",
+            "summary": "Rights issue", "status": "resolved", "resolved_at": "2026-10-02T10:00:00+00:00",
+            "resolved_by": "ops", "resolved_reason": "not applicable to ETF units"}}})
     _write(state / "KILL_SWITCH.json", {"active": False, "initialized_at": "2026-10-30T13:30:05+00:00"})
     _write(state / "heartbeat.json", {"ts": "2026-11-09T09:15:03+00:00", "status": "scheduler-idle",
                                       "last_tick": "2026-11-09T09:15:02+00:00",

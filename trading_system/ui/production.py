@@ -30,7 +30,10 @@ FINAL_STATUSES = ("FILLED", "CANCELLED", "REJECTED", "EXPIRED")
 ORDER_STATUSES = OPEN_STATUSES + FINAL_STATUSES
 SEVERITY_RANK = {"DEBUG": 0, "INFO": 1, "WARNING": 2, "ERROR": 3, "CRITICAL": 4}
 CURRENCY = {"IN": "INR", "US": "USD"}
-OFFICIAL_SOURCES = ("nse_bhavcopy", "nasdaq", "official")
+OFFICIAL_SOURCES = ("nse_bhavcopy", "nse_official", "nasdaq", "official")
+# Optional signup-based sources (presence of a key only; values are never read by the dashboard).
+OPTIONAL_SOURCES = {"tiingo": "Tiingo U.S. EOD (incl. delisted)", "alpaca_data": "Alpaca market data (paper keys)",
+                    "sec_edgar": "SEC EDGAR (contact e-mail)"}
 MARKET_NAMES = {"IN": "India · NSE", "US": "United States · NYSE/Nasdaq"}
 
 
@@ -335,6 +338,55 @@ class Production:
                           source="market_data.sqlite")
         return {"sources": rows, "notes": notes[:60], "revisions": revisions,
                 "fetches": len(fetches), "last_fetch": fetches[0]["fetched_at"] if fetches else None}
+
+    @staticmethod
+    def source_coverage(runs: list[dict[str, Any]], steps: dict[str, list[dict[str, Any]]],
+                        market: str) -> dict[str, Any] | None:
+        """``sources`` from the market's latest ``data_refresh`` step: provider per instrument, fallbacks,
+        cross-check mismatches and optional-source configuration (recorded by the run)."""
+        for r in runs:
+            if r.get("market") != market:
+                continue
+            for st in steps.get(r["run_id"], []):
+                out = st.get("output")
+                if st.get("name") == "data_refresh" and isinstance(out, dict) and isinstance(out.get("sources"), dict):
+                    src = dict(out["sources"])
+                    instruments = src.get("instruments") or {}
+                    return {"run_id": r["run_id"], "session": r.get("session_date"), "at": st.get("started_at"),
+                            "by_source": src.get("by_source") or {},
+                            "cross_check_issues": src.get("cross_check_issues") or {},
+                            "secondary_checks": src.get("secondary_checks") or {},
+                            "fallbacks": src.get("fallbacks") or {},
+                            "configured": src.get("configured") or {},
+                            "failed": out.get("failed") or {},
+                            "references": dict(Counter(str(v.get("reference")) for v in instruments.values()
+                                                       if isinstance(v, dict) and v.get("reference")))}
+        return None
+
+    def optional_sources(self, coverages: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
+        """Configured / not configured per optional source, as recorded by the latest runs."""
+        recorded: dict[str, str] = {}
+        when: str | None = None
+        for cov in coverages:
+            if cov and isinstance(cov.get("configured"), dict) and "error" not in cov["configured"] \
+                    and (when is None or str(cov.get("at")) > when):
+                recorded, when = {str(k): str(v) for k, v in cov["configured"].items()}, str(cov.get("at"))
+        return [{"name": name, "label": label, "state": recorded.get(name, "unknown (no run recorded it yet)"),
+                 "configured": recorded.get(name) == "configured", "as_of": when}
+                for name, label in OPTIONAL_SOURCES.items()]
+
+    def action_reviews(self, issues: Issues, market: str) -> dict[str, Any]:
+        """The corporate-action review queue (``markets/<M>/corporate_action_review.json``), read only."""
+        data = read_json(self.cfg.market_dir(market) / "corporate_action_review.json", issues=issues)
+        items = data.get("items") if isinstance(data, dict) else None
+        rows = [{"key": k, **v} for k, v in sorted(items.items()) if isinstance(v, dict)] \
+            if isinstance(items, dict) else []
+        pending = [r for r in rows if r.get("status") == "pending"]
+        pending.sort(key=lambda r: (r.get("action") != "freeze", str(r.get("symbol"))))
+        resolved = sorted((r for r in rows if r.get("status") == "resolved"),
+                          key=lambda r: str(r.get("resolved_at") or ""), reverse=True)
+        return {"pending": pending, "resolved": resolved[:20],
+                "frozen": sum(1 for r in pending if r.get("action") == "freeze")}
 
     # ------------------------------------------------------------------ OMS / broker
 

@@ -498,7 +498,8 @@ class QualityGatedProvider(CalendarMixin):
     def __init__(self, provider: Any, *, reference: Any | None = None, policy: QualityPolicy | None = None,
                  calendars: CalendarRegistry | None = None, now_fn: Callable[[], datetime] | None = None,
                  reference_window_sessions: int = 60,
-                 on_report: Callable[[QualityReport], None] | None = None) -> None:
+                 on_report: Callable[[QualityReport], None] | None = None,
+                 cross_checks: Sequence[Any] = ()) -> None:
         self.provider = provider
         self.reference = reference
         self.policy = policy or QualityPolicy()
@@ -507,6 +508,7 @@ class QualityGatedProvider(CalendarMixin):
         self.now_fn = now_fn or provider_now
         self.reference_window_sessions = reference_window_sessions
         self.on_report = on_report
+        self.cross_checks = list(cross_checks)
         self.last_reports: dict[tuple[str, str], QualityReport] = {}
 
     @staticmethod
@@ -515,19 +517,50 @@ class QualityGatedProvider(CalendarMixin):
         actions = frame.attrs.get("corporate_actions")
         return None if actions is None else list(actions)
 
+    def _secondary(self, check: Any, instrument: Instrument, frame: pd.DataFrame, ref_start: date,
+                   primary_source: str) -> CheckResult | None:
+        """Optional extra cross-check (e.g. Tiingo/Alpaca): reported, never blocking (at most WARN)."""
+        name = str(getattr(check, "name", "secondary"))
+        if name == primary_source or not check.supports(instrument.market):
+            return None
+        label = f"cross_check:{name}"
+        try:
+            other = check.get_daily_bars(instrument, ref_start, frame.index[-1].date())
+        except DataError as exc:
+            return CheckResult(label, Severity.PASS, f"{name} unavailable: {type(exc).__name__}: {exc}",
+                               {"source": name, "skipped": True})
+        result = reconcile_closes(frame.loc[frame.index >= pd.Timestamp(ref_start)], other,
+                                  tolerance=self.policy.reconcile_tolerance, max_mismatch_ratio=0.0,
+                                  actions=self._corporate_actions(frame), reference_source=name)
+        severity = Severity.WARN if result.severity is not Severity.PASS else Severity.PASS
+        return CheckResult(label, severity, result.message, {"source": name, **result.details})
+
     def evaluate(self, instrument: Instrument, start: date, end: date) -> tuple[pd.DataFrame, QualityReport]:
         frame = self.provider.get_daily_bars(instrument, start, end)
         calendar = self.calendar(instrument.market)
         now = self.now_fn()
         reference_frame, reference_name = None, "reference"
         notes: list[CheckResult] = []
-        if self.reference is not None and len(frame):
-            reference_name = getattr(self.reference, "name", "reference")
+        primary_source = str(frame.attrs.get("provenance", {}).get("source", ""))
+        ref_start = frame.index[0].date() if len(frame) else start
+        if len(frame):
             try:
                 sessions = calendar.sessions(frame.index[0].date(), frame.index[-1].date())
-                ref_start = sessions[-self.reference_window_sessions] \
-                    if len(sessions) >= self.reference_window_sessions else frame.index[0].date()
-                reference_frame = self.reference.get_daily_bars(instrument, ref_start, frame.index[-1].date())
+            except DataError:
+                sessions = []
+            if len(sessions) >= self.reference_window_sessions:
+                ref_start = sessions[-self.reference_window_sessions]
+        reference = self.reference
+        pick = getattr(reference, "reference_for", None)
+        if reference is not None and callable(pick):
+            try:
+                reference = pick(instrument, primary_source)
+            except DataError:
+                reference = None
+        if reference is not None and len(frame):
+            reference_name = getattr(reference, "name", "reference")
+            try:
+                reference_frame = reference.get_daily_bars(instrument, ref_start, frame.index[-1].date())
                 reference_name = str(reference_frame.attrs.get("provenance", {}).get("source", reference_name))
             except DataError as exc:
                 severity = Severity.FAIL if self.policy.require_reference else Severity.WARN
@@ -538,6 +571,11 @@ class QualityGatedProvider(CalendarMixin):
             corporate_actions=self._corporate_actions(frame),
             reference=reference_frame, reference_source=reference_name,
         )
+        if len(frame):
+            for check in self.cross_checks:
+                result = self._secondary(check, instrument, frame, ref_start, primary_source)
+                if result is not None:
+                    notes.append(result)
         if notes:
             report = replace(report, checks=report.checks + tuple(notes))
         frame.attrs["quality_report"] = report.to_dict()

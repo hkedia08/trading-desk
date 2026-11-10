@@ -83,7 +83,9 @@ enabled channels, non-HTTPS webhooks, and live-mode guards. Config files and
 | `TS_SMTP_USERNAME`, `TS_SMTP_PASSWORD` | Email channel (secret) |
 | `TS_WEBHOOK_URL` | Webhook channel (secret; HTTPS) |
 | `TS_LIVE_CONFIRM` | Must equal `I_UNDERSTAND_LIVE_RISK` for live |
-| `TS_SEC_CONTACT` | Optional, not a secret: `"<name> <email>"` sent in the SEC EDGAR User-Agent (SEC requires a contact). Without it the SEC part of `reference_data_refresh` is skipped. |
+| `TS_SEC_CONTACT` | Optional, not a secret: `"<name> <email>"` sent in the SEC EDGAR User-Agent (SEC requires a contact). Without it the SEC parts of `reference_data_refresh` and `corporate_action_watch` are skipped. Also readable from the keyring (`secrets set sec_contact`). |
+| `TS_TIINGO_API_KEY` | Optional data key (secret): Tiingo U.S. EOD incl. delisted tickers. Or `secrets set tiingo`. |
+| `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | Optional paper keys (secret), used **only** for the Alpaca market-data API. Or `secrets set alpaca_key_id` / `alpaca_secret_key`. |
 
 Secrets resolve from environment variables first, then the OS keyring
 (Windows Credential Manager / macOS Keychain / Secret Service), service
@@ -91,6 +93,16 @@ Secrets resolve from environment variables first, then the OS keyring
 
 ```powershell
 python -m keyring set trading-system TS_SMTP_PASSWORD
+```
+
+The optional **data-source** keys above use their own keyring service `trading_system` and the
+`secrets` command (hidden prompt, never echoed, never written to a file; `status` shows presence only).
+Without them everything works unchanged; see [data.md](data.md#optional-sources-and-secrets):
+
+```powershell
+python -m trading_system secrets set tiingo            # also alpaca_key_id, alpaca_secret_key, sec_contact
+python -m trading_system secrets status
+python -m trading_system secrets delete tiingo
 ```
 
 Resolved secret values are redacted from all log output. `.env.example` lists
@@ -119,6 +131,8 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
+| `secrets set\|status\|delete [NAME] [--stdin]` | Optional data-source keys in the OS keyring (`tiingo`, `alpaca_key_id`, `alpaca_secret_key`, `sec_contact`); never echoes values; `status` shows presence only |
+| `review-actions list\|resolve [--market M --symbol S --reason TEXT]` | Corporate actions under manual review (mergers, demergers, rights, delistings…); `resolve` lifts the freeze after the operator checked the terms (books nothing) |
 | `backup [--dest D] [--keep-last N] [--max-age-days N] [--no-secondary]` | Verified zip of state + logs + forward ledgers + `.env`, copied to `[backup] secondary_dir` |
 | `restore ARCHIVE --target DIR [--overwrite]` | Restore a verified archive |
 | `ui [--port 8787] [--no-browser] [--research-dir D] [--refresh-seconds 60]` | Read-only web dashboard on 127.0.0.1 ([ui.md](ui.md)) |
@@ -264,6 +278,7 @@ recovery. Inspect with `maintenance --list` or `status`; run one now with
 | calendar / rate jobs | per module | Calendar sync and rate-staleness checks owned by the data/reference packages. |
 | `universe_refresh` | 30 days | Official NSE/Nasdaq listings + NSE symbol changes -> snapshots, diffs, held-symbol alerts (now with official delisting evidence from the reference data below). |
 | `reference_data_refresh` | daily tick, per-source cadence | Free, no-signup reference data under `var/<env>/state/reference/`: NSE `delisted.xlsx` (30 d), BSE corporate actions + scrip master (7/30 d), Nifty 50/200/200 Momentum 30 TRI (official when niftyindices allows, else labelled estimate from official NSE snapshots; daily), S&P 500 point-in-time membership (30 d), SEC ticker->CIK history and Form 25 delistings (7 d, only with `TS_SEC_CONTACT`). Failed sources back off 1 day (3 days after an access denial) and keep their cached copy; stale sources alert WARNING once a day. Never trades. See [data.md](data.md#free-reference-data-survivorship-corporate-actions-benchmarks-fundamentals). |
+| `corporate_action_watch` | daily | Complex corporate actions on **held** symbols -> review queue `markets/<M>/corporate_action_review.json` + one alert per new item: BSE mergers/demergers/rights/capital reductions/resolution plans (freeze) and buy-backs (review) mapped by ISIN (`universe/IN/isins.json`, refreshed weekly from the official NSE lists); SEC filings of the last 30 days (DEFM14A, SC 14D9, 8-K 5.01 freeze; class-specific Form 25, 15-12B/G, SC TO-T, 8-K 3.01 and 8-K 2.01 review; needs the SEC contact; ≤ 120 companies). Freezes take effect in the next daily run and stay until `review-actions resolve`. Never trades. See [data.md](data.md#complex-corporate-actions-review-queue-and-freeze-appaction_reviewpy-corporate_action_watch). |
 
 The tick also writes `heartbeat.json` (`last_tick`, outcomes, jobs run, next
 runs); `health` fails when it is older than `[health] stale_after_minutes` (30).

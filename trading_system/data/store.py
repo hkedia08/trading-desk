@@ -352,12 +352,14 @@ class BarStore:
         return count
 
     def read_corporate_actions(self, market: Market, symbol: str, start: date | None = None,
-                               end: date | None = None) -> list[CorporateAction]:
+                               end: date | None = None, *, source: str | None = None) -> list[CorporateAction]:
+        sql = "SELECT * FROM corporate_actions WHERE market=? AND symbol=? AND ex_date BETWEEN ? AND ?"
+        params: list[Any] = [market.value, symbol, (start or date.min).isoformat(), (end or date.max).isoformat()]
+        if source is not None:
+            sql += " AND source=?"
+            params.append(source)
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT * FROM corporate_actions WHERE market=? AND symbol=? AND ex_date BETWEEN ? AND ?"
-                " ORDER BY ex_date, kind", (market.value, symbol, (start or date.min).isoformat(),
-                                            (end or date.max).isoformat())).fetchall()
+            rows = self._conn.execute(sql + " ORDER BY ex_date, kind", params).fetchall()
         return [CorporateAction(row["symbol"], date.fromisoformat(row["ex_date"]), row["kind"], row["value"],
                                 row["source"]) for row in rows]
 
