@@ -20,7 +20,6 @@ import json
 import re
 import sys
 import time
-import zipfile
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -44,6 +43,13 @@ FACT_TAGS = {
                 "Liabilities"],
     "dei": ["EntityCommonStockSharesOutstanding"],
 }
+
+
+def permanent_404(exc: Exception) -> bool:
+    """Only a confirmed HTTP 404 is cached as "no data"; anything else is re-raised and retried later."""
+    from trading_system.data.errors import DataUnavailableError
+
+    return isinstance(exc, DataUnavailableError) and "HTTP 404" in str(exc)
 
 
 def _write_gz(path: Path, payload) -> None:
@@ -92,6 +98,8 @@ def fetch_tiingo(symbols: list[str], spacing: float = TIINGO_SPACING) -> dict:
             status["stopped"] = f"{type(exc).__name__}: {str(exc)[:160]}"
             break
         except DataError as exc:
+            if not permanent_404(exc):
+                raise
             envelope = {"symbol": symbol, "fetched_at": datetime.now(UTC).isoformat(), "error": str(exc)[:300]}
             status["no_data"] += 1
         _write_gz(path, envelope)
@@ -142,6 +150,8 @@ def fetch_facts(ciks: list[int], http=None) -> dict:
                 subset["facts"][taxonomy] = {t: root[t] for t in tags if t in root}
             status["fetched"] += 1
         except DataError as exc:
+            if not permanent_404(exc):
+                raise  # refusal, outage or schema change: never cache it as "no data"
             subset = {"cik": cik, "url": url, "error": str(exc)[:300]}
             status["no_data"] += 1
         _write_gz(path, subset)
@@ -184,6 +194,8 @@ def fetch_earnings_events(ciks: list[int], http=None) -> dict:
                        "annual_filings": [{"form": r["form"], "filingDate": r["filingDate"]} for r in annual]}
             status["fetched"] += 1
         except DataError as exc:
+            if not permanent_404(exc):
+                raise  # refusal, outage or schema change: never cache it as "no data"
             payload = {"cik": cik, "url": url, "error": str(exc)[:300]}
             status["no_data"] += 1
         _write_gz(path, payload)
