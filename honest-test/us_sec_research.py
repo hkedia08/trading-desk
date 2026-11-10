@@ -89,11 +89,15 @@ def round_half_up(x: float) -> int:
 
 
 def tiingo_frame(envelope: dict, start: pd.Timestamp, cutoff: pd.Timestamp) -> pd.DataFrame | None:
+    from trading_system.data.errors import DataUnavailableError
     from trading_system.data.providers.tiingo import decode_prices
 
     if envelope.get("error"):
         return None
-    bars, _ = decode_prices(envelope["payload"], envelope["symbol"])
+    try:
+        bars, _ = decode_prices(envelope["payload"], envelope["symbol"])
+    except DataUnavailableError:  # Tiingo answered with an empty price list
+        return None
     bars = bars.loc[start:cutoff]
     factor = bars["adj_close"] / bars["close"]
     frame = pd.DataFrame({"Open": bars["open"], "Close": bars["close"], "Volume": bars["volume"],
