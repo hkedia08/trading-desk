@@ -12,6 +12,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.quantity import format_quantity
+
 from .config import Settings
 from .killswitch import FileKillSwitch, Heartbeat
 from .state import StateStore
@@ -204,7 +206,7 @@ def build_dashboard(settings: Settings, store: StateStore, *, now: datetime | No
         as_of, positions = store.latest_positions(m)
         out.append(f"<h3>Positions{f' as of {_e(as_of)}' if as_of else ''}</h3>")
         out.append(_table(["Symbol", "Qty", "Avg cost", "Last", "Market value", "Ccy"],
-                          [[p["symbol"], _fmt_num(p["quantity"], 0), _fmt_num(p["avg_cost"]),
+                          [[p["symbol"], format_quantity(p["quantity"], group=True), _fmt_num(p["avg_cost"]),
                             _fmt_num(p["last_price"]), _fmt_num(p["market_value"]), p["currency"]]
                            for p in positions]))
         planned = next((r for r in store.recent_runs(20, market=m, kind="daily", include_skipped=False)

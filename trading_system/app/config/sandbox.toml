@@ -53,6 +53,12 @@ data_lookback_days = 450
 cash_buffer = "0.02"
 min_notional = "50"
 cost_reserve_bps = "25"
+# Fractional shares (the research strategy assumes fractional weights; e.g. 0.2% of $100k = $200 of
+# a $500 stock). Quantities are rounded DOWN to qty_step; fractional trades must also be at least
+# fractional_min_notional (Alpaca's $1 minimum). India is always whole shares.
+fractional_shares = true
+qty_step = "0.000001"
+fractional_min_notional = "1"
 
 [US.universe]
 kind = "nasdaq_screener"

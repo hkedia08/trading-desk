@@ -40,6 +40,7 @@ from trading_system.ops.config import Settings
 from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_config
 from trading_system.risk.config import RiskConfig
 
+from .completion import FractionalCompletion, latest_plan_skips
 from .config import MarketAppConfig, load_app_config
 from .corporate_actions import (
     Alerter,
@@ -328,11 +329,22 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         entries = guard.registry.entries()
         return {s: str(entries.get(s, {}).get("reason", "frozen")) for s in guard.frozen()}
 
+    def plan_skips(as_of: date) -> Any:
+        from trading_system.ops.state import StateStore
+
+        state_db = settings.paths.state_db
+        if not Path(state_db).exists():
+            return None
+        return latest_plan_skips(StateStore(state_db, read_only=True), market, broker.mode.value, as_of)
+
+    strategy = FractionalCompletion(allocator, enabled=app.planner.fractional_shares, plan_skips=plan_skips,
+                                    held=held, instrument=lambda s: default_instrument(s, market))
+
     components = Components(
         data_refresher=DataRefresher(gated, required, app.data_lookback_days),
         quality_gate=QualityGate(gated, required, app.data_lookback_days, guard=guard),
         data_provider=provider,
-        strategies=[allocator],
+        strategies=[strategy],
         price_source=_RecordingPrices(),
         order_planner=OmsPlanner(oms, app.planner, order_type=app.order_type, frozen=frozen_reasons),
         risk_engine=risk,

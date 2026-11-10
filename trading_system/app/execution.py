@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -21,12 +22,14 @@ from trading_system.core.models import (
     OrderStatus,
     OrderType,
     RiskDecision,
+    Side,
     TargetWeight,
     TradingMode,
 )
 from trading_system.oms import OrderManager, PlannerConfig, plan_rebalance
 from trading_system.ops.components import ExecutionReport, ReconcileResult
 
+from .completion import is_completion
 from .corporate_actions import describe_frozen
 
 log = logging.getLogger("trading_system.app.execution")
@@ -68,9 +71,13 @@ class OmsPlanner:
                 kwargs = {"strategy_id": targets[0].strategy_id, "as_of": targets[0].as_of}
             targets = [t for t in targets if t.instrument.symbol not in frozen]
             prices = {s: p for s, p in prices.items() if s not in frozen}
-        plan = plan_rebalance(targets, account, prices, config=self.config, **kwargs)
+        completion = is_completion(targets)
+        # Completion targets (see trading_system.app.completion) only finish buying what the latest
+        # rebalance skipped: never liquidate or sell anything else.
+        config = replace(self.config, liquidate_unlisted=False) if completion else self.config
+        plan = plan_rebalance(targets, account, prices, config=config, **kwargs)
         orders = [o for o in self.oms.orders_from_plan(plan, order_type=self.order_type)
-                  if o.instrument.symbol not in frozen]
+                  if o.instrument.symbol not in frozen and not (completion and o.side is not Side.BUY)]
         planned = {o.client_order_id for o in orders}
         stray = [r.client_order_id for r in self.oms.store.orders(OPEN) if r.client_order_id not in planned]
         if stray:
@@ -88,6 +95,7 @@ class OmsPlanner:
                               intents=[(i.instrument.symbol, i.side.value, i.quantity, i.reason) for i in plan.intents],
                               skipped=skipped, already_known=known)
         self.last = {"intents": len(plan.intents), "new_orders": len(fresh), "already_known": len(known),
+                     "completion": completion,
                      "skipped": skipped, "estimated_cash_after": str(plan.estimated_cash_after)}
         if frozen:
             self.last["frozen"] = sorted(frozen)
