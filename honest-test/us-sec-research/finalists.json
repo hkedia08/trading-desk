@@ -1,0 +1,1358 @@
+{
+  "created_utc": "2026-11-10T15:01:59.481738+00:00",
+  "preregistration_sha256": "218e9365a5cd8bd02c67e9cf27727e4cacabc731a67c703f05bce0b91e7fd26a",
+  "rule": "top 3 of F1,F2,F3,P1,C3,C4 by validation (2017-2022) excess Sharpe",
+  "finalists": [
+    "F3",
+    "F1",
+    "F2"
+  ],
+  "choices": {
+    "satellite": "F3",
+    "validation_sharpe": {
+      "F1": 0.6334659187791751,
+      "F2": 0.6277501302047009,
+      "F3": 0.6445249619154877,
+      "P1": 0.48872115162627144
+    }
+  },
+  "fp_start_signal": "2011-03-31",
+  "dev_equity_sha256": "5f1d960224f449d756cab46107b2db26dd86d7e4abc666a028e9ec00d76132d4",
+  "validation_sharpe": {
+    "F1": 0.6334659187791751,
+    "F2": 0.6277501302047009,
+    "F3": 0.6445249619154877,
+    "P1": 0.48872115162627144,
+    "C3": 0.6127361439118121,
+    "C4": 0.6255490434083992
+  },
+  "inputs": {
+    "stage": "dev",
+    "cutoff": "2022-12-30",
+    "irx": {
+      "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EIRX?period1=1041379200&period2=1793923200&interval=1d",
+      "fetched_at_utc": "2026-11-09T04:48:51.873572+00:00",
+      "first_date": "2003-01-02",
+      "last_date": "2026-11-05"
+    },
+    "etf_sources": {
+      "SPY": {
+        "first_date": "2003-01-02",
+        "last_date": "2026-11-05",
+        "bars": 6000,
+        "fetched_at_utc": "2026-11-09T04:50:47.036375+00:00",
+        "frame_sha256": "e7cbda49608636ee1f3cbaf98107891d267f38b1c6ff68b1001266fcb923bc32"
+      },
+      "IEF": {
+        "first_date": "2003-01-02",
+        "last_date": "2026-11-05",
+        "bars": 6000,
+        "fetched_at_utc": "2026-11-09T04:50:46.953685+00:00",
+        "frame_sha256": "1158718c39b8f9e1fddee23f19bf495f63c138f4867f468940c3fa9ef99d6063"
+      },
+      "BIL": {
+        "first_date": "2007-05-30",
+        "last_date": "2026-11-05",
+        "bars": 4892,
+        "fetched_at_utc": "2026-11-09T04:50:46.993897+00:00",
+        "frame_sha256": "d0ee7cfdb6199c9837004355c2fecfd59affbdf0d230367265ab6c27a30d8596"
+      }
+    },
+    "membership": {
+      "origin": "vendored",
+      "first_date": "1996-01-02",
+      "last_date": "2026-08-18",
+      "note": "dates after last_date carry the last known membership"
+    },
+    "window_tickers": 963,
+    "renames_applied": [
+      {
+        "old": "CA",
+        "new": "LIN",
+        "effective": "2018-11-06",
+        "evidence": "LIN date added 1992-07-01 precedes its first appearance 2018-11-06",
+        "strong": false
+      },
+      {
+        "old": "HRS",
+        "new": "LHX",
+        "effective": "2019-06-01",
+        "evidence": "LHX date added 2008-09-22 precedes its first appearance 2019-06-01",
+        "strong": true
+      },
+      {
+        "old": "TMK",
+        "new": "GL",
+        "effective": "2019-08-08",
+        "evidence": "GL date added 1989-04-30 precedes its first appearance 2019-08-08",
+        "strong": false
+      },
+      {
+        "old": "HCP",
+        "new": "PEAK",
+        "effective": "2019-11-05",
+        "evidence": "DOC date added 2008-03-31 precedes its first appearance 2024-03-04",
+        "strong": true
+      },
+      {
+        "old": "SYMC",
+        "new": "NLOK",
+        "effective": "2019-11-05",
+        "evidence": "GEN date added 2003-03-25 precedes its first appearance 2022-11-08",
+        "strong": true
+      },
+      {
+        "old": "CBS",
+        "new": "VIAC",
+        "effective": "2019-12-05",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false
+      },
+      {
+        "old": "BBT",
+        "new": "TFC",
+        "effective": "2019-12-09",
+        "evidence": "TFC date added 1997-12-04 precedes its first appearance 2019-12-09",
+        "strong": true
+      },
+      {
+        "old": "JEC",
+        "new": "J",
+        "effective": "2019-12-10",
+        "evidence": "J date added 2007-10-26 precedes its first appearance 2019-12-10",
+        "strong": true
+      },
+      {
+        "old": "UTX",
+        "new": "RTX",
+        "effective": "2020-04-03",
+        "evidence": "RTX date added 1957-03-04 precedes its first appearance 2020-04-03",
+        "strong": false
+      },
+      {
+        "old": "MYL",
+        "new": "VTRS",
+        "effective": "2020-11-17",
+        "evidence": "VTRS date added 2004-04-23 precedes its first appearance 2020-11-17",
+        "strong": true
+      },
+      {
+        "old": "WLTW",
+        "new": "WTW",
+        "effective": "2022-01-10",
+        "evidence": "WTW date added 2016-01-05 precedes its first appearance 2022-01-10",
+        "strong": true
+      },
+      {
+        "old": "VIAC",
+        "new": "PARA",
+        "effective": "2022-02-17",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false
+      },
+      {
+        "old": "BLL",
+        "new": "BALL",
+        "effective": "2022-05-10",
+        "evidence": "BALL date added 1984-10-31 precedes its first appearance 2022-05-10",
+        "strong": false
+      },
+      {
+        "old": "FB",
+        "new": "META",
+        "effective": "2022-06-09",
+        "evidence": "META date added 2013-12-23 precedes its first appearance 2022-06-09",
+        "strong": true
+      },
+      {
+        "old": "ANTM",
+        "new": "ELV",
+        "effective": "2022-06-28",
+        "evidence": "ELV date added 2002-07-25 precedes its first appearance 2022-06-28",
+        "strong": true
+      },
+      {
+        "old": "NLOK",
+        "new": "GEN",
+        "effective": "2022-11-08",
+        "evidence": "GEN date added 2003-03-25 precedes its first appearance 2022-11-08",
+        "strong": true
+      },
+      {
+        "old": "PKI",
+        "new": "RVTY",
+        "effective": "2023-05-16",
+        "evidence": "RVTY date added 1985-05-31 precedes its first appearance 2023-05-16",
+        "strong": false
+      },
+      {
+        "old": "RE",
+        "new": "EG",
+        "effective": "2023-07-10",
+        "evidence": "EG date added 2017-06-19 precedes its first appearance 2023-07-10",
+        "strong": true
+      },
+      {
+        "old": "ABC",
+        "new": "COR",
+        "effective": "2023-08-30",
+        "evidence": "COR date added 2001-08-30 precedes its first appearance 2023-08-30",
+        "strong": true
+      },
+      {
+        "old": "PEAK",
+        "new": "DOC",
+        "effective": "2024-03-04",
+        "evidence": "DOC date added 2008-03-31 precedes its first appearance 2024-03-04",
+        "strong": true
+      },
+      {
+        "old": "FLT",
+        "new": "CPAY",
+        "effective": "2024-03-25",
+        "evidence": "CPAY date added 2018-06-20 precedes its first appearance 2024-03-25",
+        "strong": true
+      },
+      {
+        "old": "MMC",
+        "new": "MRSH",
+        "effective": "2026-01-14",
+        "evidence": "MRSH date added 1987-08-31 precedes its first appearance 2026-01-14",
+        "strong": false
+      },
+      {
+        "old": "BK",
+        "new": "BNY",
+        "effective": "2026-05-21",
+        "evidence": "BNY date added 1995-03-31 precedes its first appearance 2026-05-21",
+        "strong": false
+      },
+      {
+        "old": "SATS",
+        "new": "ECHO",
+        "effective": "2026-06-24",
+        "evidence": "ECHO date added 2026-03-23 precedes its first appearance 2026-06-24",
+        "strong": true
+      },
+      {
+        "old": "EQR",
+        "new": "VMRK",
+        "effective": "2026-08-18",
+        "evidence": "VMRK date added 2001-12-03 precedes its first appearance 2026-08-18",
+        "strong": true
+      }
+    ],
+    "renames_skipped": [
+      {
+        "old": "PARA",
+        "new": "PSKY",
+        "effective": "2025-08-08",
+        "evidence": "PSKY date added 1994-09-30 precedes its first appearance 2025-08-08",
+        "strong": false,
+        "reason": "old ticker still has Yahoo history"
+      }
+    ],
+    "stock_symbols_requested": 939,
+    "stock_fetch_failures": [
+      {
+        "symbol": "AABA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABKFQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABMD",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ABS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ACAS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ACS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ADS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AET",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AGN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AKS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ALTR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ALXN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AMCC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ANDV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ANDW",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ANRZQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ANSS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "APCC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "APOL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ARG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ARNC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ASN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ATGE",
+        "error": "ValueError: No adjusted close for ATGE; cannot fabricate total returns."
+      },
+      {
+        "symbol": "ATVI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AVB",
+        "error": "ValueError: No adjusted close for AVB; cannot fabricate total returns."
+      },
+      {
+        "symbol": "AVP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AW",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "AYE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BCR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BDK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BHGE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BIG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BJS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BLS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BMC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BMET",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BMS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BNI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BOL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BRCM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BRL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BSC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BTUUQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "BXLT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CBE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CBH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CBSS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CCE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CCTYQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CDAY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CELG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CEPH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CERN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CFC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CFN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CHIR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CHK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CIN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CITGQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CMA",
+        "error": "ValueError: No adjusted close for CMA; cannot fabricate total returns."
+      },
+      {
+        "symbol": "CMCSK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CMVT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CMX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "COG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "COL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "COV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CPGX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CTB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CTL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CTLT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CTRA",
+        "error": "ValueError: No adjusted close for CTRA; cannot fabricate total returns."
+      },
+      {
+        "symbol": "CTX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CTXS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CVC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CVG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CVH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "CXO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DAY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DCNAQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DDR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DF",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DFS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DISCA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DISCK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DISH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DJ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DNB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DNR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DRE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DTV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "DWDP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "EA",
+        "error": "ValueError: No adjusted close for EA; cannot fabricate total returns."
+      },
+      {
+        "symbol": "EDS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "EKDKQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ENDP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "EOP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ESRX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ESV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ETFC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "EVHC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FBHS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FDC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FDO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FI",
+        "error": "ValueError: No adjusted close for FI; cannot fabricate total returns."
+      },
+      {
+        "symbol": "FII",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FLIR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FRC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FRX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FSH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FSL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "FTR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GAS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GDW",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GGP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GMCR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GPS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "GR",
+        "error": "ValueError: No adjusted close for GR; cannot fabricate total returns."
+      },
+      {
+        "symbol": "GTW",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HAR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HBI",
+        "error": "ValueError: No adjusted close for HBI; cannot fabricate total returns."
+      },
+      {
+        "symbol": "HCBK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HCR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HES",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HET",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HFC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HMA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HNZ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HOLX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HOT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HPC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HSH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "HSP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "IAC",
+        "error": "ValueError: No adjusted close for IAC; cannot fabricate total returns."
+      },
+      {
+        "symbol": "IGT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "IPG",
+        "error": "ValueError: No adjusted close for IPG; cannot fabricate total returns."
+      },
+      {
+        "symbol": "JCP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JNPR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JNS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JNY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JOY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "JWN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "K",
+        "error": "ValueError: No adjusted close for K; cannot fabricate total returns."
+      },
+      {
+        "symbol": "KATE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KMG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KORS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KRB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KRFT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KRI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KSE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KSU",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "KVUE",
+        "error": "ValueError: No adjusted close for KVUE; cannot fabricate total returns."
+      },
+      {
+        "symbol": "LEG",
+        "error": "ValueError: No adjusted close for LEG; cannot fabricate total returns."
+      },
+      {
+        "symbol": "LEHMQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LLL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LLTC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LSI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LVLT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "LXK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MDP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MEE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MEL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MER",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MERQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MFE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MHS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MIL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MJN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MNK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MOLX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MON",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MRO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MTLQQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MWV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MWW",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MXIM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "MYG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NAV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NBL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NCC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NCR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NFB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NLSN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NOVL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NSM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NVLS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "NYX",
+        "error": "ValueError: No adjusted close for NYX; cannot fabricate total returns."
+      },
+      {
+        "symbol": "ODP",
+        "error": "ValueError: No adjusted close for ODP; cannot fabricate total returns."
+      },
+      {
+        "symbol": "OMX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PBCT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PBG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PCP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PDCO",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PETM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PGL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PGN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PLL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PMCS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PTV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "PXD",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "QEP",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "QLGC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "QRVO",
+        "error": "ValueError: No adjusted close for QRVO; cannot fabricate total returns."
+      },
+      {
+        "symbol": "RAI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RBK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RDC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RHT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "ROH",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RRD",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RSHCQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RTN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "RX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SAF",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SBL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SCG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SEBL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SEE",
+        "error": "ValueError: No adjusted close for SEE; cannot fabricate total returns."
+      },
+      {
+        "symbol": "SFA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SIAL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SIVB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SLR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SNI",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SNV",
+        "error": "ValueError: No adjusted close for SNV; cannot fabricate total returns."
+      },
+      {
+        "symbol": "SOV",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SRCL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "STJ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "STR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SUNEQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SVU",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SWN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "SWY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TEG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TGNA",
+        "error": "ValueError: No adjusted close for TGNA; cannot fabricate total returns."
+      },
+      {
+        "symbol": "TIE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TIF",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TIN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TLAB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TRB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TSG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TSS",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWTR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TWX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "TXU",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "UVN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VAR",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VIAB",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "VSTNQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WAMUQ",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WBA",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WBD",
+        "error": "ValueError: No adjusted close for WBD; cannot fabricate total returns."
+      },
+      {
+        "symbol": "WCG",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WFM",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WFT",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WIN",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WPX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WRK",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WWY",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WYE",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "WYND",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "X",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "XEC",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "XL",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "XLNX",
+        "error": "HTTPError: HTTP Error 404: Not Found"
+      },
+      {
+        "symbol": "XTO",
+        "error": "ValueError: No adjusted close for XTO; cannot fabricate total returns."
+      }
+    ],
+    "stock_frame_sha256": "54115d35c2d0a943651e08a050cd13be96a12e2b2ed75a0be4ae7727a975637e",
+    "load_seconds": 1134.8,
+    "tiingo_used": 123,
+    "tiingo_candidates": 136,
+    "ciks_mapped": 773,
+    "manifest_sha256": "ce4f259108c4f6dee7cbba43395cd1839576211ee7e12d7ade971794562e901a",
+    "load_seconds_total": 1175.4
+  },
+  "code_sha256": {
+    "us_sec_research.py": "663e0fb769ef8d6953a5eda4acb5f0036d53b20f6db7155ccfbcdbabb8f2350d",
+    "us_sec_data.py": "cf41bd804ffea51b10f59533deb26c8fb53b2e1556788b30545c9ef6f3623f0a",
+    "us_strategy_research.py": "8a6b323490f4faf4129ce784571f3d783956b8986e71d9a006271692486a8816",
+    "momentum_improvements.py": "d84573b088b65693d7523bc0c2f88faabe5183ea94e9f16720cf091fc8b73257",
+    "momentum_portfolio.py": "b6ce377840eca332bf9ded782e099eb99d073a8ea5b5db271e3e7ed3140488b3",
+    "sec_edgar.py": "70c285bdc1dd160303fa74442ef9841d100a422b1311dbc51e823c17c4258b24",
+    "tiingo.py": "07e9b531140480043064aed55bb578e6edb990d08ff75a3be6eb57bc6ed09140",
+    "sp500.py": "7b6a3c9cab0551d07ae7930434b7ed61585dec6e6a909a2bb9c9a024d9027b36"
+  },
+  "manifest_sha256": "ce4f259108c4f6dee7cbba43395cd1839576211ee7e12d7ade971794562e901a",
+  "runtime_seconds": 1310.3
+}
