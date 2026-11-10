@@ -1206,3 +1206,27 @@ On the one-time 2023-01-03 – 2026-11-05 holdout:
 (delisted names lack free data), so pre-2023 stock results are survivor-flattered. SEC-fundamental
 variants were not run (no `TS_SEC_CONTACT`). See
 [`us-strategy-research/README.md`](us-strategy-research/README.md).
+
+## U.S. SEC-fundamentals addendum (10 November 2026; 9 new trials, DSR count now 101)
+
+Pre-registered follow-up with SEC point-in-time fundamentals (by 10-K filing date) and Tiingo prices for
+delisted S&P 500 members. Candidates:
+
+* gross profitability (Novy-Marx);
+* a quality composite;
+* momentum + quality;
+* PEAD (3-day earnings-announcement return around the 8-K Item 2.02 filing);
+* 70/30 and 50/50 SPY-core combos;
+* Tiingo-filled re-runs of the 9 November finalists.
+
+Tiingo raised point-in-time price coverage from 73.6% to 89.2% (2010–16), 88.5% to 97.0% (2017–22)
+and 97.0% to 99.6% (2023–26).
+
+Finalists were frozen on 2017–2022: F3 momentum + GP/A, F1 GP/A, F2 quality. On the 2023–2026
+**second look** (already used once):
+* SPY TR returned +101.0% (Sharpe 1.00);
+* the best finalist, F3, returned +62.4% (Sharpe 0.59, DSR 0.51);
+* the best strategy overall, C3 70% SPY + 30% F3, returned +88.9% (DSR 0.73).
+
+**Nothing passed; keep SPY.** Filling the survivorship gap slightly lowered the earlier finalists'
+pre-2023 results. See [`us-sec-research/README.md`](us-sec-research/README.md).
