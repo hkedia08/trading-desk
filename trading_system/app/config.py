@@ -80,6 +80,12 @@ def _dec(value: Any, where: str) -> Decimal:
         raise AppConfigError(f"{where}: not a number: {value!r}") from exc
 
 
+def _bool(value: Any, where: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    raise AppConfigError(f"{where}: expected true or false, got {value!r}")
+
+
 def load_app_config(environment: str, market: Market, *, user_file: str | Path | None = None) -> MarketAppConfig:
     env = "paper" if environment in ("paper", "backtest") else environment
     packaged = PACKAGED_DIR / f"{env}.toml"
@@ -93,8 +99,10 @@ def load_app_config(environment: str, market: Market, *, user_file: str | Path |
     if user_file:
         path = Path(user_file).expanduser()
         overlay = _read(path)
-        for key in overlay:
-            base_dir[key] = path.parent
+        for key, section in overlay.items():
+            # Relative paths (risk_config) resolve against the file that set them.
+            if isinstance(section, Mapping) and "risk_config" in section:
+                base_dir[key] = path.parent
         _deep_merge(data, overlay)
         source += f" + {path}"
     section = data.get(market.value)
@@ -125,7 +133,13 @@ def _build(market: Market, s: Mapping[str, Any], base: Path, source: str) -> Mar
             max_gross_weight=Decimal("1"),
             liquidate_unlisted=bool(p.get("liquidate_unlisted", True)),
             cost_reserve_bps=_dec(p.get("cost_reserve_bps", "50"), f"{where}.planner.cost_reserve_bps"),
+            fractional_shares=_bool(p.get("fractional_shares", False), f"{where}.planner.fractional_shares"),
+            qty_step=_dec(p.get("qty_step", "0.000001"), f"{where}.planner.qty_step"),
+            fractional_min_notional=_dec(p.get("fractional_min_notional", "1"),
+                                         f"{where}.planner.fractional_min_notional"),
         )
+        if planner.fractional_shares and market is Market.IN:
+            raise AppConfigError(f"{where}.planner.fractional_shares: NSE equities trade in whole shares only")
         risk_path = Path(str(s["risk_config"]))
         mp = s.get("max_participation")
         cfg = MarketAppConfig(

@@ -354,7 +354,8 @@ class Production:
             r["market"] = market
             r["currency"] = (o.get("instrument") or {}).get("currency") or CURRENCY.get(market, "")
             r["side"] = o.get("side")
-            r["quantity"] = o.get("quantity")
+            q = o.get("quantity")
+            r["quantity"] = num(q) if isinstance(q, str) else q  # fractional shares are JSON strings
             r["order_type"] = o.get("order_type")
             r["limit_price"] = o.get("limit_price")
             r["order_created_at"] = o.get("created_at") or r["created_at"]

@@ -6,6 +6,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from trading_system.core.quantity import format_quantity
+
 IST = ZoneInfo("Asia/Kolkata")
 SYMBOLS = {"INR": "₹", "USD": "$"}
 
@@ -37,6 +39,17 @@ def number(value: Any, digits: int = 2, *, indian: bool = False) -> str:
     integer = group_indian(integer) if indian else f"{int(integer):,}"
     return sign + integer + (f".{frac}" if frac else "")
 
+
+
+def qty(value: Any, *, indian: bool = False) -> str:
+    """Share quantity: whole shares as integers, fractional shares with up to 6 decimals."""
+    text = format_quantity(value)
+    if text == "—":
+        return text
+    sign = "-" if text.startswith("-") else ""
+    whole, _, frac = text.lstrip("-").partition(".")
+    whole = group_indian(whole) if indian else f"{int(whole):,}"
+    return sign + whole + (f".{frac}" if frac else "")
 
 def money(value: Any, currency: str = "INR", digits: int = 2, *, signed: bool = False) -> str:
     try:
@@ -180,6 +193,6 @@ def tone(value: Any, eps: float = 1e-9) -> str:
 
 
 FILTERS = {
-    "money": money, "compact": compact, "pct": pct, "num": number, "ist": ist, "ist_short": ist_short,
+    "money": money, "compact": compact, "pct": pct, "num": number, "qty": qty, "ist": ist, "ist_short": ist_short,
     "day": day, "ago": ago, "dur": duration_ms, "tone": tone,
 }

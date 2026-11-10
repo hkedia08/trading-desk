@@ -33,7 +33,7 @@
         <td><b>{{ p.symbol }}</b>{% if p.isin %}<div class="tiny muted">{{ p.isin }}</div>{% endif %}</td>
         <td><span class="tag tag-{{ p.kind|lower }}">{{ p.kind }}</span></td>
         <td class="small">{{ p.strategy }}</td>
-        <td class="r num">{{ p.quantity|num(0, indian=a.currency == "INR") }}</td>
+        <td class="r num">{{ p.quantity|qty(indian=a.currency == "INR") }}</td>
         <td class="r num">{{ p.avg_cost|money(a.currency) }}</td>
         <td class="r num" title="{{ p.price_source }} · {{ p.last_as_of }}">{{ p.last|money(a.currency) }}<div class="tiny muted">{{ p.last_as_of|day }}</div></td>
         <td class="r num" data-sort="{{ p.market_value }}">{{ p.market_value|money(a.currency, 0) }}</td>

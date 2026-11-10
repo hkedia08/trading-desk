@@ -58,7 +58,7 @@
     <thead><tr><th>Market</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th>Type</th><th>Fills at open of</th><th>Created (IST)</th><th>Risk</th><th>Status</th></tr></thead>
     <tbody>{% for o in pending %}
       <tr><td>{{ ui.market_tag(o.market) }}</td><td><b>{{ o.symbol }}</b></td><td><span class="side side-{{ (o.side or '')|lower }}">{{ o.side }}</span></td>
-        <td class="r num">{{ o.quantity }}</td><td>{{ o.order_type }}</td><td>{{ o.fill_day|day if o.fill_day else "next session" }}</td>
+        <td class="r num">{{ o.quantity|qty }}</td><td>{{ o.order_type }}</td><td>{{ o.fill_day|day if o.fill_day else "next session" }}</td>
         <td>{{ o.order_created_at|ist_short }}</td><td>{% if o.decision %}{{ ui.chip("approved" if o.decision.approved else "rejected") }}{% else %}—{% endif %}</td><td>{{ ui.chip(o.status) }}</td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}{{ ui.empty("No pending orders", "Nothing is waiting for the next open.") }}{% endif %}
@@ -73,8 +73,8 @@
     {% for o in orders %}
       <tr class="row-toggle" tabindex="0">
         <td class="caret">▸</td><td data-sort="{{ o.order_created_at }}">{{ o.order_created_at|ist_short }}</td><td>{{ ui.market_tag(o.market) }}</td><td class="small">{{ o.strategy_id }}</td>
-        <td><b>{{ o.symbol }}</b></td><td><span class="side side-{{ (o.side or '')|lower }}">{{ o.side }}</span></td><td class="r num">{{ o.quantity }}</td>
-        <td class="r num">{{ o.filled_qty }}</td><td class="r num">{{ o.avg_fill_price|money(o.currency) if o.avg_fill_price else "—" }}</td>
+        <td><b>{{ o.symbol }}</b></td><td><span class="side side-{{ (o.side or '')|lower }}">{{ o.side }}</span></td><td class="r num">{{ o.quantity|qty }}</td>
+        <td class="r num">{{ o.filled_qty|qty }}</td><td class="r num">{{ o.avg_fill_price|money(o.currency) if o.avg_fill_price else "—" }}</td>
         <td>{{ ui.chip(o.status) }}</td><td class="small muted" data-sort="{{ o.updated_at }}">{{ o.updated_at|ago }}</td>
       </tr>
       <tr class="row-detail"><td></td><td colspan="10">
@@ -92,7 +92,7 @@
             <h5>Risk decision</h5>
             {% if o.decision %}{{ ui.chip("approved" if o.decision.approved else "rejected") }} <span class="muted small">{{ o.decision.ts|ist }}</span>
               <ul class="small">{% for r in o.decision.reasons %}<li>{{ r }}</li>{% endfor %}{% for w in o.decision.warnings %}<li class="warn">⚠ {{ w }}</li>{% endfor %}</ul>
-              {% if o.decision.adjusted %}<div class="small">adjusted quantity: {{ o.decision.adjusted }}</div>{% endif %}
+              {% if o.decision.adjusted %}<div class="small">adjusted quantity: {{ o.decision.adjusted|qty }}</div>{% endif %}
             {% else %}<p class="muted small">no risk audit record</p>{% endif %}
             <h5>OMS</h5>
             <dl class="kv small"><dt>client id</dt><dd class="mono">{{ o.client_order_id }}</dd><dt>broker id</dt><dd class="mono">{{ o.broker_order_id or "—" }}</dd>
@@ -114,7 +114,7 @@
     <thead><tr><th>Filled (IST)</th><th>Market</th><th>Strategy</th><th>Symbol</th><th>Side</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Notional</th><th class="r">Fees</th><th class="r">Realized P&amp;L</th></tr></thead>
     <tbody>{% for f in fills %}
       <tr><td data-sort="{{ f.filled_at }}">{{ f.filled_at|ist_short }}</td><td>{{ ui.market_tag(f.market) }}</td><td class="small">{{ f.strategy_id or "—" }}</td><td><b>{{ f.symbol }}</b></td>
-        <td><span class="side side-{{ f.side|lower }}">{{ f.side }}</span></td><td class="r num">{{ f.quantity }}</td><td class="r num">{{ f.price|money(f.currency) }}</td>
+        <td><span class="side side-{{ f.side|lower }}">{{ f.side }}</span></td><td class="r num">{{ f.quantity|qty }}</td><td class="r num">{{ f.price|money(f.currency) }}</td>
         <td class="r num" data-sort="{{ f.notional }}">{{ f.notional|money(f.currency, 0) }}</td>
         <td class="r num" data-sort="{{ f.fees }}" title="{% for k, v in (f.fee_items or {}).items() %}{{ k }}: {{ v }}&#10;{% endfor %}">{{ f.fees|money(f.currency) }}{% if f.fee_items %} <span class="info-dot">i</span>{% endif %}</td>
         <td class="r num" data-sort="{{ f.realized_pnl }}">{{ ui.signed(f.realized_pnl, f.currency) }}</td></tr>

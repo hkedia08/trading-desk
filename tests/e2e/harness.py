@@ -59,6 +59,7 @@ class Harness:
     crash_after_submits: int | None = None
     notifier: MemoryNotifier = field(default_factory=MemoryNotifier)
     last_components: Components | None = None
+    app_overlay: Path | None = None  # user app-config TOML merged over the packaged paper.toml
 
     def __post_init__(self) -> None:
         self.settings: Settings = load_settings("paper", environ=env_for(self.home))
@@ -70,7 +71,7 @@ class Harness:
 
     # ------------------------------------------------------------------ wiring
     def factory(self, settings: Settings, market: Market, session_date: date | None = None) -> Components:
-        app = load_app_config("paper", market)
+        app = load_app_config("paper", market, user_file=self.app_overlay)
         provider = self.fx.provider(self.failures)
         components = assemble(app, settings, reconciled=self.wrap_provider(provider), scan=None,
                               universe=self.universe(), clock=self.clock, symbol_changes=self.symbol_changes,
@@ -111,7 +112,7 @@ class Harness:
     def broker(self) -> Any:
         from trading_system.broker.paper import PaperBroker
 
-        app = load_app_config("paper", self.market)
+        app = load_app_config("paper", self.market, user_file=self.app_overlay)
         return PaperBroker(self.paths.broker_db, market=self.market, initial_cash=app.initial_cash,
                            account_id=app.account_id, clock=self.clock)
 
