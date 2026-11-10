@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from trading_system.core.models import OrderStatus, Side, TradingMode
+from trading_system.core.quantity import Quantity, format_quantity, quantity_json
 
 from ..broker.rounding import money
 from ..broker.serialization import to_jsonable
@@ -27,7 +28,7 @@ ZERO = Decimal("0")
 @dataclass(frozen=True)
 class StatementPosition:
     symbol: str
-    quantity: int
+    quantity: Quantity
     avg_cost: Decimal
     mark: Decimal
     market_value: Decimal
@@ -40,7 +41,7 @@ class StatementFill:
     client_order_id: str
     symbol: str
     side: str
-    quantity: int
+    quantity: Quantity
     price: Decimal
     fees: Decimal
     realized_pnl: Decimal
@@ -113,7 +114,8 @@ class EodStatement:
                       "Estimated notional = remaining quantity x session close (fills happen at the next open).",
                       "", "| Order | Symbol | Side | Qty | Filled | Type | Status | Est. price | Est. notional |",
                       "|---|---|---|---:|---:|---|---|---:|---:|"]
-            lines += [f"| {o['client_order_id']} | {o['symbol']} | {o['side']} | {o['quantity']} | {o['filled']}"
+            lines += [f"| {o['client_order_id']} | {o['symbol']} | {o['side']}"
+                      f" | {format_quantity(o['quantity'])} | {format_quantity(o['filled'])}"
                       f" | {o.get('order_type') or ''} | {o['status']} | {o.get('est_price') or '-'}"
                       f" | {o.get('est_notional') or '-'} |" for o in self.orders]
             lines.append("")
@@ -128,13 +130,15 @@ class EodStatement:
         if self.fills:
             lines += ["## Fills", "", "| Time | Order | Symbol | Side | Qty | Price | Fees | Realized |",
                       "|---|---|---|---|---:|---:|---:|---:|"]
-            lines += [f"| {f.filled_at.isoformat()} | {f.client_order_id} | {f.symbol} | {f.side} | {f.quantity}"
+            lines += [f"| {f.filled_at.isoformat()} | {f.client_order_id} | {f.symbol} | {f.side}"
+                      f" | {format_quantity(f.quantity)}"
                       f" | {f.price} | {f.fees} | {f.realized_pnl} |" for f in self.fills]
             lines.append("")
         lines += ["## Positions", ""]
         if self.positions:
             lines += ["| Symbol | Qty | Avg cost | Mark | Value | Unrealized |", "|---|---:|---:|---:|---:|---:|"]
-            lines += [f"| {p.symbol} | {p.quantity} | {p.avg_cost} | {p.mark}{'' if p.marked else ' (cost)'}"
+            lines += [f"| {p.symbol} | {format_quantity(p.quantity)} | {p.avg_cost}"
+                      f" | {p.mark}{'' if p.marked else ' (cost)'}"
                       f" | {p.market_value} | {p.unrealized_pnl} |" for p in self.positions]
         else:
             lines.append("No open positions.")
@@ -196,8 +200,9 @@ def build_statement(store: OmsStore, session_date: date, *, tz: tzinfo = UTC,
         pending = o.status in PENDING_STATUSES
         plan = plan_date_of(o.client_order_id)
         rows.append({"client_order_id": o.client_order_id, "strategy_id": o.order.strategy_id,
-                     "symbol": symbol, "side": o.order.side.value, "quantity": o.order.quantity,
-                     "filled": o.filled_quantity, "status": o.status.value, "pending": pending,
+                     "symbol": symbol, "side": o.order.side.value,
+                     "quantity": quantity_json(o.order.quantity), "filled": quantity_json(o.filled_quantity),
+                     "status": o.status.value, "pending": pending,
                      "order_type": o.order.order_type.value,
                      "plan_date": None if plan is None else plan.isoformat(),
                      "est_price": None if price is None else str(price),

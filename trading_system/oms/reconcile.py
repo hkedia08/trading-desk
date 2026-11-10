@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from trading_system.core.models import AccountSnapshot, Position
+from trading_system.core.quantity import Quantity, as_quantity
 
 from ..broker.serialization import to_jsonable
 
@@ -15,14 +16,14 @@ from ..broker.serialization import to_jsonable
 @dataclass(frozen=True)
 class PositionDiscrepancy:
     symbol: str
-    broker_quantity: int
-    ledger_quantity: int
+    broker_quantity: Quantity
+    ledger_quantity: Quantity
     broker_avg_cost: Decimal | None
     ledger_avg_cost: Decimal | None
 
     @property
-    def difference(self) -> int:
-        return self.broker_quantity - self.ledger_quantity
+    def difference(self) -> Quantity:
+        return as_quantity(self.broker_quantity - self.ledger_quantity)
 
 
 @dataclass(frozen=True)

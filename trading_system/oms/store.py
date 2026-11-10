@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from trading_system.core.models import (
@@ -22,6 +22,7 @@ from trading_system.core.models import (
     Position,
     Side,
 )
+from trading_system.core.quantity import Quantity, as_quantity, floor_quantity, quantity_json
 
 from ..broker.serialization import (
     canonical_json,
@@ -43,7 +44,7 @@ class OmsOrder:
     order: Order
     status: OrderStatus
     broker_order_id: str | None
-    filled_quantity: int
+    filled_quantity: Quantity
     avg_fill_price: Decimal | None
     attempts: int
     last_error: str | None
@@ -56,8 +57,8 @@ class OmsOrder:
         return self.order.client_order_id
 
     @property
-    def remaining(self) -> int:
-        return self.order.quantity - self.filled_quantity
+    def remaining(self) -> Quantity:
+        return as_quantity(self.order.quantity - self.filled_quantity)
 
 
 @dataclass(frozen=True)
@@ -194,7 +195,7 @@ class OmsStore:
         (order_json, status, broker_id, filled, avg, attempts, err, reasons, created, updated) = row
         return OmsOrder(
             order=order_from_dict(json.loads(str(order_json))), status=OrderStatus(str(status)),
-            broker_order_id=None if broker_id is None else str(broker_id), filled_quantity=int(str(filled)),
+            broker_order_id=None if broker_id is None else str(broker_id), filled_quantity=as_quantity(filled),
             avg_fill_price=None if avg is None else Decimal(str(avg)), attempts=int(str(attempts)),
             last_error=None if err is None else str(err), reasons=tuple(json.loads(str(reasons))),
             created_at=datetime.fromisoformat(str(created)), updated_at=datetime.fromisoformat(str(updated)))
@@ -334,7 +335,7 @@ class OmsStore:
             for p in account.positions:
                 if p.quantity:
                     conn.execute("INSERT INTO ledger_positions VALUES (?,?,?,?)",
-                                 (p.instrument.symbol, canonical_json(p.instrument), p.quantity,
+                                 (p.instrument.symbol, canonical_json(p.instrument), quantity_json(p.quantity),
                                   str(p.avg_cost)))
             for key, value in (("cash", str(account.cash)), ("currency", account.currency),
                                ("seeded_at", account.as_of.isoformat()), ("account_id", account.account_id)):
@@ -347,7 +348,7 @@ class OmsStore:
     def ledger_positions(self) -> list[Position]:
         rows = self._conn.execute("SELECT instrument_json, quantity, avg_cost FROM ledger_positions"
                                   " WHERE quantity != 0 ORDER BY symbol").fetchall()
-        return [Position(instrument_from_dict(json.loads(r[0])), int(r[1]), Decimal(r[2])) for r in rows]
+        return [Position(instrument_from_dict(json.loads(r[0])), as_quantity(r[1]), Decimal(r[2])) for r in rows]
 
     def has_fill(self, key: str) -> bool:
         return self._conn.execute("SELECT 1 FROM fills WHERE fill_key=?", (key,)).fetchone() is not None
@@ -362,35 +363,37 @@ class OmsStore:
             symbol = fill.instrument.symbol
             row = conn.execute("SELECT quantity, avg_cost, instrument_json FROM ledger_positions"
                                " WHERE symbol=?", (symbol,)).fetchone()
-            held, avg = (0, ZERO) if row is None else (int(row[0]), Decimal(row[1]))
+            held, avg = (0, ZERO) if row is None else (as_quantity(row[0]), Decimal(row[1]))
             instrument: Instrument = fill.instrument if row is None else instrument_from_dict(json.loads(row[2]))
             notional = Decimal(fill.quantity) * fill.price
             cash = self.ledger_cash()
             realized = ZERO
             if fill.side is Side.BUY:
-                new_qty = held + fill.quantity
+                new_qty = as_quantity(held + fill.quantity)
                 avg = (avg * held + notional) / new_qty if new_qty else ZERO
                 cash -= notional + fill.fees
             else:
-                new_qty = held - fill.quantity
+                new_qty = as_quantity(held - fill.quantity)
                 realized = (fill.price - avg) * fill.quantity
                 cash += notional - fill.fees
                 if new_qty == 0:
                     avg = ZERO
             conn.execute("INSERT OR REPLACE INTO ledger_positions VALUES (?,?,?,?)",
-                         (symbol, canonical_json(instrument), new_qty, str(avg.quantize(Decimal("0.000001")))))
+                         (symbol, canonical_json(instrument), quantity_json(new_qty),
+                          str(avg.quantize(Decimal("0.000001")))))
             conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)", (str(cash),))
-            filled = record.filled_quantity + fill.quantity
+            filled = as_quantity(record.filled_quantity + fill.quantity)
             prev_avg = record.avg_fill_price or ZERO
             new_avg = (prev_avg * record.filled_quantity + notional) / filled
             conn.execute("UPDATE orders SET filled_qty=?, avg_fill_price=?, updated_at=? WHERE client_order_id=?",
-                         (filled, str(new_avg.quantize(Decimal("0.000001"))), self._clock().isoformat(),
+                         (quantity_json(filled), str(new_avg.quantize(Decimal("0.000001"))), self._clock().isoformat(),
                           fill.client_order_id))
             conn.execute(
                 "INSERT INTO fills (fill_key, client_order_id, broker_order_id, instrument_json, side, quantity,"
                 " price, fees, filled_at, realized_pnl, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (key, fill.client_order_id, fill.broker_order_id, canonical_json(fill.instrument),
-                 fill.side.value, fill.quantity, str(fill.price), str(fill.fees), fill.filled_at.isoformat(),
+                 fill.side.value, quantity_json(fill.quantity), str(fill.price), str(fill.fees),
+                 fill.filled_at.isoformat(),
                  str(realized), self._clock().isoformat()))
         return LedgerFill(key, replace(fill), realized)
 
@@ -398,7 +401,7 @@ class OmsStore:
         rows = self._conn.execute(
             "SELECT fill_key, client_order_id, broker_order_id, instrument_json, side, quantity, price, fees,"
             " filled_at, realized_pnl FROM fills ORDER BY seq").fetchall()
-        return [LedgerFill(r[0], Fill(r[1], r[2], instrument_from_dict(json.loads(r[3])), Side(r[4]), int(r[5]),
+        return [LedgerFill(r[0], Fill(r[1], r[2], instrument_from_dict(json.loads(r[3])), Side(r[4]), as_quantity(r[5]),
                                       Decimal(r[6]), Decimal(r[7]), datetime.fromisoformat(r[8])),
                            Decimal(r[9])) for r in rows]
 
@@ -426,20 +429,23 @@ class OmsStore:
         with self.transaction() as conn:
             if self.has_adjustment(key):
                 return None
-            row = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?", (symbol,)).fetchone()
-            qty, avg = (0, ZERO) if row is None else (int(row[0]), Decimal(row[1]))
+            row = conn.execute("SELECT quantity, avg_cost, instrument_json FROM ledger_positions WHERE symbol=?",
+                               (symbol,)).fetchone()
+            qty, avg = (0, ZERO) if row is None else (as_quantity(row[0]), Decimal(row[1]))
             exact = Decimal(qty) * ratio
-            new_qty = int(exact.to_integral_value(rounding=ROUND_FLOOR))
+            # Whole-share holdings: floor + cash-in-lieu; fractional holdings keep the fraction (to qty_step).
+            new_qty = 0 if row is None else floor_quantity(exact, instrument_from_dict(json.loads(row[2])))
             cash_in_lieu = (exact - new_qty) * price
             cash_in_lieu = cash_in_lieu.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else ZERO
             if row is not None:
                 conn.execute("UPDATE ledger_positions SET quantity=?, avg_cost=? WHERE symbol=?",
-                             (new_qty, str(new_avg), symbol))
+                             (quantity_json(new_qty), str(new_avg), symbol))
             conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)",
                          (str(self.ledger_cash() + cash_in_lieu),))
             payload: dict[str, object] = {"key": key, "kind": "split", "symbol": symbol, "ratio": str(ratio),
-                                          "old_quantity": qty, "new_quantity": new_qty, "old_avg_cost": str(avg),
+                                          "old_quantity": quantity_json(qty), "new_quantity": quantity_json(new_qty),
+                                          "old_avg_cost": str(avg),
                                           "new_avg_cost": str(new_avg), "cash_in_lieu": str(cash_in_lieu)}
             self._record_adjustment(conn, key, "split", symbol, payload)
         return payload
@@ -450,11 +456,12 @@ class OmsStore:
             if self.has_adjustment(key):
                 return None
             row = conn.execute("SELECT quantity FROM ledger_positions WHERE symbol=?", (symbol,)).fetchone()
-            qty = 0 if row is None else int(row[0])
+            qty = 0 if row is None else as_quantity(row[0])
             credit = (Decimal(qty) * amount_per_share).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)", (str(self.ledger_cash() + credit),))
-            payload: dict[str, object] = {"key": key, "kind": "dividend", "symbol": symbol, "quantity": qty,
-                                          "amount_per_share": str(amount_per_share), "credit": str(credit)}
+            payload: dict[str, object] = {"key": key, "kind": "dividend", "symbol": symbol,
+                                          "quantity": quantity_json(qty), "amount_per_share": str(amount_per_share),
+                                          "credit": str(credit)}
             self._record_adjustment(conn, key, "dividend", symbol, payload)
         return payload
 
@@ -464,18 +471,18 @@ class OmsStore:
             if self.has_adjustment(key):
                 return None
             row = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?", (old,)).fetchone()
-            qty = 0 if row is None else int(row[0])
+            qty = 0 if row is None else as_quantity(row[0])
             if row is not None:
                 existing = conn.execute("SELECT quantity, avg_cost FROM ledger_positions WHERE symbol=?",
                                         (new.symbol,)).fetchone()
-                q2, a2 = (0, ZERO) if existing is None else (int(existing[0]), Decimal(existing[1]))
-                total = qty + q2
+                q2, a2 = (0, ZERO) if existing is None else (as_quantity(existing[0]), Decimal(existing[1]))
+                total = as_quantity(qty + q2)
                 avg = ((Decimal(row[1]) * qty + a2 * q2) / total).quantize(Decimal("0.000001")) if total else ZERO
                 conn.execute("INSERT OR REPLACE INTO ledger_positions VALUES (?,?,?,?)",
-                             (new.symbol, canonical_json(new), total, str(avg)))
+                             (new.symbol, canonical_json(new), quantity_json(total), str(avg)))
                 conn.execute("DELETE FROM ledger_positions WHERE symbol=?", (old,))
             payload: dict[str, object] = {"key": key, "kind": "rename", "symbol": old, "new_symbol": new.symbol,
-                                          "quantity": qty}
+                                          "quantity": quantity_json(qty)}
             self._record_adjustment(conn, key, "rename", old, payload)
         return payload
 

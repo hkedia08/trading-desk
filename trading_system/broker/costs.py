@@ -16,6 +16,7 @@ from enum import Enum
 from typing import Protocol
 
 from trading_system.core.models import Instrument, Market, Side
+from trading_system.core.quantity import Quantity
 from trading_system.reference import RateRegistry, load_rates
 
 CENT = Decimal("0.01")
@@ -77,7 +78,7 @@ class CostBreakdown:
 class CostModel(Protocol):
     currency: str
 
-    def fees(self, instrument: Instrument, side: Side, quantity: int, price: Decimal, *,
+    def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
              first_sell_today: bool = True) -> CostBreakdown: ...
 
     def slippage_bps(self, instrument: Instrument, side: Side) -> Decimal: ...
@@ -137,7 +138,7 @@ class IndiaCostModel:
     def kind(self, instrument: Instrument) -> IndiaSecurityKind:
         return self.security_kinds.get(instrument.symbol, self.default_kind)
 
-    def fees(self, instrument: Instrument, side: Side, quantity: int, price: Decimal, *,
+    def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
              first_sell_today: bool = True) -> CostBreakdown:
         if instrument.market is not Market.IN:
             raise ValueError(f"IndiaCostModel cannot price {instrument.market.value} instrument")
@@ -209,7 +210,7 @@ class USCostModel:
         self.slippage_bps_default = slippage_bps_default
         self.slippage_overrides = dict(slippage_overrides or {})
 
-    def fees(self, instrument: Instrument, side: Side, quantity: int, price: Decimal, *,
+    def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
              first_sell_today: bool = True) -> CostBreakdown:
         if instrument.market is not Market.US:
             raise ValueError(f"USCostModel cannot price {instrument.market.value} instrument")
@@ -225,6 +226,7 @@ class USCostModel:
             # Brokers round both regulatory fees up to the next cent.
             items["sec_fee"] = (notional * r.sec_fee_per_million / Decimal(1_000_000)).quantize(
                 CENT, rounding=ROUND_CEILING)
+            # FINRA TAF is per share, fractional shares included, rounded up to the cent (min $0.01).
             items["finra_taf"] = min(Decimal(quantity) * r.finra_taf_per_share, r.finra_taf_max).quantize(
                 CENT, rounding=ROUND_CEILING)
         return CostBreakdown(self.currency, {k: v.quantize(CENT) for k, v in items.items()})
