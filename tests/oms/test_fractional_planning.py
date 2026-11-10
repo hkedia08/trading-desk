@@ -29,7 +29,7 @@ from trading_system.oms import OmsStore, OrderManager, PlannerConfig, plan_rebal
 from trading_system.oms.statement import build_statement
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "risk"))
-from risk_testkit import Env  # noqa: E402
+from risk_testkit import Env
 
 NY = timezone(timedelta(hours=-5))
 D = date(2026, 11, 9)
@@ -149,7 +149,8 @@ def test_oms_ledger_reconcile_and_statement_with_fractional_fills(tmp_path: Path
 
 
 def test_risk_engine_approves_and_downsizes_in_qty_steps() -> None:
-    env = Env({"limits": {"max_position_weight": "0.001", "allow_downsize": True}}, now=datetime(2026, 11, 9, 15, 0, tzinfo=UTC))
+    env = Env({"limits": {"max_position_weight": "0.001", "allow_downsize": True}},
+              now=datetime(2026, 11, 9, 15, 0, tzinfo=UTC))
     env.prices["AMD"] = Decimal("500")
     frac = Instrument("AMD", Market.US, "NASDAQ", "USD", fractionable=True)
     acct = env.account(cash=100_000, currency="USD")
@@ -184,9 +185,11 @@ class _Inner:
 
 SKIPS = [{"symbol": "AMD", "target_weight": "0.002", "price": "508.58",
           "reason": "target 196.00 is below one lot at 508.579987; whole shares only"},
-         {"symbol": "MU", "target_weight": "0.002", "reason": "target 196.00 is below one lot at 733.15; whole shares only"},
+         {"symbol": "MU", "target_weight": "0.002",
+          "reason": "target 196.00 is below one lot at 733.15; whole shares only"},
          {"symbol": "XYZ", "target_weight": "0.002", "reason": "data quality: stale"},
-         {"symbol": "TER", "target_weight": "0.002", "reason": "target 196.00 is below one lot at 246; whole shares only"}]
+         {"symbol": "TER", "target_weight": "0.002",
+          "reason": "target 196.00 is below one lot at 246; whole shares only"}]
 
 
 def _completion(inner: _Inner, *, held: set[str] = frozenset({"TER"}), enabled: bool = True,  # type: ignore[assignment]
@@ -211,6 +214,15 @@ def test_completion_reemits_only_whole_share_skips_not_held() -> None:
     assert _completion(_Inner(diag={"due": True, "skipped": "data"})).target_weights(wed, None) == []
     assert _completion(_Inner(), skips=(D - timedelta(days=30), SKIPS)).target_weights(wed, None) == []
     assert _completion(_Inner(), skips=None).target_weights(wed, None) == []
+
+
+def test_completion_does_not_retry_a_failed_completion_order() -> None:
+    strategy = FractionalCompletion(_Inner(), enabled=True, plan_skips=lambda as_of: (D, SKIPS), held=lambda: set(),
+                                    instrument=lambda s: Instrument(s, Market.US, "NASDAQ", "USD"),
+                                    failed_since=lambda plan_date: {"AMD": "REJECTED"} if plan_date == D else {})
+    targets = strategy.target_weights(date(2026, 11, 12), None)
+    assert {t.instrument.symbol for t in targets} == {"MU", "TER"}
+    assert strategy.last_diagnostics["completion"]["excluded"]["AMD"].startswith("completion order already REJECTED")
 
 
 def test_completion_plans_buys_only_and_never_liquidates() -> None:
@@ -241,3 +253,29 @@ def test_latest_plan_skips_uses_the_latest_planning_run(tmp_path: Path) -> None:
     assert found is not None and found[0] == date(2026, 11, 9) and found[1] == SKIPS
     assert latest_plan_skips(store, Market.US, "PAPER", date(2026, 11, 9))[0] == date(2026, 11, 6)  # type: ignore[index]
     assert latest_plan_skips(store, Market.US, "SANDBOX", date(2026, 11, 11)) is None
+
+
+def test_split_after_fractional_top_up_keeps_broker_ledger_and_risk_books_aligned(tmp_path: Path) -> None:
+    """Review finding: a whole-share holding topped up fractionally must split identically everywhere."""
+    from trading_system.core.models import Order, OrderType
+
+    clock = {"t": SIGNAL}
+    audit = AuditLog(tmp_path / "audit.jsonl", clock=lambda: clock["t"])
+    paper = PaperBroker(tmp_path / "paper.sqlite", market=Market.US, initial_cash=Decimal("100000"), audit=audit,
+                        clock=lambda: clock["t"])
+    store = OmsStore(tmp_path / "oms.sqlite", clock=lambda: clock["t"])
+    oms = OrderManager(paper, _Risk(), store, audit, planner_config=FRACTIONAL, clock=lambda: clock["t"])
+    aapl = Instrument("AAPL", Market.US, "NASDAQ", "USD")
+    for cid, inst, qty in (("w", aapl, 10), ("f", replace(aapl, fractionable=True), Decimal("0.37"))):
+        oms.submit(Order(cid, "US-core", inst, Side.BUY, qty, OrderType.MOO, None, clock["t"], TradingMode.PAPER),
+                   {"AAPL": Decimal("200")})
+        clock["t"] += timedelta(days=1)
+        paper.process_session(clock["t"], {"AAPL": PriceBar(Decimal("200"))})
+        oms.sync()
+    clock["t"] += timedelta(hours=1)
+    broker_split = paper.apply_split("s", "AAPL", Decimal("2"), Decimal("100"), effective=date(2026, 11, 12))
+    ledger_split = oms.apply_split("s", aapl, Decimal("2"), Decimal("100"))
+    assert broker_split is not None and ledger_split is not None
+    assert broker_split["new_quantity"] == ledger_split["new_quantity"] == "20.74"
+    assert broker_split["cash_in_lieu"] == "0.00" and ledger_split["cash_in_lieu"] == "0.00"
+    assert oms.reconcile().ok

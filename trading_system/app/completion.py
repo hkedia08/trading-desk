@@ -12,7 +12,8 @@ Safety rules (any doubt => no completion targets, i.e. the old behaviour):
 
 * only when the planner trades fractional shares, and only the latest succeeded daily run that planned
   targets (a newer plan supersedes older skips), at most ``max_age_days`` old;
-* only skips whose reason is the whole-share rule; never symbols already held;
+* only skips whose reason is the whole-share rule; never symbols already held; never a symbol whose
+  completion order already ended unfilled (rejected/cancelled/expired - no daily retry loop);
 * the planner sees completion targets (reason prefix :data:`COMPLETION_PREFIX`) and plans them buy-only
   without liquidating anything (:class:`trading_system.app.execution.OmsPlanner`).
 
@@ -61,12 +62,14 @@ class FractionalCompletion:
 
     def __init__(self, inner: Any, *, enabled: bool, plan_skips: Callable[[date], PlanSkips | None],
                  held: Callable[[], set[str]], instrument: Callable[[str], Instrument],
+                 failed_since: Callable[[date], Mapping[str, str]] | None = None,
                  max_age_days: int = DEFAULT_MAX_AGE_DAYS) -> None:
         self.inner = inner
         self.strategy_id: str = inner.strategy_id
         self.market: Market = inner.market
         self.enabled = enabled
         self._plan_skips, self._held, self._instrument = plan_skips, held, instrument
+        self._failed_since = failed_since
         self.max_age_days = max_age_days
         self.completion: dict[str, Any] | None = None
 
@@ -100,6 +103,7 @@ class FractionalCompletion:
             self.completion = {"plan_date": plan_date.isoformat(), "ignored": f"plan is {age} days old"}
             return []
         held = self._held()
+        failed = dict(self._failed_since(plan_date)) if self._failed_since is not None else {}
         out: list[TargetWeight] = []
         excluded: dict[str, str] = {}
         for row in rows:
@@ -116,6 +120,9 @@ class FractionalCompletion:
                 continue
             if symbol in held or symbol in {t.instrument.symbol for t in out}:
                 excluded[symbol] = "already held"
+                continue
+            if symbol in failed:
+                excluded[symbol] = f"completion order already {failed[symbol]}; not retried"
                 continue
             out.append(TargetWeight(self.strategy_id, self._instrument(symbol), weight, as_of,
                                     f"{COMPLETION_PREFIX} skipped by the {plan_date.isoformat()} rebalance "

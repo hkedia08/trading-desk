@@ -142,7 +142,8 @@ unchanged), only genuinely fractional amounts are `Decimal`. Whole-share instrum
 * **Completion of earlier whole-share skips** (`trading_system/app/completion.py`): when fractional shares
   are on and the strategy is *not* due, the targets the latest planning run skipped only because of whole
   shares are re-emitted with their original weights as buy-only completion targets (never held symbols,
-  never sells or liquidations, latest plan only, at most 14 days old). Strategies and weights are
+  never sells or liquidations, latest plan only, at most 14 days old; a completion order that ends
+  unfilled - rejected, cancelled, expired - is not retried, the next month-end rebalance covers it). Strategies and weights are
   unchanged; this finishes executing the portfolio already decided.
 
 Both adapters: injectable `HttpTransport` (unit tests never touch the network), an

@@ -22,7 +22,7 @@ from trading_system.core.models import (
     Position,
     Side,
 )
-from trading_system.core.quantity import Quantity, as_quantity, floor_quantity, quantity_json
+from trading_system.core.quantity import Quantity, as_quantity, quantity_json, split_quantity
 
 from ..broker.serialization import (
     canonical_json,
@@ -364,7 +364,10 @@ class OmsStore:
             row = conn.execute("SELECT quantity, avg_cost, instrument_json FROM ledger_positions"
                                " WHERE symbol=?", (symbol,)).fetchone()
             held, avg = (0, ZERO) if row is None else (as_quantity(row[0]), Decimal(row[1]))
-            instrument: Instrument = fill.instrument if row is None else instrument_from_dict(json.loads(row[2]))
+            # Like the paper broker, a fractional fill makes the stored instrument fractionable (splits then
+            # keep fractions identically in both books).
+            instrument: Instrument = (fill.instrument if row is None or fill.instrument.fractionable
+                                      else instrument_from_dict(json.loads(row[2])))
             notional = Decimal(fill.quantity) * fill.price
             cash = self.ledger_cash()
             realized = ZERO
@@ -434,7 +437,7 @@ class OmsStore:
             qty, avg = (0, ZERO) if row is None else (as_quantity(row[0]), Decimal(row[1]))
             exact = Decimal(qty) * ratio
             # Whole-share holdings: floor + cash-in-lieu; fractional holdings keep the fraction (to qty_step).
-            new_qty = 0 if row is None else floor_quantity(exact, instrument_from_dict(json.loads(row[2])))
+            new_qty = 0 if row is None else split_quantity(qty, ratio, instrument_from_dict(json.loads(row[2])))
             cash_in_lieu = (exact - new_qty) * price
             cash_in_lieu = cash_in_lieu.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             new_avg = (avg / ratio).quantize(Decimal("0.000001")) if new_qty else ZERO
