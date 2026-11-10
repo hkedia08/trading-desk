@@ -100,8 +100,10 @@ def _wide_cached(path: str, mtime: float, size: int) -> tuple[tuple[str, ...], W
     return cols, tuple((r["date"][:10], tuple(num(r.get(c)) for c in cols)) for r in rows)
 
 
-def rebase(points: list[tuple[str, float]], base: float = 100.0) -> list[tuple[str, float]]:
-    first = next((v for _, v in points if v), None)
+def rebase(points: list[tuple[str, float]], base: float = 100.0,
+           reference: float | None = None) -> list[tuple[str, float]]:
+    """Index ``points`` to ``base``; relative to ``reference`` (e.g. starting capital) or the first value."""
+    first = reference or next((v for _, v in points if v), None)
     if not first:
         return points
     return [(d, round(v / first * base, 4)) for d, v in points]
@@ -198,10 +200,15 @@ class Research:
                 series[r["account"]].append((str(r.get("date", ""))[:10], v))
         accounts = []
         st_accounts = state.get("accounts", {}) if isinstance(state, dict) else {}
+        # Returns are measured from the frozen starting capital; the first daily row is already the
+        # first marked session (after the initial fills), so it is only a fallback.
         capital = num(out["manifest"]["capital"])
+        starts: dict[str, float | None] = {}
         for name, acct in st_accounts.items():
-            equity = num(acct.get("equity"))
-            start = series[name][0][1] if series.get(name) else (capital or num(acct.get("cash")))
+            pts = series.get(name) or []
+            equity = num(acct.get("equity"), pts[-1][1] if pts else None)
+            start = capital or (pts[0][1] if pts else num(acct.get("cash")))
+            starts[name] = start
             high = num(acct.get("high"))
             accounts.append({
                 "name": name, "label": label(name), "benchmark": name == spec.benchmark_account,
@@ -214,7 +221,14 @@ class Research:
             a["excess"] = (a["return"] - bench["return"]) if bench and a["return"] is not None \
                 and bench["return"] is not None and not a["benchmark"] else None
         out["accounts"] = accounts
-        out["series"] = {label(k): rebase(v) for k, v in series.items()}
+        st = state if isinstance(state, dict) else {}
+        freeze = str(st.get("freeze_date") or st.get("freeze_at_ist") or "")[:10]
+        curves = {}
+        for k, marked in series.items():
+            ref = starts.get(k) or capital
+            pts = [(freeze, ref), *marked] if ref and freeze and marked and freeze < marked[0][0] else marked
+            curves[label(k)] = rebase(pts, reference=ref)
+        out["series"] = curves
         pending = state.get("pending") if isinstance(state, dict) else None
         if isinstance(pending, dict):
             weights = pending.get("weights") or {}

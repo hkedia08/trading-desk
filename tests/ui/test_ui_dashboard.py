@@ -142,6 +142,32 @@ def test_research_page_labels_v2_archived_v1_and_backtests(client: Any) -> None:
     assert data["charts"]["bt-india-momentum"]["backtest"] is True
 
 
+def test_forward_returns_measured_from_starting_capital_not_first_daily_row(env: dict[str, Any], client: Any) -> None:
+    """Regression: with one marked day the first daily row *is* the latest equity, so returns were 0.00%."""
+    v2 = env["research"] / "india-forward" / "versions" / "v2-20261108T172659-abc"
+    marks = {"stock_momentum": 1002315.19, "etf_dual_momentum": 988910.14, "NIFTYBEES_buy_hold": 998814.0}
+    (v2 / "daily.csv").write_text("date,account,equity_inr\n" + "".join(
+        f"2026-11-09,{n},{v}\n" for n, v in marks.items()), encoding="utf-8")
+    state = json.loads((v2 / "state.json").read_text(encoding="utf-8"))
+    state["freeze_date"] = "2026-11-08"
+    for n, v in marks.items():
+        state["accounts"][n].update(equity=v, high=max(v, 1000000.0))
+    (v2 / "state.json").write_text(json.dumps(state), encoding="utf-8")
+
+    for api in ("/api/research", "/api/overview"):
+        fw = client.get(api).json()["forward"][0]
+        acct = {a["name"]: a for a in fw["accounts"]}
+        assert acct["stock_momentum"]["return"] == pytest.approx(0.0023152, abs=1e-6), api
+        assert acct["etf_dual_momentum"]["return"] == pytest.approx(-0.0110899, abs=1e-6), api
+        assert acct["NIFTYBEES_buy_hold"]["return"] == pytest.approx(-0.001186, abs=1e-6), api
+        assert acct["stock_momentum"]["excess"] == pytest.approx(0.0023152 + 0.001186, abs=1e-6), api
+    curve = client.get("/api/research").json()["charts"]["fw-india-forward"]["series"][0]["data"]
+    assert curve[0] == ["2026-11-08", 100.0] and curve[1][1] == pytest.approx(100.2315, abs=1e-3)
+    for path in ("/", "/research"):
+        html = client.get(path).text
+        assert "+0.23%" in html and "-1.11%" in html and "-0.12%" in html, path
+
+
 def test_empty_state_everything_missing(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
