@@ -105,14 +105,18 @@ def tiingo_frame(envelope: dict, start: pd.Timestamp, cutoff: pd.Timestamp) -> p
 
 
 def accept_tiingo(frame: pd.DataFrame, member_month_ends: list[pd.Timestamp]) -> tuple[bool, float]:
-    """Pre-registered: closes on >= 90% of the symbol's member month-ends (since 2009-12-31). A month-end is
-    a business-month-end; a close in the 4 calendar days up to it counts (exchange holidays)."""
+    """Pre-registered: closes on >= 90% of the symbol's member month-ends (since 2009-12-31). Month-ends are
+    the exchange's last trading sessions of each month (``trading_month_ends``); exact-date match."""
     if not member_month_ends:
         return False, 0.0
-    closes = frame["Close"].dropna().index
-    hits = [bool(((closes >= d - pd.Timedelta(days=4)) & (closes <= d)).any()) for d in member_month_ends]
-    share = float(np.mean(hits))
+    share = float(pd.Index(member_month_ends).isin(frame["Close"].dropna().index).mean())
     return share >= TIINGO_ACCEPT, share
+
+
+def trading_month_ends(sessions: pd.DatetimeIndex, month_ends: list[pd.Timestamp]) -> list[pd.Timestamp]:
+    """Business-month-end -> last trading session of that month (e.g. Good Friday -> the Thursday)."""
+    last = pd.Series(sessions, index=sessions).groupby(sessions.to_period("M")).max()
+    return [last[d.to_period("M")] for d in month_ends if d.to_period("M") in last.index]
 
 
 # --------------------------------------------------------------------------- CIK selection (identity rule)
@@ -372,11 +376,30 @@ def code_hashes() -> dict[str, str]:
     return {p.name: file_sha(p) for p in CODE_FILES}
 
 
+def price_input_files() -> list[Path]:
+    """Yahoo/ETF/^IRX caches and vendored membership files read by ``us_strategy_research.load_inputs``."""
+    from momentum_improvements import DATA_CACHE
+
+    files = sorted(DATA_CACHE.glob(f"*_{base.history_range(base.STOCK_DATA_START)}.json.gz"))
+    files += sorted(DATA_CACHE.glob(f"*_{base.history_range(base.ETF_DATA_START)}.json.gz"))
+    files.append(base.CACHE / "IRX.json.gz")
+    files += sorted((ROOT.parent / "trading_system" / "data" / "resources").glob("sp500*"))
+    return files
+
+
+def _rel(path: Path) -> str:
+    return str(path.resolve().relative_to(ROOT.parent.resolve())).replace("\\", "/")
+
+
 def stage_prepare() -> None:
     """Freeze every identity decision and input file before any strategy is evaluated (no returns used)."""
     if MANIFEST.exists():
         raise SystemExit("input_manifest.json exists: inputs are already frozen.")
     months_full = full_member_months()
+    spy, failures, _ = fetch_many(["SPY"], base.history_range(base.STOCK_DATA_START))
+    if failures:
+        raise SystemExit(f"SPY calendar unavailable: {failures}")
+    sessions = spy["SPY"].dropna(subset=["Close"]).index
     tiingo, missing = {}, []
     for symbol in data.tiingo_candidates():
         path = data.TIINGO_DIR / f"{symbol}.json.gz"
@@ -387,7 +410,8 @@ def stage_prepare() -> None:
         if envelope.get("error") and "HTTP 404" not in envelope["error"]:
             raise SystemExit(f"Tiingo {symbol} has a non-404 error cached; delete it and refetch: {envelope['error']}")
         frame = tiingo_frame(envelope, pd.Timestamp(base.STOCK_DATA_START), base.END)
-        ok, share = accept_tiingo(frame, months_full.get(symbol, [])) if frame is not None else (False, 0.0)
+        months = trading_month_ends(sessions, months_full.get(symbol, []))
+        ok, share = accept_tiingo(frame, months) if frame is not None else (False, 0.0)
         tiingo[symbol] = {"sha256": file_sha(path), "accepted": ok, "member_month_share": round(share, 4),
                           "member_months": len(months_full.get(symbol, [])),
                           "first": str(frame.index[0].date()) if frame is not None else "",
@@ -429,7 +453,8 @@ def stage_prepare() -> None:
     base.write_json(MANIFEST, {
         "created_utc": datetime.now(UTC).isoformat(), "preregistration_sha256": file_sha(PREREG),
         "wikipedia_revision": revision, "cik_candidates_sha256": file_sha(candidates_path),
-        "tiingo": tiingo, "facts": facts, "events": events, "symbol_cik": symbol_cik, "cik_report": cik_report})
+        "tiingo": tiingo, "facts": facts, "events": events, "symbol_cik": symbol_cik, "cik_report": cik_report,
+        "price_inputs": {_rel(p): file_sha(p) for p in price_input_files()}})
     print(f"Inputs frozen: Tiingo accepted {sum(v['accepted'] for v in tiingo.values())}/{len(tiingo)}, "
           f"CIKs mapped {len(symbol_cik)}/{len(cik_report)}, event files {len(events)}")
 
@@ -442,9 +467,13 @@ def verified_manifest() -> dict:
     checks += [(data.SEC_DIR / "facts" / f"{c}.json.gz", h) for c, h in manifest["facts"].items()]
     checks += [(data.SEC_DIR / "events" / f"{c}.json.gz", h) for c, h in manifest["events"].items()]
     checks.append((data.CACHE / "cik_candidates.csv", manifest["cik_candidates_sha256"]))
+    checks += [(ROOT.parent / rel, h) for rel, h in manifest.get("price_inputs", {}).items()]
     bad = [str(p.name) for p, h in checks if not p.exists() or file_sha(p) != h]
     if bad:
         raise SystemExit(f"Frozen inputs changed or missing ({len(bad)}), e.g. {bad[:5]}; refusing.")
+    current = {_rel(p) for p in price_input_files()}
+    if "price_inputs" in manifest and current != set(manifest["price_inputs"]):
+        raise SystemExit("Price cache file set differs from the frozen manifest; refusing.")
     return manifest
 
 

@@ -88,11 +88,14 @@ def test_accept_tiingo_requires_90_percent_of_member_month_ends():
     assert sec.accept_tiingo(frame, months)[0]
     assert not sec.accept_tiingo(frame.loc[:"2014-08-01"], months)[0]   # 31/36 < 90%
     assert not sec.accept_tiingo(frame, [])[0]
-    # Good Friday 2018-03-30 was the business-month-end; the 03-29 close counts
+    # Good Friday 2018-03-30: the month's last trading session is Thursday 03-29 (exact match required)
+    sessions = pd.bdate_range("2018-03-01", "2018-04-30").drop(pd.Timestamp("2018-03-30"))
+    ends = sec.trading_month_ends(sessions, [pd.Timestamp("2018-03-30"), pd.Timestamp("2018-04-30")])
+    assert ends == [pd.Timestamp("2018-03-29"), pd.Timestamp("2018-04-30")]
     holiday = pd.DataFrame({"Close": 1.0}, index=pd.DatetimeIndex(["2018-03-29"]))
-    assert sec.accept_tiingo(holiday, [pd.Timestamp("2018-03-30")])[0]
-    stale = pd.DataFrame({"Close": 1.0}, index=pd.DatetimeIndex(["2018-03-20"]))
-    assert not sec.accept_tiingo(stale, [pd.Timestamp("2018-03-30")])[0]
+    assert sec.accept_tiingo(holiday, ends[:1])[0]
+    stale = pd.DataFrame({"Close": 1.0}, index=pd.DatetimeIndex(["2018-03-28"]))
+    assert not sec.accept_tiingo(stale, ends[:1])[0]
 
 
 def test_manifest_detects_changed_or_missing_inputs(tmp_path, monkeypatch):
