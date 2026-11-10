@@ -43,7 +43,7 @@ PYPROJECT = ROOT / "pyproject.toml"
 LOCK = ROOT / "requirements.lock"
 # Optional groups pinned by the lock. "dashboard" (streamlit) is optional and not part of CI; "ui" (the read-only
 # FastAPI dashboard) is pinned and tested.
-LOCKED_EXTRAS = ("yaml", "keyring", "dev", "research", "ui")
+LOCKED_EXTRAS = ("yaml", "keyring", "dev", "research", "ui", "ibkr")
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;#]+)")
 
 

@@ -1,15 +1,23 @@
-# Packaged SANDBOX wiring: real broker APIs in their non-live modes.
-#   IN: Zerodha Kite DRY-RUN (Zerodha has no official sandbox). Orders are validated and the exact
-#       request payload is audited, but no write request is ever sent. Needs KITE_API_KEY and
-#       KITE_ACCESS_TOKEN for read-only account/holdings calls; otherwise the run is skipped.
-#   US: Alpaca PAPER endpoint (https://paper-api.alpaca.markets). Needs ALPACA_API_KEY_ID and
-#       ALPACA_API_SECRET_KEY (paper keys); otherwise the run is skipped with a clear message.
+# Packaged SANDBOX wiring: real broker APIs in their non-live modes. No real money anywhere; LIVE is not wired.
+#   IN: DhanHQ developer SANDBOX (https://sandbox.dhan.co/v2). Needs secrets dhan_client_id + dhan_access_token
+#       (24 h token); getting them now requires a KYC'd Dhan trading account (Dhan Cloud login).
+#       Fallback: Zerodha Kite DRY-RUN (payloads audited, never sent; needs KITE_API_KEY/KITE_ACCESS_TOKEN reads).
+#       Without either, the IN sandbox run is skipped with the reason.
+#   US: Alpaca PAPER endpoint (https://paper-api.alpaca.markets); paper keys from the keyring (secrets
+#       alpaca_key_id / alpaca_secret_key, or ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY).
+#       Alternative: IBKR PAPER through IB Gateway (127.0.0.1:4002) - set broker = "ibkr_paper" in a user app
+#       config, e.g.  [US] broker = "ibkr_paper"  /  broker_fallback = "alpaca_paper"  /
+#       [US.broker_options] port = 4002, allow_margin_paper_account = true, fx_mode = "convert_base".
+# The first broker that is usable binds the market's sandbox state (markets/<M>/broker_binding.json): the OMS
+# ledger belongs to one broker account, so the system never silently switches accounts afterwards.
+# Check without placing orders:  python -m trading_system broker check --market IN --env sandbox
 # Everything else (strategies, planner, risk) is identical to paper.toml.
 
 [IN]
 strategy_id = "IN-core"
-account_id = "kite-dry-run"
-broker = "kite_dry_run"
+account_id = "dhan-sandbox"
+broker = "dhan_sandbox"
+broker_fallback = "kite_dry_run"
 initial_cash = "1000000"
 currency = "INR"
 order_type = "MOO"
@@ -17,6 +25,9 @@ benchmark = "NIFTYBEES"
 risk_config = "risk_in.toml"
 cash_tolerance = "1.00"
 data_lookback_days = 450
+
+[IN.broker_options]
+amo_time = "OPEN"                # MOO -> Dhan AMO released at the 09:15 open (PRE_OPEN joins the call auction)
 
 [IN.planner]
 cash_buffer = "0.02"

@@ -24,6 +24,7 @@ keyring = ["keyring>=24"]
 dashboard = ["streamlit>=1.30"]
 ui = ["fastapi>=0.110", "uvicorn>=0.29", "Jinja2>=3.1"]  # read-only local web dashboard: python -m trading_system ui
 research = ["backtesting>=0.6", "lightgbm>=4.0"]  # honest-test research scripts/tests (backtesting is AGPL-3.0; research only)
+ibkr = ["ib_async>=2.1"]      # IBKRBroker (PAPER only) via IB Gateway/TWS; maintained successor of ib_insync
 dev = [
     "pytest>=8",
     "pytest-cov>=5",

@@ -85,7 +85,8 @@ enabled channels, non-HTTPS webhooks, and live-mode guards. Config files and
 | `TS_LIVE_CONFIRM` | Must equal `I_UNDERSTAND_LIVE_RISK` for live |
 | `TS_SEC_CONTACT` | Optional, not a secret: `"<name> <email>"` sent in the SEC EDGAR User-Agent (SEC requires a contact). Without it the SEC parts of `reference_data_refresh` and `corporate_action_watch` are skipped. Also readable from the keyring (`secrets set sec_contact`). |
 | `TS_TIINGO_API_KEY` | Optional data key (secret): Tiingo U.S. EOD incl. delisted tickers. Or `secrets set tiingo`. |
-| `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | Optional paper keys (secret), used **only** for the Alpaca market-data API. Or `secrets set alpaca_key_id` / `alpaca_secret_key`. |
+| `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | Optional paper keys (secret) for the Alpaca market-data API and the `sandbox` environment's Alpaca **paper** broker. Or `secrets set alpaca_key_id` / `alpaca_secret_key`. |
+| `TS_DHAN_CLIENT_ID`, `TS_DHAN_ACCESS_TOKEN` | Optional DhanHQ **sandbox** credentials (secret; token valid 24 h; obtaining them needs a Dhan account). Or `secrets set dhan_client_id` / `dhan_access_token`. |
 
 Secrets resolve from environment variables first, then the OS keyring
 (Windows Credential Manager / macOS Keychain / Secret Service), service
@@ -100,7 +101,8 @@ The optional **data-source** keys above use their own keyring service `trading_s
 Without them everything works unchanged; see [data.md](data.md#optional-sources-and-secrets):
 
 ```powershell
-python -m trading_system secrets set tiingo            # also alpaca_key_id, alpaca_secret_key, sec_contact
+python -m trading_system secrets set tiingo            # also alpaca_key_id, alpaca_secret_key, sec_contact,
+                                                       # dhan_client_id, dhan_access_token
 python -m trading_system secrets status
 python -m trading_system secrets delete tiingo
 ```
@@ -131,7 +133,8 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
-| `secrets set\|status\|delete [NAME] [--stdin]` | Optional data-source keys in the OS keyring (`tiingo`, `alpaca_key_id`, `alpaca_secret_key`, `sec_contact`); never echoes values; `status` shows presence only |
+| `secrets set\|status\|delete [NAME] [--stdin]` | Optional keys in the OS keyring (`tiingo`, `alpaca_key_id`, `alpaca_secret_key`, `sec_contact`, `dhan_client_id`, `dhan_access_token`); never echoes values; `status` shows presence only |
+| `broker check --market IN\|US [--env sandbox] [--json]` | Read-only broker connectivity/credential check (never places orders); exit 0 when the broker the next run would use is OK. See [brokers-onboarding.md](brokers-onboarding.md) |
 | `review-actions list\|resolve [--market M --symbol S --reason TEXT]` | Corporate actions under manual review (mergers, demergers, rights, delistings…); `resolve` lifts the freeze after the operator checked the terms (books nothing) |
 | `backup [--dest D] [--keep-last N] [--max-age-days N] [--no-secondary]` | Verified zip of state + logs + forward ledgers + `.env`, copied to `[backup] secondary_dir` |
 | `restore ARCHIVE --target DIR [--overwrite]` | Restore a verified archive |
