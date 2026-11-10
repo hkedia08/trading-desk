@@ -1,0 +1,1767 @@
+symbol,cik,tier,method,name
+A,1090872.0,1.0,sec_current_ticker,
+AABA,,,unmapped,
+AAL,6201.0,1.0,sec_current_ticker,
+AAL,4515.0,2.0,name_exact,American Airlines Group
+AAP,1158449.0,1.0,sec_current_ticker,
+AAPL,320193.0,1.0,sec_current_ticker,
+ABBV,1551152.0,1.0,sec_current_ticker,
+ABMD,815094.0,2.0,name_exact,Abiomed
+ABMD,768078.0,3.0,name_prefix,Abiomed
+ABNB,1559720.0,1.0,sec_current_ticker,
+ABT,1800.0,1.0,sec_current_ticker,
+ACGL,947484.0,1.0,sec_current_ticker,
+ACN,1467373.0,1.0,sec_current_ticker,
+ACS,,,unmapped,
+ADBE,796343.0,1.0,sec_current_ticker,
+ADI,6281.0,1.0,sec_current_ticker,
+ADM,7084.0,1.0,sec_current_ticker,
+ADP,8670.0,1.0,sec_current_ticker,
+ADS,1101215.0,2.0,name_exact,Alliance Data Systems
+ADSK,769397.0,1.0,sec_current_ticker,
+ADT,1703056.0,1.0,sec_current_ticker,
+ADT,833444.0,2.0,name_exact,ADT
+ADT,1546640.0,2.0,name_exact,ADT
+ADT,1795285.0,2.0,name_exact,ADT
+ADT,906446.0,3.0,name_prefix,ADT
+ADT,909220.0,3.0,name_prefix,ADT
+ADT,1039751.0,3.0,name_prefix,ADT
+ADT,1758098.0,3.0,name_prefix,ADT
+ADT,1758099.0,3.0,name_prefix,ADT
+ADT,1759383.0,3.0,name_prefix,ADT
+ADT,1795245.0,3.0,name_prefix,ADT
+ADT,2161746.0,3.0,name_prefix,ADT
+ADT,2161768.0,3.0,name_prefix,ADT
+AEE,1002910.0,1.0,sec_current_ticker,
+AEP,4904.0,1.0,sec_current_ticker,
+AES,874761.0,1.0,sec_current_ticker,
+AET,1013761.0,2.0,name_exact,Aetna
+AET,1022658.0,2.0,name_exact,Aetna
+AET,1122304.0,2.0,name_exact,Aetna
+AET,2646.0,3.0,name_prefix,Aetna
+AET,2648.0,3.0,name_prefix,Aetna
+AET,2663.0,3.0,name_prefix,Aetna
+AET,2664.0,3.0,name_prefix,Aetna
+AET,785860.0,3.0,name_prefix,Aetna
+AET,811637.0,3.0,name_prefix,Aetna
+AET,837010.0,3.0,name_prefix,Aetna
+AET,846799.0,3.0,name_prefix,Aetna
+AET,877233.0,3.0,name_prefix,Aetna
+AET,912650.0,3.0,name_prefix,Aetna
+AET,920840.0,3.0,name_prefix,Aetna
+AET,925988.0,3.0,name_prefix,Aetna
+AET,935070.0,3.0,name_prefix,Aetna
+AET,1015965.0,3.0,name_prefix,Aetna
+AET,1022656.0,3.0,name_prefix,Aetna
+AET,1022657.0,3.0,name_prefix,Aetna
+AET,1061651.0,3.0,name_prefix,Aetna
+AET,1061652.0,3.0,name_prefix,Aetna
+AET,1061653.0,3.0,name_prefix,Aetna
+AET,1061654.0,3.0,name_prefix,Aetna
+AET,1314522.0,3.0,name_prefix,Aetna
+AET,1354383.0,3.0,name_prefix,Aetna
+AET,1460020.0,3.0,name_prefix,Aetna
+AET,1552250.0,3.0,name_prefix,Aetna
+AFL,4977.0,1.0,sec_current_ticker,
+AGN,850693.0,2.0,name_exact,Allergan
+AGN,1578845.0,2.0,name_exact,Allergan
+AGN,884629.0,3.0,name_prefix,Allergan
+AGN,934592.0,3.0,name_prefix,Allergan
+AGN,1049711.0,3.0,name_prefix,Allergan
+AGN,1620554.0,3.0,name_prefix,Allergan
+AGN,1620555.0,3.0,name_prefix,Allergan
+AGN,1685885.0,3.0,name_prefix,Allergan
+AIG,5272.0,1.0,sec_current_ticker,
+AIV,922864.0,1.0,sec_current_ticker,
+AIZ,1267238.0,1.0,sec_current_ticker,
+AJG,354190.0,1.0,sec_current_ticker,
+AKAM,1086222.0,1.0,sec_current_ticker,
+AKS,918160.0,2.0,name_exact,AK Steel
+AKS,918192.0,2.0,name_exact,AK Steel
+AKS,1618312.0,3.0,name_prefix,AK Steel
+ALB,915913.0,1.0,sec_current_ticker,
+ALGN,1097149.0,1.0,sec_current_ticker,
+ALK,766421.0,1.0,sec_current_ticker,
+ALL,899051.0,1.0,sec_current_ticker,
+ALLE,1579241.0,1.0,sec_current_ticker,
+ALTR,768251.0,2.0,name_exact,Altera
+ALXN,899866.0,2.0,name_exact,Alexion Pharmaceuticals
+AMAT,6951.0,1.0,sec_current_ticker,
+AMCR,1748790.0,1.0,sec_current_ticker,
+AMD,2488.0,1.0,sec_current_ticker,
+AME,1037868.0,1.0,sec_current_ticker,
+AMG,1004434.0,1.0,sec_current_ticker,
+AMGN,318154.0,1.0,sec_current_ticker,
+AMP,820027.0,1.0,sec_current_ticker,
+AMT,1053507.0,1.0,sec_current_ticker,
+AMTM,2011286.0,1.0,sec_current_ticker,
+AMTM,1773761.0,3.0,name_prefix,Amentum
+AMTM,2037182.0,3.0,name_prefix,Amentum
+AMTM,2037401.0,3.0,name_prefix,Amentum
+AMZN,1018724.0,1.0,sec_current_ticker,
+AN,350698.0,1.0,sec_current_ticker,
+AN,1005897.0,2.0,name_exact,AutoNation
+AN,1159749.0,2.0,name_exact,AutoNation
+AN,93397.0,2.0,name_exact,Amoco
+AN,766916.0,2.0,name_exact,Amoco
+AN,318438.0,3.0,name_prefix,Amoco
+AN,933479.0,3.0,name_prefix,Amoco
+AN,1003741.0,3.0,name_prefix,Amoco
+ANDV,50104.0,2.0,name_exact,Andeavor
+ANDV,1507615.0,3.0,name_prefix,Andeavor
+ANDV,1576044.0,3.0,name_prefix,Andeavor
+ANDV,1576045.0,3.0,name_prefix,Andeavor
+ANDV,1617906.0,3.0,name_prefix,Andeavor
+ANDV,1666300.0,3.0,name_prefix,Andeavor
+ANDV,1666301.0,3.0,name_prefix,Andeavor
+ANET,1596532.0,1.0,sec_current_ticker,
+ANF,1018840.0,1.0,sec_current_ticker,
+ANF,1848.0,2.0,name_exact,Abercrombie & Fitch
+ANRZQ,,,unmapped,
+ANSS,1013462.0,2.0,name_exact,Ansys
+ANSS,1068965.0,3.0,name_prefix,Ansys
+AON,315293.0,1.0,sec_current_ticker,
+AOS,91142.0,1.0,sec_current_ticker,
+APA,1841666.0,1.0,sec_current_ticker,
+APC,2080921.0,1.0,sec_current_ticker,
+APC,773910.0,2.0,name_exact,Anadarko Petroleum
+APC,1134186.0,3.0,name_prefix,Anadarko Petroleum
+APC,1134187.0,3.0,name_prefix,Anadarko Petroleum
+APC,1134188.0,3.0,name_prefix,Anadarko Petroleum
+APD,2969.0,1.0,sec_current_ticker,
+APH,820313.0,1.0,sec_current_ticker,
+APO,1858681.0,1.0,sec_current_ticker,
+APOL,929887.0,2.0,name_exact,Apollo Education Group
+APP,1751008.0,1.0,sec_current_ticker,
+APTV,1521332.0,1.0,sec_current_ticker,
+ARE,1035443.0,1.0,sec_current_ticker,
+ARES,1176948.0,1.0,sec_current_ticker,
+ARG,804212.0,2.0,name_exact,Airgas
+ARG,1136710.0,3.0,name_prefix,Airgas
+ARG,1158045.0,3.0,name_prefix,Airgas
+ARG,1158046.0,3.0,name_prefix,Airgas
+ARG,1158047.0,3.0,name_prefix,Airgas
+ARG,1158048.0,3.0,name_prefix,Airgas
+ARG,1158049.0,3.0,name_prefix,Airgas
+ARG,1158050.0,3.0,name_prefix,Airgas
+ARG,1158051.0,3.0,name_prefix,Airgas
+ARG,1158052.0,3.0,name_prefix,Airgas
+ARG,1158053.0,3.0,name_prefix,Airgas
+ARG,1158054.0,3.0,name_prefix,Airgas
+ARG,1158055.0,3.0,name_prefix,Airgas
+ARG,1158056.0,3.0,name_prefix,Airgas
+ARG,1158058.0,3.0,name_prefix,Airgas
+ARG,1158059.0,3.0,name_prefix,Airgas
+ARG,1158064.0,3.0,name_prefix,Airgas
+ARG,1158066.0,3.0,name_prefix,Airgas
+ARG,1158067.0,3.0,name_prefix,Airgas
+ARG,1158193.0,3.0,name_prefix,Airgas
+ARG,1471768.0,3.0,name_prefix,Airgas
+ARG,1471769.0,3.0,name_prefix,Airgas
+ARG,1471772.0,3.0,name_prefix,Airgas
+ARG,1471800.0,3.0,name_prefix,Airgas
+ARG,1471801.0,3.0,name_prefix,Airgas
+ARG,1471802.0,3.0,name_prefix,Airgas
+ARNC,4281.0,2.0,name_exact,Arconic
+ARNC,1790982.0,2.0,name_exact,Arconic
+ATGE,,,unmapped,
+ATI,1018963.0,1.0,sec_current_ticker,
+ATI,1602701.0,3.0,name_prefix,Allegheny Technologies
+ATO,731802.0,1.0,sec_current_ticker,
+ATVI,718877.0,2.0,name_exact,Activision Blizzard
+AVB,915912.0,1.0,wikipedia_member_cik,
+AVGO,1730168.0,1.0,sec_current_ticker,
+AVP,8868.0,2.0,name_exact,Avon Products
+AVY,8818.0,1.0,sec_current_ticker,
+AWK,1410636.0,1.0,sec_current_ticker,
+AXON,1069183.0,1.0,sec_current_ticker,
+AXP,4962.0,1.0,sec_current_ticker,
+AYE,3673.0,2.0,name_exact,Allegheny Energy
+AYE,828993.0,3.0,name_prefix,Allegheny Energy
+AYE,1050397.0,3.0,name_prefix,Allegheny Energy
+AYE,1159157.0,3.0,name_prefix,Allegheny Energy
+AYI,1144215.0,1.0,sec_current_ticker,
+AYI,1495451.0,3.0,name_prefix,Acuity Brands
+AZO,866787.0,1.0,sec_current_ticker,
+BA,12927.0,1.0,sec_current_ticker,
+BAC,70858.0,1.0,sec_current_ticker,
+BALL,9389.0,1.0,sec_current_ticker,
+BAX,10456.0,1.0,sec_current_ticker,
+BBBY,886158.0,2.0,name_exact,Bed Bath & Beyond
+BBBY,1130713.0,2.0,name_exact,Bed Bath & Beyond
+BBBY,1950894.0,3.0,name_prefix,Bed Bath & Beyond
+BBBY,1951511.0,3.0,name_prefix,Bed Bath & Beyond
+BBWI,701985.0,1.0,sec_current_ticker,
+BBWI,1476455.0,2.0,name_exact,"Bath & Body Works, Inc."
+BBWI,1476456.0,3.0,name_prefix,"Bath & Body Works, Inc."
+BBWI,1664416.0,3.0,name_prefix,"Bath & Body Works, Inc."
+BBY,764478.0,1.0,sec_current_ticker,
+BCR,,,unmapped,
+BDK,,,unmapped,
+BDX,10795.0,1.0,sec_current_ticker,
+BEAM,1745999.0,1.0,sec_current_ticker,
+BEN,38777.0,1.0,sec_current_ticker,
+BF-B,14693.0,1.0,sec_current_ticker,
+BG,1996862.0,1.0,sec_current_ticker,
+BHF,1685040.0,1.0,sec_current_ticker,
+BHGE,,,unmapped,
+BIG,768835.0,2.0,name_exact,Big Lots
+BIIB,875045.0,1.0,sec_current_ticker,
+BIO,12208.0,1.0,sec_current_ticker,
+BJS,864328.0,2.0,name_exact,BJ Services
+BJS,1009965.0,2.0,name_exact,BJ Services
+BJS,1703085.0,2.0,name_exact,BJ Services
+BJS,1009966.0,3.0,name_prefix,BJ Services
+BJS,1009967.0,3.0,name_prefix,BJ Services
+BKNG,1075531.0,1.0,sec_current_ticker,
+BKR,1701605.0,1.0,sec_current_ticker,
+BLDR,1316835.0,1.0,sec_current_ticker,
+BLK,2012383.0,1.0,sec_current_ticker,
+BMC,835729.0,2.0,name_exact,BMC Software
+BMS,11199.0,2.0,name_exact,Bemis
+BMS,1491863.0,2.0,name_exact,Bemis
+BMS,1521188.0,2.0,name_exact,Bemis
+BMS,1199768.0,3.0,name_prefix,Bemis
+BMS,1230821.0,3.0,name_prefix,Bemis
+BMS,1317438.0,3.0,name_prefix,Bemis
+BMS,1392979.0,3.0,name_prefix,Bemis
+BMS,1741127.0,3.0,name_prefix,Bemis
+BMS,2025253.0,3.0,name_prefix,Bemis
+BMS,2104119.0,3.0,name_prefix,Bemis
+BMY,14272.0,1.0,sec_current_ticker,
+BNI,,,unmapped,
+BNY,1390777.0,1.0,sec_current_ticker,
+BR,1383312.0,1.0,sec_current_ticker,
+BRCM,1054374.0,2.0,name_exact,Broadcom Corporation
+BRCM,1649338.0,2.0,name_exact,Broadcom Corporation
+BRCM,1730168.0,2.0,name_exact,Broadcom Corporation
+BRCM,1649345.0,3.0,name_prefix,Broadcom Corporation
+BRCM,1725626.0,3.0,name_prefix,Broadcom Corporation
+BRCM,1730072.0,3.0,name_prefix,Broadcom Corporation
+BRK-B,1067983.0,1.0,sec_current_ticker,
+BRO,79282.0,1.0,sec_current_ticker,
+BSX,885725.0,1.0,sec_current_ticker,
+BTUUQ,,,unmapped,
+BWA,908255.0,1.0,sec_current_ticker,
+BWA,1162482.0,3.0,name_prefix,BorgWarner
+BWA,1162483.0,3.0,name_prefix,BorgWarner
+BWA,1162512.0,3.0,name_prefix,BorgWarner
+BX,1393818.0,1.0,sec_current_ticker,
+BXLT,1620546.0,2.0,name_exact,Baxalta
+BXLT,1640387.0,3.0,name_prefix,Baxalta
+BXP,1037540.0,1.0,sec_current_ticker,
+C,831001.0,1.0,sec_current_ticker,
+CAG,23217.0,1.0,sec_current_ticker,
+CAH,721371.0,1.0,sec_current_ticker,
+CAM,941548.0,2.0,name_exact,Cameron International
+CAM,1281057.0,2.0,name_exact,Cameron International
+CAM,1321129.0,2.0,name_exact,Cameron International
+CAM,1509158.0,2.0,name_exact,Cameron International
+CARR,1783180.0,1.0,sec_current_ticker,
+CASY,726958.0,1.0,sec_current_ticker,
+CAT,18230.0,1.0,sec_current_ticker,
+CB,896159.0,1.0,sec_current_ticker,
+CBE,24454.0,2.0,name_exact,Cooper Industries
+CBE,1141982.0,2.0,name_exact,Cooper Industries
+CBE,1505206.0,2.0,name_exact,Cooper Industries
+CBE,1584296.0,2.0,name_exact,Cooper Industries
+CBOE,1374310.0,1.0,sec_current_ticker,
+CBRE,1138118.0,1.0,sec_current_ticker,
+CCE,804055.0,2.0,name_exact,Coca-Cola Enterprises
+CCE,1491675.0,2.0,name_exact,Coca-Cola Enterprises
+CCE,1408297.0,3.0,name_prefix,Coca-Cola Enterprises
+CCEP,1650107.0,1.0,sec_current_ticker,
+CCI,1051470.0,1.0,sec_current_ticker,
+CCL,815097.0,1.0,sec_current_ticker,
+CDAY,,,unmapped,
+CDNS,813672.0,1.0,sec_current_ticker,
+CDW,1402057.0,1.0,sec_current_ticker,
+CE,1306830.0,1.0,sec_current_ticker,
+CE,18443.0,2.0,name_exact,Celanese
+CE,1095442.0,2.0,name_exact,Celanese
+CE,1168341.0,2.0,name_exact,Celanese
+CE,1297288.0,2.0,name_exact,Celanese
+CE,1314501.0,2.0,name_exact,Celanese
+CE,1314502.0,2.0,name_exact,Celanese
+CE,1314503.0,2.0,name_exact,Celanese
+CE,1273166.0,3.0,name_prefix,Celanese
+CE,1314497.0,3.0,name_prefix,Celanese
+CE,1314498.0,3.0,name_prefix,Celanese
+CE,1314499.0,3.0,name_prefix,Celanese
+CE,1314500.0,3.0,name_prefix,Celanese
+CE,1314504.0,3.0,name_prefix,Celanese
+CE,1314505.0,3.0,name_prefix,Celanese
+CE,1314514.0,3.0,name_prefix,Celanese
+CE,1513332.0,3.0,name_prefix,Celanese
+CE,1681009.0,3.0,name_prefix,Celanese
+CEG,1868275.0,1.0,sec_current_ticker,
+CEG,1004440.0,2.0,name_exact,Constellation Energy Group
+CEG,1082609.0,3.0,name_prefix,Constellation Energy Group
+CEG,1168165.0,3.0,name_prefix,Constellation Energy Group
+CEG,1362705.0,3.0,name_prefix,Constellation Energy Group
+CEG,1377845.0,3.0,name_prefix,Constellation Energy Group
+CEG,1378012.0,3.0,name_prefix,Constellation Energy Group
+CEG,1378136.0,3.0,name_prefix,Constellation Energy Group
+CELG,816284.0,2.0,name_exact,Celgene
+CELG,1558852.0,2.0,name_exact,Celgene
+CELG,1577650.0,3.0,name_prefix,Celgene
+CELG,1581774.0,3.0,name_prefix,Celgene
+CELG,1646600.0,3.0,name_prefix,Celgene
+CELG,1661486.0,3.0,name_prefix,Celgene
+CEPH,873364.0,2.0,name_exact,Cephalon
+CERN,804753.0,2.0,name_exact,Cerner
+CERN,720481.0,3.0,name_prefix,Cerner
+CF,1324404.0,1.0,sec_current_ticker,
+CFG,759944.0,1.0,sec_current_ticker,
+CFN,1457543.0,2.0,name_exact,Carefusion
+CHD,313927.0,1.0,sec_current_ticker,
+CHK,895126.0,2.0,name_exact,Chesapeake Energy
+CHK,1064204.0,3.0,name_prefix,Chesapeake Energy
+CHK,1084831.0,3.0,name_prefix,Chesapeake Energy
+CHRW,1043277.0,1.0,sec_current_ticker,
+CHTR,1091667.0,1.0,sec_current_ticker,
+CI,1739940.0,1.0,sec_current_ticker,
+CIEN,936395.0,1.0,sec_current_ticker,
+CINF,20286.0,1.0,sec_current_ticker,
+CL,21665.0,1.0,sec_current_ticker,
+CLF,764065.0,1.0,sec_current_ticker,
+CLX,21076.0,1.0,sec_current_ticker,
+CMA,28412.0,2.0,name_exact,Comerica
+CMA,353000.0,3.0,name_prefix,Comerica
+CMA,781875.0,3.0,name_prefix,Comerica
+CMA,835443.0,3.0,name_prefix,Comerica
+CMA,901541.0,3.0,name_prefix,Comerica
+CMA,916361.0,3.0,name_prefix,Comerica
+CMA,1142603.0,3.0,name_prefix,Comerica
+CMA,1142605.0,3.0,name_prefix,Comerica
+CMA,1233251.0,3.0,name_prefix,Comerica
+CMA,1399248.0,3.0,name_prefix,Comerica
+CMA,1436738.0,3.0,name_prefix,Comerica
+CMCSA,1166691.0,1.0,sec_current_ticker,
+CMCSK,,,unmapped,
+CME,1156375.0,1.0,sec_current_ticker,
+CMG,1058090.0,1.0,sec_current_ticker,
+CMI,26172.0,1.0,sec_current_ticker,
+CMS,811156.0,1.0,sec_current_ticker,
+CNC,1071739.0,1.0,sec_current_ticker,
+CNP,1130310.0,1.0,sec_current_ticker,
+CNX,1070412.0,1.0,sec_current_ticker,
+CNX,1710366.0,2.0,name_exact,Consol Energy
+CNX,1256779.0,3.0,name_prefix,Consol Energy
+CNX,1495926.0,3.0,name_prefix,Consol Energy
+COF,927628.0,1.0,sec_current_ticker,
+COG,,,unmapped,
+COHR,820318.0,1.0,sec_current_ticker,
+COIN,1679788.0,1.0,sec_current_ticker,
+COL,1137411.0,2.0,name_exact,Rockwell Collins
+COO,711404.0,1.0,sec_current_ticker,
+COP,1163165.0,1.0,sec_current_ticker,
+COR,1140859.0,1.0,sec_current_ticker,
+COST,909832.0,1.0,sec_current_ticker,
+COTY,1024305.0,1.0,sec_current_ticker,
+COTY,939919.0,2.0,name_exact,Coty
+COV,1385187.0,2.0,name_exact,Covidien
+COV,1494396.0,2.0,name_exact,Covidien
+COV,1385587.0,3.0,name_prefix,Covidien
+COV,1463362.0,3.0,name_prefix,Covidien
+COV,1463363.0,3.0,name_prefix,Covidien
+CPAY,1175454.0,1.0,sec_current_ticker,
+CPB,16732.0,1.0,sec_current_ticker,
+CPGX,1629995.0,2.0,name_exact,Columbia Pipeline Group
+CPGX,1420783.0,3.0,name_prefix,Columbia Pipeline Group
+CPRI,1530721.0,1.0,sec_current_ticker,
+CPRI,881601.0,2.0,name_exact,Capri Holdings
+CPRI,1128033.0,3.0,name_prefix,Capri Holdings
+CPRI,1304790.0,3.0,name_prefix,Capri Holdings
+CPRI,1384733.0,3.0,name_prefix,Capri Holdings
+CPRI,1421368.0,3.0,name_prefix,Capri Holdings
+CPRI,1423562.0,3.0,name_prefix,Capri Holdings
+CPRI,1424505.0,3.0,name_prefix,Capri Holdings
+CPRI,1549371.0,3.0,name_prefix,Capri Holdings
+CPRI,1596005.0,3.0,name_prefix,Capri Holdings
+CPRI,1713827.0,3.0,name_prefix,Capri Holdings
+CPRI,1718326.0,3.0,name_prefix,Capri Holdings
+CPRI,1754510.0,3.0,name_prefix,Capri Holdings
+CPRI,1837424.0,3.0,name_prefix,Capri Holdings
+CPRI,1859639.0,3.0,name_prefix,Capri Holdings
+CPRI,1944262.0,3.0,name_prefix,Capri Holdings
+CPRI,1978529.0,3.0,name_prefix,Capri Holdings
+CPRI,2032760.0,3.0,name_prefix,Capri Holdings
+CPRI,2048941.0,3.0,name_prefix,Capri Holdings
+CPRT,900075.0,1.0,sec_current_ticker,
+CPT,906345.0,1.0,sec_current_ticker,
+CPWR,827099.0,1.0,sec_current_ticker,
+CPWR,859014.0,2.0,name_exact,Compuware
+CRH,849395.0,1.0,sec_current_ticker,
+CRL,1100682.0,1.0,sec_current_ticker,
+CRM,1108524.0,1.0,sec_current_ticker,
+CRWD,1535527.0,1.0,sec_current_ticker,
+CSCO,858877.0,1.0,sec_current_ticker,
+CSGP,1057352.0,1.0,sec_current_ticker,
+CSRA,1412943.0,2.0,name_exact,CSRA
+CSRA,1646383.0,2.0,name_exact,CSRA
+CSX,277948.0,1.0,sec_current_ticker,
+CTAS,723254.0,1.0,sec_current_ticker,
+CTL,,,unmapped,
+CTLT,1596783.0,2.0,name_exact,Catalent
+CTLT,1416079.0,3.0,name_prefix,Catalent
+CTLT,1416080.0,3.0,name_prefix,Catalent
+CTLT,1416081.0,3.0,name_prefix,Catalent
+CTLT,1416082.0,3.0,name_prefix,Catalent
+CTLT,1416083.0,3.0,name_prefix,Catalent
+CTLT,1573637.0,3.0,name_prefix,Catalent
+CTLT,1573639.0,3.0,name_prefix,Catalent
+CTLT,1573641.0,3.0,name_prefix,Catalent
+CTLT,1573644.0,3.0,name_prefix,Catalent
+CTLT,1573645.0,3.0,name_prefix,Catalent
+CTLT,1573648.0,3.0,name_prefix,Catalent
+CTLT,1573718.0,3.0,name_prefix,Catalent
+CTRA,858470.0,2.0,name_exact,Coterra Energy
+CTSH,1058290.0,1.0,sec_current_ticker,
+CTVA,1755672.0,1.0,sec_current_ticker,
+CTXS,877890.0,2.0,name_exact,Citrix Systems
+CVC,784681.0,2.0,name_exact,Cablevision Systems
+CVC,1053112.0,2.0,name_exact,Cablevision Systems
+CVH,1054833.0,2.0,name_exact,Coventry Health Care
+CVNA,1690820.0,1.0,sec_current_ticker,
+CVS,64803.0,1.0,sec_current_ticker,
+CVX,93410.0,1.0,sec_current_ticker,
+CXO,1358071.0,2.0,name_exact,Concho Resources
+CXO,1364389.0,2.0,name_exact,Concho Resources
+CZR,1590895.0,1.0,sec_current_ticker,
+CZR,858339.0,2.0,name_exact,Caesars Entertainment
+CZR,1070794.0,2.0,name_exact,Caesars Entertainment
+CZR,858395.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447526.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447527.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447613.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447689.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447721.0,3.0,name_prefix,Caesars Entertainment
+CZR,1447724.0,3.0,name_prefix,Caesars Entertainment
+CZR,1610979.0,3.0,name_prefix,Caesars Entertainment
+CZR,1617034.0,3.0,name_prefix,Caesars Entertainment
+D,715957.0,1.0,sec_current_ticker,
+DAL,27904.0,1.0,sec_current_ticker,
+DASH,1792789.0,1.0,sec_current_ticker,
+DAY,1496678.0,2.0,name_exact,Dayforce
+DAY,1725057.0,2.0,name_exact,Dayforce
+DD,1666700.0,1.0,sec_current_ticker,
+DDOG,1561550.0,1.0,sec_current_ticker,
+DE,315189.0,1.0,sec_current_ticker,
+DECK,910521.0,1.0,sec_current_ticker,
+DELL,1571996.0,1.0,sec_current_ticker,
+DELL,826083.0,2.0,name_exact,Dell
+DF,27500.0,2.0,name_exact,Dean Foods
+DF,931336.0,2.0,name_exact,Dean Foods
+DF,1345243.0,3.0,name_prefix,Dean Foods
+DF,1345244.0,3.0,name_prefix,Dean Foods
+DF,1345246.0,3.0,name_prefix,Dean Foods
+DF,1509908.0,3.0,name_prefix,Dean Foods
+DF,1509909.0,3.0,name_prefix,Dean Foods
+DFS,1393612.0,3.0,name_prefix,Discover Financial
+DFS,1975918.0,3.0,name_prefix,Discover Financial
+DG,29534.0,1.0,sec_current_ticker,
+DGX,1022079.0,1.0,sec_current_ticker,
+DHI,882184.0,1.0,sec_current_ticker,
+DHR,313616.0,1.0,sec_current_ticker,
+DIS,1744489.0,1.0,sec_current_ticker,
+DISCA,1320482.0,2.0,name_exact,"Discovery, Inc."
+DISCA,1383884.0,2.0,name_exact,"Discovery, Inc."
+DISCA,1437107.0,2.0,name_exact,"Discovery, Inc."
+DISCK,1320482.0,2.0,name_exact,"Discovery, Inc."
+DISCK,1383884.0,2.0,name_exact,"Discovery, Inc."
+DISCK,1437107.0,2.0,name_exact,"Discovery, Inc."
+DISH,920436.0,2.0,name_exact,Dish Network
+DISH,1001082.0,2.0,name_exact,Dish Network
+DISH,1175721.0,3.0,name_prefix,Dish Network
+DLR,1297996.0,1.0,sec_current_ticker,
+DLTR,935703.0,1.0,sec_current_ticker,
+DNB,30419.0,2.0,name_exact,Dun & Bradstreet
+DNB,1059556.0,2.0,name_exact,Dun & Bradstreet
+DNB,1115222.0,2.0,name_exact,Dun & Bradstreet
+DNB,1799208.0,2.0,name_exact,Dun & Bradstreet
+DNR,945764.0,2.0,name_exact,Denbury Resources
+DO,949039.0,2.0,name_exact,Diamond Offshore Drilling
+DO,1858461.0,2.0,name_exact,Diamond Offshore Drilling
+DO,1858463.0,2.0,name_exact,Diamond Offshore Drilling
+DO,1858454.0,3.0,name_prefix,Diamond Offshore Drilling
+DO,1858462.0,3.0,name_prefix,Diamond Offshore Drilling
+DOC,765880.0,1.0,sec_current_ticker,
+DOV,29905.0,1.0,sec_current_ticker,
+DOW,1751788.0,1.0,sec_current_ticker,
+DOW,29915.0,2.0,name_exact,Dow Chemical Company
+DOW,936498.0,2.0,name_exact,Dow Chemical Company
+DOW,1007900.0,3.0,name_prefix,Dow Chemical Company
+DOW,1262127.0,3.0,name_prefix,Dow Chemical Company
+DPZ,1286681.0,1.0,sec_current_ticker,
+DRE,783280.0,2.0,name_exact,Duke Realty
+DRE,1058838.0,2.0,name_exact,Duke Realty
+DRE,1003410.0,3.0,name_prefix,Duke Realty
+DRE,1608664.0,3.0,name_prefix,Duke Realty
+DRI,940944.0,1.0,sec_current_ticker,
+DTE,936340.0,1.0,sec_current_ticker,
+DTV,944868.0,2.0,name_exact,DirecTV
+DTV,1234308.0,2.0,name_exact,DirecTV
+DTV,1237917.0,2.0,name_exact,DirecTV
+DTV,1237918.0,2.0,name_exact,DirecTV
+DTV,1465112.0,2.0,name_exact,DirecTV
+DTV,1102448.0,3.0,name_prefix,DirecTV
+DTV,1158142.0,3.0,name_prefix,DirecTV
+DTV,1234307.0,3.0,name_prefix,DirecTV
+DTV,1237920.0,3.0,name_prefix,DirecTV
+DTV,1237921.0,3.0,name_prefix,DirecTV
+DTV,1237922.0,3.0,name_prefix,DirecTV
+DTV,1335893.0,3.0,name_prefix,DirecTV
+DTV,1335894.0,3.0,name_prefix,DirecTV
+DTV,1335896.0,3.0,name_prefix,DirecTV
+DUK,1326160.0,1.0,sec_current_ticker,
+DVA,927066.0,1.0,sec_current_ticker,
+DVN,1090012.0,1.0,sec_current_ticker,
+DWDP,,,unmapped,
+DXC,1688568.0,1.0,sec_current_ticker,
+DXCM,1093557.0,1.0,sec_current_ticker,
+EA,712515.0,1.0,wikipedia_member_cik,
+EBAY,1065088.0,1.0,sec_current_ticker,
+ECHO,1415404.0,1.0,sec_current_ticker,
+ECL,31462.0,1.0,sec_current_ticker,
+ED,1047862.0,1.0,sec_current_ticker,
+EFX,33185.0,1.0,sec_current_ticker,
+EG,1095073.0,1.0,sec_current_ticker,
+EIX,827052.0,1.0,sec_current_ticker,
+EKDKQ,,,unmapped,
+EL,1001250.0,1.0,sec_current_ticker,
+ELV,1156039.0,1.0,sec_current_ticker,
+EMC,790070.0,2.0,name_exact,EMC Corporation
+EMC,1048151.0,2.0,name_exact,EMC Corporation
+EMC,1318511.0,2.0,name_exact,EMC Corporation
+EMC,32567.0,3.0,name_prefix,EMC Corporation
+EMC,356130.0,3.0,name_prefix,EMC Corporation
+EMC,1086892.0,3.0,name_prefix,EMC Corporation
+EMC,1305873.0,3.0,name_prefix,EMC Corporation
+EMC,1408146.0,3.0,name_prefix,EMC Corporation
+EMC,1448747.0,3.0,name_prefix,EMC Corporation
+EMC,1523930.0,3.0,name_prefix,EMC Corporation
+EMC,1560503.0,3.0,name_prefix,EMC Corporation
+EMC,1598249.0,3.0,name_prefix,EMC Corporation
+EMC,1681295.0,3.0,name_prefix,EMC Corporation
+EMC,1683397.0,3.0,name_prefix,EMC Corporation
+EMC,1694285.0,3.0,name_prefix,EMC Corporation
+EMC,1732010.0,3.0,name_prefix,EMC Corporation
+EMC,1842925.0,3.0,name_prefix,EMC Corporation
+EMC,1847772.0,3.0,name_prefix,EMC Corporation
+EMC,1855213.0,3.0,name_prefix,EMC Corporation
+EMC,1855472.0,3.0,name_prefix,EMC Corporation
+EME,105634.0,1.0,sec_current_ticker,
+EMN,915389.0,1.0,sec_current_ticker,
+EMN,915377.0,3.0,name_prefix,Eastman Chemical Co.
+EMR,32604.0,1.0,sec_current_ticker,
+ENDP,1593034.0,2.0,name_exact,Endo International
+ENDP,2008861.0,2.0,name_exact,Endo International
+ENDP,854222.0,3.0,name_prefix,Endo International
+ENDP,1067525.0,3.0,name_prefix,Endo International
+ENDP,1100962.0,3.0,name_prefix,Endo International
+ENDP,1120075.0,3.0,name_prefix,Endo International
+ENDP,1120096.0,3.0,name_prefix,Endo International
+ENDP,1202815.0,3.0,name_prefix,Endo International
+ENDP,1291457.0,3.0,name_prefix,Endo International
+ENDP,1301145.0,3.0,name_prefix,Endo International
+ENDP,1359815.0,3.0,name_prefix,Endo International
+ENDP,1495209.0,3.0,name_prefix,Endo International
+ENDP,1531418.0,3.0,name_prefix,Endo International
+ENDP,1531420.0,3.0,name_prefix,Endo International
+ENDP,1676914.0,3.0,name_prefix,Endo International
+ENDP,1852697.0,3.0,name_prefix,Endo International
+ENDP,1853325.0,3.0,name_prefix,Endo International
+ENDP,1882355.0,3.0,name_prefix,Endo International
+ENDP,1945014.0,3.0,name_prefix,Endo International
+ENDP,1955054.0,3.0,name_prefix,Endo International
+ENDP,2017861.0,3.0,name_prefix,Endo International
+ENDP,2017927.0,3.0,name_prefix,Endo International
+ENDP,2018356.0,3.0,name_prefix,Endo International
+ENDP,2040953.0,3.0,name_prefix,Endo International
+ENDP,2044733.0,3.0,name_prefix,Endo International
+ENDP,2112453.0,3.0,name_prefix,Endo International
+ENPH,1463101.0,1.0,sec_current_ticker,
+EOG,821189.0,1.0,sec_current_ticker,
+EP,887396.0,1.0,sec_current_ticker,
+EP,31974.0,2.0,name_exact,El Paso Corporation
+EP,1066107.0,2.0,name_exact,El Paso Corporation
+EPAM,1352010.0,1.0,sec_current_ticker,
+EQIX,1101239.0,1.0,sec_current_ticker,
+EQT,33213.0,1.0,sec_current_ticker,
+EQT,1290508.0,2.0,name_exact,EQT Corporation
+ERIE,922621.0,1.0,sec_current_ticker,
+ES,72741.0,1.0,sec_current_ticker,
+ESRX,885721.0,2.0,name_exact,Express Scripts
+ESRX,1532063.0,2.0,name_exact,Express Scripts
+ESRX,1085327.0,3.0,name_prefix,Express Scripts
+ESRX,1089916.0,3.0,name_prefix,Express Scripts
+ESRX,1357234.0,3.0,name_prefix,Express Scripts
+ESRX,1465022.0,3.0,name_prefix,Express Scripts
+ESRX,1465023.0,3.0,name_prefix,Express Scripts
+ESRX,1465024.0,3.0,name_prefix,Express Scripts
+ESRX,1465025.0,3.0,name_prefix,Express Scripts
+ESRX,1465026.0,3.0,name_prefix,Express Scripts
+ESRX,1465027.0,3.0,name_prefix,Express Scripts
+ESRX,1465028.0,3.0,name_prefix,Express Scripts
+ESRX,1465048.0,3.0,name_prefix,Express Scripts
+ESRX,1519025.0,3.0,name_prefix,Express Scripts
+ESRX,1609244.0,3.0,name_prefix,Express Scripts
+ESRX,1609245.0,3.0,name_prefix,Express Scripts
+ESS,920522.0,1.0,sec_current_ticker,
+ESV,314808.0,2.0,name_exact,Ensco
+ESV,1476009.0,2.0,name_exact,Ensco
+ESV,1866291.0,2.0,name_exact,Ensco
+ESV,1866293.0,2.0,name_exact,Ensco
+ESV,1866303.0,2.0,name_exact,Ensco
+ESV,1866325.0,2.0,name_exact,Ensco
+ESV,1866327.0,2.0,name_exact,Ensco
+ESV,1866328.0,2.0,name_exact,Ensco
+ESV,1866343.0,2.0,name_exact,Ensco
+ESV,1867693.0,2.0,name_exact,Ensco
+ETFC,1015780.0,2.0,name_exact,E-Trade
+ETFC,2048903.0,2.0,name_exact,E-Trade
+ETFC,28051.0,3.0,name_prefix,E-Trade
+ETFC,848428.0,3.0,name_prefix,E-Trade
+ETFC,851591.0,3.0,name_prefix,E-Trade
+ETFC,879018.0,3.0,name_prefix,E-Trade
+ETFC,1002147.0,3.0,name_prefix,E-Trade
+ETFC,1036056.0,3.0,name_prefix,E-Trade
+ETFC,1073005.0,3.0,name_prefix,E-Trade
+ETFC,1092437.0,3.0,name_prefix,E-Trade
+ETFC,1136305.0,3.0,name_prefix,E-Trade
+ETFC,1158465.0,3.0,name_prefix,E-Trade
+ETFC,1290268.0,3.0,name_prefix,E-Trade
+ETFC,1415798.0,3.0,name_prefix,E-Trade
+ETN,1551182.0,1.0,sec_current_ticker,
+ETR,65984.0,1.0,sec_current_ticker,
+ETSY,1370637.0,1.0,sec_current_ticker,
+EVHC,1344154.0,2.0,name_exact,Envision Healthcare
+EVHC,1578318.0,2.0,name_exact,Envision Healthcare
+EVHC,1678531.0,2.0,name_exact,Envision Healthcare
+EVRG,1711269.0,1.0,sec_current_ticker,
+EW,1099800.0,1.0,sec_current_ticker,
+EXC,1109357.0,1.0,sec_current_ticker,
+EXE,895126.0,1.0,sec_current_ticker,
+EXPD,746515.0,1.0,sec_current_ticker,
+EXPE,1324424.0,1.0,sec_current_ticker,
+EXR,1289490.0,1.0,sec_current_ticker,
+F,37996.0,1.0,sec_current_ticker,
+FANG,1539838.0,1.0,sec_current_ticker,
+FAST,815556.0,1.0,sec_current_ticker,
+FBHS,1519751.0,2.0,name_exact,Fortune Brands Home & Security
+FCX,831259.0,1.0,sec_current_ticker,
+FDO,1672099.0,2.0,name_exact,Family Dollar
+FDO,1672323.0,2.0,name_exact,Family Dollar
+FDS,1013237.0,1.0,sec_current_ticker,
+FDX,1048911.0,1.0,sec_current_ticker,
+FDXF,2082247.0,1.0,sec_current_ticker,
+FE,1031296.0,1.0,sec_current_ticker,
+FERG,2011641.0,1.0,sec_current_ticker,
+FFIV,1048695.0,1.0,sec_current_ticker,
+FHN,36966.0,1.0,sec_current_ticker,
+FI,,,unmapped,
+FICO,814547.0,1.0,sec_current_ticker,
+FII,917950.0,2.0,name_exact,Federated Investors
+FII,1001639.0,2.0,name_exact,Federated Investors
+FII,1056288.0,2.0,name_exact,Federated Investors
+FIS,1136893.0,1.0,sec_current_ticker,
+FISV,798354.0,1.0,sec_current_ticker,
+FITB,35527.0,1.0,sec_current_ticker,
+FIX,1035983.0,1.0,sec_current_ticker,
+FL,850209.0,2.0,name_exact,Foot Locker
+FLEX,866374.0,1.0,sec_current_ticker,
+FLIR,354908.0,2.0,name_exact,FLIR Systems
+FLR,1124198.0,1.0,sec_current_ticker,
+FLR,37748.0,2.0,name_exact,Fluor Corporation
+FLR,795579.0,3.0,name_prefix,Fluor Corporation
+FLR,1084860.0,3.0,name_prefix,Fluor Corporation
+FLR,1188775.0,3.0,name_prefix,Fluor Corporation
+FLS,30625.0,1.0,sec_current_ticker,
+FLS,1124224.0,2.0,name_exact,Flowserve
+FLS,1124227.0,2.0,name_exact,Flowserve
+FLS,1124228.0,2.0,name_exact,Flowserve
+FLS,1124230.0,2.0,name_exact,Flowserve
+FLS,1124220.0,3.0,name_prefix,Flowserve
+FLS,1124221.0,3.0,name_prefix,Flowserve
+FLS,1124222.0,3.0,name_prefix,Flowserve
+FLS,1124223.0,3.0,name_prefix,Flowserve
+FLS,1124225.0,3.0,name_prefix,Flowserve
+FLS,1141476.0,3.0,name_prefix,Flowserve
+FMC,37785.0,1.0,sec_current_ticker,
+FMC,1639465.0,2.0,name_exact,FMC Corporation
+FOSL,883569.0,1.0,sec_current_ticker,
+FOSL,2082023.0,2.0,name_exact,Fossil Group
+FOSL,2082027.0,2.0,name_exact,Fossil Group
+FOSL,2082314.0,2.0,name_exact,Fossil Group
+FOSL,1069014.0,3.0,name_prefix,Fossil Group
+FOSL,1444178.0,3.0,name_prefix,Fossil Group
+FOSL,1662537.0,3.0,name_prefix,Fossil Group
+FOSL,1667629.0,3.0,name_prefix,Fossil Group
+FOSL,1673904.0,3.0,name_prefix,Fossil Group
+FOSL,1687666.0,3.0,name_prefix,Fossil Group
+FOSL,1703206.0,3.0,name_prefix,Fossil Group
+FOSL,1759582.0,3.0,name_prefix,Fossil Group
+FOSL,2082026.0,3.0,name_prefix,Fossil Group
+FOSL,2082028.0,3.0,name_prefix,Fossil Group
+FOSL,2082030.0,3.0,name_prefix,Fossil Group
+FOSL,2082031.0,3.0,name_prefix,Fossil Group
+FOSL,2082290.0,3.0,name_prefix,Fossil Group
+FOSL,2082292.0,3.0,name_prefix,Fossil Group
+FOSL,2082311.0,3.0,name_prefix,Fossil Group
+FOSL,2083695.0,3.0,name_prefix,Fossil Group
+FOSL,2097604.0,3.0,name_prefix,Fossil Group
+FOX,1754301.0,1.0,sec_current_ticker,
+FOX,1054263.0,3.0,name_prefix,21st Century Fox
+FOXA,1754301.0,1.0,sec_current_ticker,
+FOXA,1054263.0,3.0,name_prefix,21st Century Fox
+FRC,1097256.0,2.0,name_exact,First Republic Bank
+FRC,1132979.0,2.0,name_exact,First Republic Bank
+FRC,1137111.0,3.0,name_prefix,First Republic Bank
+FRC,1137138.0,3.0,name_prefix,First Republic Bank
+FRT,34903.0,1.0,sec_current_ticker,
+FRX,38074.0,2.0,name_exact,Forest Laboratories
+FRX,1591352.0,2.0,name_exact,Forest Laboratories
+FSLR,1274494.0,1.0,sec_current_ticker,
+FSLR,1645567.0,3.0,name_prefix,First Solar
+FSLR,1645568.0,3.0,name_prefix,First Solar
+FSLR,1645570.0,3.0,name_prefix,First Solar
+FTI,1681459.0,1.0,sec_current_ticker,
+FTNT,1262039.0,1.0,sec_current_ticker,
+FTR,20520.0,2.0,name_exact,Frontier Communications
+FTR,47417.0,3.0,name_prefix,Frontier Communications
+FTV,1659166.0,1.0,sec_current_ticker,
+GAS,1004155.0,2.0,name_exact,AGL Resources
+GD,40533.0,1.0,sec_current_ticker,
+GDDY,1609711.0,1.0,sec_current_ticker,
+GE,40545.0,1.0,sec_current_ticker,
+GEHC,1932393.0,1.0,sec_current_ticker,
+GEN,849399.0,1.0,sec_current_ticker,
+GENZ,732485.0,2.0,name_exact,Genzyme
+GENZ,856312.0,3.0,name_prefix,Genzyme
+GENZ,904973.0,3.0,name_prefix,Genzyme
+GENZ,1495465.0,3.0,name_prefix,Genzyme
+GEV,1996810.0,1.0,sec_current_ticker,
+GGP,895648.0,2.0,name_exact,GGP
+GGP,1496048.0,2.0,name_exact,GGP
+GGP,948834.0,3.0,name_prefix,GGP
+GGP,1851724.0,3.0,name_prefix,GGP
+GGP,2004861.0,3.0,name_prefix,GGP
+GGP,2047473.0,3.0,name_prefix,GGP
+GGP,2047480.0,3.0,name_prefix,GGP
+GGP,2055118.0,3.0,name_prefix,GGP
+GHC,104889.0,1.0,sec_current_ticker,
+GHC,716314.0,2.0,name_exact,Graham Holdings
+GHC,1285049.0,2.0,name_exact,Graham Holdings
+GILD,882095.0,1.0,sec_current_ticker,
+GIS,40704.0,1.0,sec_current_ticker,
+GL,320335.0,1.0,sec_current_ticker,
+GLW,24741.0,1.0,sec_current_ticker,
+GM,1467858.0,1.0,sec_current_ticker,
+GMCR,909954.0,2.0,name_exact,Keurig Green Mountain
+GME,1326380.0,1.0,sec_current_ticker,
+GME,1157644.0,2.0,name_exact,GameStop
+GME,1305051.0,2.0,name_exact,GameStop
+GME,1360490.0,2.0,name_exact,GameStop
+GME,1360557.0,2.0,name_exact,GameStop
+GME,1360482.0,3.0,name_prefix,GameStop
+GME,1360491.0,3.0,name_prefix,GameStop
+GME,1360492.0,3.0,name_prefix,GameStop
+GNRC,1474735.0,1.0,sec_current_ticker,
+GNW,1276520.0,1.0,sec_current_ticker,
+GNW,700380.0,3.0,name_prefix,Genworth Financial
+GNW,1068602.0,3.0,name_prefix,Genworth Financial
+GNW,1336821.0,3.0,name_prefix,Genworth Financial
+GNW,1344551.0,3.0,name_prefix,Genworth Financial
+GOOG,1652044.0,1.0,sec_current_ticker,
+GOOGL,1652044.0,1.0,sec_current_ticker,
+GPC,40987.0,1.0,sec_current_ticker,
+GPN,1123360.0,1.0,sec_current_ticker,
+GPS,39911.0,2.0,name_exact,Gap
+GPS,1406817.0,2.0,name_exact,Gap
+GPS,1493635.0,2.0,name_exact,Gap
+GR,42542.0,2.0,name_exact,Goodrich Corporation
+GRMN,1121788.0,1.0,sec_current_ticker,
+GS,886982.0,1.0,sec_current_ticker,
+GT,42582.0,1.0,sec_current_ticker,
+GWW,277135.0,1.0,sec_current_ticker,
+HAL,45012.0,1.0,sec_current_ticker,
+HAR,45623.0,3.0,name_prefix,Harman International
+HAR,800459.0,3.0,name_prefix,Harman International
+HAR,901091.0,3.0,name_prefix,Harman International
+HAR,920236.0,3.0,name_prefix,Harman International
+HAR,1168314.0,3.0,name_prefix,Harman International
+HAR,1183748.0,3.0,name_prefix,Harman International
+HAR,1203154.0,3.0,name_prefix,Harman International
+HAR,1217977.0,3.0,name_prefix,Harman International
+HAR,1239100.0,3.0,name_prefix,Harman International
+HAR,1277950.0,3.0,name_prefix,Harman International
+HAR,1283194.0,3.0,name_prefix,Harman International
+HAR,1343559.0,3.0,name_prefix,Harman International
+HAR,1401962.0,3.0,name_prefix,Harman International
+HAR,1432071.0,3.0,name_prefix,Harman International
+HAR,1640446.0,3.0,name_prefix,Harman International
+HAR,1642815.0,3.0,name_prefix,Harman International
+HAR,1643077.0,3.0,name_prefix,Harman International
+HAR,1690815.0,3.0,name_prefix,Harman International
+HAR,1732130.0,3.0,name_prefix,Harman International
+HAR,1754478.0,3.0,name_prefix,Harman International
+HAR,1796937.0,3.0,name_prefix,Harman International
+HAR,1853615.0,3.0,name_prefix,Harman International
+HAR,1875978.0,3.0,name_prefix,Harman International
+HAR,1898650.0,3.0,name_prefix,Harman International
+HAS,46080.0,1.0,sec_current_ticker,
+HBAN,49196.0,1.0,sec_current_ticker,
+HBI,1359841.0,2.0,name_exact,Hanesbrands
+HBI,1395717.0,3.0,name_prefix,Hanesbrands
+HBI,1395718.0,3.0,name_prefix,Hanesbrands
+HBI,1593787.0,3.0,name_prefix,Hanesbrands
+HCA,860730.0,1.0,sec_current_ticker,
+HCBK,921847.0,2.0,name_exact,Hudson City Bancorp
+HD,354950.0,1.0,sec_current_ticker,
+HES,4447.0,2.0,name_exact,Hess Corporation
+HFC,48039.0,2.0,name_exact,HollyFrontier
+HFC,1554284.0,2.0,name_exact,HollyFrontier
+HIG,874766.0,1.0,sec_current_ticker,
+HII,1501585.0,1.0,sec_current_ticker,
+HLT,1585689.0,1.0,sec_current_ticker,
+HNZ,46640.0,3.0,name_prefix,Heinz
+HNZ,908635.0,3.0,name_prefix,Heinz
+HNZ,918397.0,3.0,name_prefix,Heinz
+HNZ,1040453.0,3.0,name_prefix,Heinz
+HNZ,1046138.0,3.0,name_prefix,Heinz
+HNZ,1169077.0,3.0,name_prefix,Heinz
+HNZ,1222833.0,3.0,name_prefix,Heinz
+HNZ,1229073.0,3.0,name_prefix,Heinz
+HNZ,1347216.0,3.0,name_prefix,Heinz
+HNZ,1398461.0,3.0,name_prefix,Heinz
+HNZ,1445189.0,3.0,name_prefix,Heinz
+HNZ,1446585.0,3.0,name_prefix,Heinz
+HNZ,1473252.0,3.0,name_prefix,Heinz
+HNZ,1599585.0,3.0,name_prefix,Heinz
+HNZ,1599592.0,3.0,name_prefix,Heinz
+HNZ,1599598.0,3.0,name_prefix,Heinz
+HNZ,1599600.0,3.0,name_prefix,Heinz
+HNZ,1599696.0,3.0,name_prefix,Heinz
+HNZ,1599700.0,3.0,name_prefix,Heinz
+HNZ,1599706.0,3.0,name_prefix,Heinz
+HNZ,1611623.0,3.0,name_prefix,Heinz
+HNZ,1883017.0,3.0,name_prefix,Heinz
+HNZ,2044977.0,3.0,name_prefix,Heinz
+HOG,793952.0,1.0,sec_current_ticker,
+HOLX,859737.0,2.0,name_exact,Hologic
+HOLX,1566252.0,3.0,name_prefix,Hologic
+HON,773840.0,1.0,sec_current_ticker,
+HONA,2089271.0,1.0,sec_current_ticker,
+HOOD,1783879.0,1.0,sec_current_ticker,
+HOT,,,unmapped,
+HP,46765.0,1.0,sec_current_ticker,
+HP,1168054.0,3.0,name_prefix,Helmerich & Payne
+HP,1305993.0,3.0,name_prefix,Helmerich & Payne
+HPE,1645590.0,1.0,sec_current_ticker,
+HPQ,47217.0,1.0,sec_current_ticker,
+HRB,12659.0,1.0,sec_current_ticker,
+HRB,74285.0,3.0,name_prefix,H&R Block
+HRB,736444.0,3.0,name_prefix,H&R Block
+HRB,879579.0,3.0,name_prefix,H&R Block
+HRL,48465.0,1.0,sec_current_ticker,
+HSH,,,unmapped,
+HSIC,1000228.0,1.0,sec_current_ticker,
+HSP,1274057.0,2.0,name_exact,Hospira
+HST,1070750.0,1.0,sec_current_ticker,
+HSY,47111.0,1.0,sec_current_ticker,
+HUBB,48898.0,1.0,sec_current_ticker,
+HUM,49071.0,1.0,sec_current_ticker,
+HWM,4281.0,1.0,sec_current_ticker,
+IBKR,1381197.0,1.0,sec_current_ticker,
+IBM,51143.0,1.0,sec_current_ticker,
+ICE,1571949.0,1.0,sec_current_ticker,
+IDXX,874716.0,1.0,sec_current_ticker,
+IEX,832101.0,1.0,sec_current_ticker,
+IFF,51253.0,1.0,sec_current_ticker,
+IGT,353944.0,2.0,name_exact,International Game Technology
+IGT,1619762.0,2.0,name_exact,International Game Technology
+ILMN,1110803.0,1.0,sec_current_ticker,
+ILMN,1521478.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,1669427.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,1778748.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,1779218.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,1779219.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,1935748.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,2032562.0,3.0,name_prefix,"Illumina, Inc."
+ILMN,2032563.0,3.0,name_prefix,"Illumina, Inc."
+INCY,879169.0,1.0,sec_current_ticker,
+INFO,1598014.0,2.0,name_exact,IHS Markit
+INTC,50863.0,1.0,sec_current_ticker,
+INTU,896878.0,1.0,sec_current_ticker,
+INVH,1687229.0,1.0,sec_current_ticker,
+IP,51434.0,1.0,sec_current_ticker,
+IPG,51644.0,3.0,name_prefix,Interpublic Group
+IPG,944048.0,3.0,name_prefix,Interpublic Group
+IPGP,1111928.0,1.0,sec_current_ticker,
+IQV,1478242.0,1.0,sec_current_ticker,
+IR,1699150.0,1.0,sec_current_ticker,
+IRM,1020569.0,1.0,sec_current_ticker,
+ISRG,1035267.0,1.0,sec_current_ticker,
+IT,749251.0,1.0,sec_current_ticker,
+ITT,216228.0,1.0,sec_current_ticker,
+ITT,734815.0,2.0,name_exact,ITT
+ITT,1001149.0,2.0,name_exact,ITT
+ITT,52825.0,3.0,name_prefix,ITT
+ITT,52827.0,3.0,name_prefix,ITT
+ITT,874766.0,3.0,name_prefix,ITT
+ITT,895764.0,3.0,name_prefix,ITT
+ITT,922475.0,3.0,name_prefix,ITT
+ITT,925997.0,3.0,name_prefix,ITT
+ITT,932834.0,3.0,name_prefix,ITT
+ITT,940420.0,3.0,name_prefix,ITT
+ITT,1005762.0,3.0,name_prefix,ITT
+ITT,1006415.0,3.0,name_prefix,ITT
+ITT,1017963.0,3.0,name_prefix,ITT
+ITT,1042587.0,3.0,name_prefix,ITT
+ITT,1173820.0,3.0,name_prefix,ITT
+ITT,1173823.0,3.0,name_prefix,ITT
+ITT,1524471.0,3.0,name_prefix,ITT
+ITT,1524472.0,3.0,name_prefix,ITT
+ITT,1531370.0,3.0,name_prefix,ITT
+ITW,49826.0,1.0,sec_current_ticker,
+IVZ,914208.0,1.0,sec_current_ticker,
+J,52988.0,1.0,sec_current_ticker,
+JAVA,,,unmapped,
+JBHT,728535.0,1.0,sec_current_ticker,
+JBL,898293.0,1.0,sec_current_ticker,
+JCI,833444.0,1.0,sec_current_ticker,
+JCP,,,unmapped,
+JEF,96223.0,1.0,sec_current_ticker,
+JEF,1681904.0,3.0,name_prefix,Jefferies Financial Group
+JEF,1891399.0,3.0,name_prefix,Jefferies Financial Group
+JKHY,779152.0,1.0,sec_current_ticker,
+JNJ,200406.0,1.0,sec_current_ticker,
+JNPR,1043604.0,2.0,name_exact,Juniper Networks
+JNS,812295.0,2.0,name_exact,Janus Capital Group
+JNS,1065865.0,2.0,name_exact,Janus Capital Group
+JNS,1727886.0,2.0,name_exact,Janus Capital Group
+JNS,1171144.0,3.0,name_prefix,Janus Capital Group
+JNS,1618463.0,3.0,name_prefix,Janus Capital Group
+JOY,801898.0,2.0,name_exact,Joy Global
+JPM,19617.0,1.0,sec_current_ticker,
+JWN,72333.0,2.0,name_exact,Nordstrom
+JWN,757439.0,3.0,name_prefix,Nordstrom
+JWN,1034896.0,3.0,name_prefix,Nordstrom
+JWN,1055024.0,3.0,name_prefix,Nordstrom
+JWN,1099772.0,3.0,name_prefix,Nordstrom
+JWN,1114879.0,3.0,name_prefix,Nordstrom
+JWN,1168461.0,3.0,name_prefix,Nordstrom
+JWN,1182689.0,3.0,name_prefix,Nordstrom
+JWN,1183468.0,3.0,name_prefix,Nordstrom
+JWN,1183469.0,3.0,name_prefix,Nordstrom
+JWN,1183470.0,3.0,name_prefix,Nordstrom
+JWN,1188159.0,3.0,name_prefix,Nordstrom
+JWN,1208691.0,3.0,name_prefix,Nordstrom
+JWN,1257492.0,3.0,name_prefix,Nordstrom
+JWN,1318745.0,3.0,name_prefix,Nordstrom
+JWN,1488715.0,3.0,name_prefix,Nordstrom
+JWN,1879982.0,3.0,name_prefix,Nordstrom
+JWN,2036707.0,3.0,name_prefix,Nordstrom
+JWN,2036708.0,3.0,name_prefix,Nordstrom
+JWN,2036710.0,3.0,name_prefix,Nordstrom
+JWN,2036711.0,3.0,name_prefix,Nordstrom
+JWN,2036712.0,3.0,name_prefix,Nordstrom
+JWN,2036713.0,3.0,name_prefix,Nordstrom
+JWN,2048991.0,3.0,name_prefix,Nordstrom
+K,55067.0,2.0,name_exact,Kellanova
+KDP,1418135.0,1.0,sec_current_ticker,
+KEY,91576.0,1.0,sec_current_ticker,
+KEYS,1601046.0,1.0,sec_current_ticker,
+KG,2055116.0,1.0,sec_current_ticker,
+KG,1047699.0,2.0,name_exact,King Pharmaceuticals
+KG,1367460.0,3.0,name_prefix,King Pharmaceuticals
+KG,1367461.0,3.0,name_prefix,King Pharmaceuticals
+KHC,1637459.0,1.0,sec_current_ticker,
+KIM,879101.0,1.0,sec_current_ticker,
+KKR,1404912.0,1.0,sec_current_ticker,
+KLAC,319201.0,1.0,sec_current_ticker,
+KMB,55785.0,1.0,sec_current_ticker,
+KMI,1506307.0,1.0,sec_current_ticker,
+KMX,1170010.0,1.0,sec_current_ticker,
+KO,21344.0,1.0,sec_current_ticker,
+KORS,,,unmapped,
+KR,56873.0,1.0,sec_current_ticker,
+KRFT,1103982.0,2.0,name_exact,Kraft Foods
+KRFT,1545158.0,2.0,name_exact,Kraft Foods
+KSS,885639.0,1.0,sec_current_ticker,
+KSS,1490719.0,3.0,name_prefix,Kohl's
+KSU,54480.0,2.0,name_exact,Kansas City Southern
+KSU,200411.0,3.0,name_prefix,Kansas City Southern
+KSU,1055294.0,3.0,name_prefix,Kansas City Southern
+KSU,1176554.0,3.0,name_prefix,Kansas City Southern
+KVUE,1944048.0,1.0,sec_current_ticker,
+L,60086.0,1.0,sec_current_ticker,
+LB,1995807.0,1.0,sec_current_ticker,
+LDOS,1336920.0,1.0,sec_current_ticker,
+LEG,58492.0,2.0,name_exact,Leggett & Platt
+LEN,920760.0,1.0,sec_current_ticker,
+LH,920148.0,1.0,sec_current_ticker,
+LHX,202058.0,1.0,sec_current_ticker,
+LIFE,1788451.0,1.0,sec_current_ticker,
+LIFE,727737.0,2.0,name_exact,Life Technologies
+LIFE,1073431.0,2.0,name_exact,Life Technologies
+LII,1069202.0,1.0,sec_current_ticker,
+LIN,1707925.0,1.0,sec_current_ticker,
+LITE,1633978.0,1.0,sec_current_ticker,
+LKQ,1065696.0,1.0,sec_current_ticker,
+LKQ,1596440.0,2.0,name_exact,LKQ Corporation
+LLL,1039101.0,2.0,name_exact,L3 Technologies
+LLTC,791907.0,2.0,name_exact,Linear Technology
+LLY,59478.0,1.0,sec_current_ticker,
+LM,704051.0,2.0,name_exact,Legg Mason
+LMT,936468.0,1.0,sec_current_ticker,
+LNC,59558.0,1.0,sec_current_ticker,
+LNT,352541.0,1.0,sec_current_ticker,
+LO,862178.0,2.0,name_exact,Lorillard Tobacco Company
+LOW,60667.0,1.0,sec_current_ticker,
+LRCX,707549.0,1.0,sec_current_ticker,
+LSI,703360.0,2.0,name_exact,LSI Corporation
+LSI,1919241.0,2.0,name_exact,LSI Corporation
+LSI,763532.0,3.0,name_prefix,LSI Corporation
+LSI,1084475.0,3.0,name_prefix,LSI Corporation
+LSI,1279400.0,3.0,name_prefix,LSI Corporation
+LSI,1333097.0,3.0,name_prefix,LSI Corporation
+LSI,1348552.0,3.0,name_prefix,LSI Corporation
+LSI,1443371.0,3.0,name_prefix,LSI Corporation
+LSI,1443372.0,3.0,name_prefix,LSI Corporation
+LSI,1443373.0,3.0,name_prefix,LSI Corporation
+LSI,1443374.0,3.0,name_prefix,LSI Corporation
+LSI,1443375.0,3.0,name_prefix,LSI Corporation
+LSI,1443376.0,3.0,name_prefix,LSI Corporation
+LSI,1443377.0,3.0,name_prefix,LSI Corporation
+LSI,1456991.0,3.0,name_prefix,LSI Corporation
+LSI,1695634.0,3.0,name_prefix,LSI Corporation
+LSI,1731436.0,3.0,name_prefix,LSI Corporation
+LSI,1959381.0,3.0,name_prefix,LSI Corporation
+LSI,1969421.0,3.0,name_prefix,LSI Corporation
+LULU,1397187.0,1.0,sec_current_ticker,
+LUMN,18926.0,1.0,sec_current_ticker,
+LUMN,1008114.0,2.0,name_exact,Lumen Technologies
+LUV,92380.0,1.0,sec_current_ticker,
+LVLT,794323.0,2.0,name_exact,Level 3 Communications
+LVLT,1324502.0,2.0,name_exact,Level 3 Communications
+LVS,1300514.0,1.0,sec_current_ticker,
+LW,1679273.0,1.0,sec_current_ticker,
+LXK,1001288.0,2.0,name_exact,Lexmark
+LXK,1060259.0,2.0,name_exact,Lexmark
+LYB,1489393.0,1.0,sec_current_ticker,
+LYV,1335258.0,1.0,sec_current_ticker,
+M,794367.0,1.0,sec_current_ticker,
+M,1026179.0,3.0,name_prefix,Macy's
+MA,1141391.0,1.0,sec_current_ticker,
+MAA,912595.0,1.0,sec_current_ticker,
+MAC,912242.0,1.0,sec_current_ticker,
+MAR,1048286.0,1.0,sec_current_ticker,
+MAS,62996.0,1.0,sec_current_ticker,
+MAT,63276.0,1.0,sec_current_ticker,
+MAT,1284721.0,2.0,name_exact,Mattel
+MAT,63278.0,3.0,name_prefix,Mattel
+MAT,275695.0,3.0,name_prefix,Mattel
+MAT,1235235.0,3.0,name_prefix,Mattel
+MCD,63908.0,1.0,sec_current_ticker,
+MCHP,827054.0,1.0,sec_current_ticker,
+MCK,927653.0,1.0,sec_current_ticker,
+MCK,38050.0,2.0,name_exact,McKesson
+MCK,816768.0,2.0,name_exact,McKesson
+MCK,1039362.0,3.0,name_prefix,McKesson
+MCK,1060445.0,3.0,name_prefix,McKesson
+MCK,1060446.0,3.0,name_prefix,McKesson
+MCK,1060448.0,3.0,name_prefix,McKesson
+MCK,1166807.0,3.0,name_prefix,McKesson
+MCK,1395329.0,3.0,name_prefix,McKesson
+MCK,1446707.0,3.0,name_prefix,McKesson
+MCK,1827312.0,3.0,name_prefix,McKesson
+MCO,1059556.0,1.0,sec_current_ticker,
+MDLZ,1103982.0,1.0,sec_current_ticker,
+MDP,65011.0,2.0,name_exact,Meredith Corp
+MDP,1880863.0,2.0,name_exact,Meredith Corp
+MDT,1613103.0,1.0,sec_current_ticker,
+MEE,37748.0,2.0,name_exact,Massey Energy
+MET,1099219.0,1.0,sec_current_ticker,
+META,1326801.0,1.0,sec_current_ticker,
+MFE,890801.0,2.0,name_exact,McAfee
+MFE,1783317.0,2.0,name_exact,McAfee
+MFE,1095388.0,3.0,name_prefix,McAfee
+MFE,1134889.0,3.0,name_prefix,McAfee
+MFE,1159079.0,3.0,name_prefix,McAfee
+MFE,1235520.0,3.0,name_prefix,McAfee
+MFE,1263096.0,3.0,name_prefix,McAfee
+MFE,1267662.0,3.0,name_prefix,McAfee
+MFE,1292837.0,3.0,name_prefix,McAfee
+MFE,1292838.0,3.0,name_prefix,McAfee
+MFE,1341448.0,3.0,name_prefix,McAfee
+MFE,1353382.0,3.0,name_prefix,McAfee
+MFE,1693740.0,3.0,name_prefix,McAfee
+MFE,1916977.0,3.0,name_prefix,McAfee
+MFE,2015180.0,3.0,name_prefix,McAfee
+MGM,789570.0,1.0,sec_current_ticker,
+MHK,851968.0,1.0,sec_current_ticker,
+MHS,1170650.0,2.0,name_exact,Medco Health Solutions
+MHS,1556666.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556667.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556668.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556669.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556670.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556671.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556672.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556673.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556674.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556692.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556694.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556695.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556696.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556714.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556715.0,3.0,name_prefix,Medco Health Solutions
+MHS,1556724.0,3.0,name_prefix,Medco Health Solutions
+MI,1958713.0,1.0,sec_current_ticker,
+MI,62741.0,2.0,name_exact,Marshall & Ilsley
+MI,793373.0,2.0,name_exact,Marshall & Ilsley
+MI,1000197.0,2.0,name_exact,Marshall & Ilsley
+MI,1399315.0,2.0,name_exact,Marshall & Ilsley
+MI,924182.0,3.0,name_prefix,Marshall & Ilsley
+MI,1080204.0,3.0,name_prefix,Marshall & Ilsley
+MI,1096955.0,3.0,name_prefix,Marshall & Ilsley
+MIL,66479.0,2.0,name_exact,Millipore
+MIL,1133082.0,3.0,name_prefix,Millipore
+MJN,1444904.0,3.0,name_prefix,Mead Johnson
+MJN,1452575.0,3.0,name_prefix,Mead Johnson
+MKC,63754.0,1.0,sec_current_ticker,
+MKTX,1278021.0,1.0,sec_current_ticker,
+MKTX,1052461.0,2.0,name_exact,MarketAxess
+MLM,916076.0,1.0,sec_current_ticker,
+MMI,1578732.0,1.0,sec_current_ticker,
+MMI,1495569.0,2.0,name_exact,Motorola Mobility
+MMM,66740.0,1.0,sec_current_ticker,
+MNK,51396.0,2.0,name_exact,Mallinckrodt
+MNK,61727.0,2.0,name_exact,Mallinckrodt
+MNK,1567892.0,2.0,name_exact,Mallinckrodt
+MNK,1766927.0,2.0,name_exact,Mallinckrodt
+MNK,1594034.0,3.0,name_prefix,Mallinckrodt
+MNST,865752.0,1.0,sec_current_ticker,
+MO,764180.0,1.0,sec_current_ticker,
+MOH,1179929.0,1.0,sec_current_ticker,
+MOLX,67472.0,2.0,name_exact,Molex
+MON,67686.0,2.0,name_exact,Monsanto
+MON,1110783.0,2.0,name_exact,Monsanto
+MON,1324087.0,3.0,name_prefix,Monsanto
+MOS,1285785.0,1.0,sec_current_ticker,
+MPC,1510295.0,1.0,sec_current_ticker,
+MPWR,1280452.0,1.0,sec_current_ticker,
+MRK,310158.0,1.0,sec_current_ticker,
+MRNA,1682852.0,1.0,sec_current_ticker,
+MRO,101778.0,2.0,name_exact,Marathon Oil
+MRO,357293.0,2.0,name_exact,Marathon Oil
+MRSH,62709.0,1.0,sec_current_ticker,
+MRVL,1835632.0,1.0,sec_current_ticker,
+MS,895421.0,1.0,sec_current_ticker,
+MSCI,1408198.0,1.0,sec_current_ticker,
+MSFT,789019.0,1.0,sec_current_ticker,
+MSI,68505.0,1.0,sec_current_ticker,
+MTB,36270.0,1.0,sec_current_ticker,
+MTCH,891103.0,1.0,sec_current_ticker,
+MTCH,1271574.0,2.0,name_exact,Match Group
+MTCH,1575189.0,2.0,name_exact,Match Group
+MTCH,789678.0,3.0,name_prefix,Match Group
+MTCH,1413457.0,3.0,name_prefix,Match Group
+MTCH,1575060.0,3.0,name_prefix,Match Group
+MTCH,1575221.0,3.0,name_prefix,Match Group
+MTCH,1708264.0,3.0,name_prefix,Match Group
+MTCH,1932550.0,3.0,name_prefix,Match Group
+MTCH,1952091.0,3.0,name_prefix,Match Group
+MTD,1037646.0,1.0,sec_current_ticker,
+MU,723125.0,1.0,sec_current_ticker,
+MUR,717423.0,1.0,sec_current_ticker,
+MUR,1602823.0,3.0,name_prefix,Murphy Oil
+MUR,1602825.0,3.0,name_prefix,Murphy Oil
+MWV,,,unmapped,
+MWW,1020416.0,2.0,name_exact,Monster Worldwide
+MXIM,743316.0,3.0,name_prefix,Maxim Integrated
+NAVI,2152623.0,1.0,sec_current_ticker,
+NAVI,1297086.0,2.0,name_exact,Navient
+NAVI,1593538.0,2.0,name_exact,Navient
+NAVI,949114.0,3.0,name_prefix,Navient
+NAVI,1179550.0,3.0,name_prefix,Navient
+NAVI,1607401.0,3.0,name_prefix,Navient
+NAVI,1613762.0,3.0,name_prefix,Navient
+NAVI,1613763.0,3.0,name_prefix,Navient
+NAVI,1613764.0,3.0,name_prefix,Navient
+NAVI,1613765.0,3.0,name_prefix,Navient
+NAVI,1613766.0,3.0,name_prefix,Navient
+NAVI,1613767.0,3.0,name_prefix,Navient
+NAVI,1623518.0,3.0,name_prefix,Navient
+NAVI,1633023.0,3.0,name_prefix,Navient
+NAVI,1636459.0,3.0,name_prefix,Navient
+NAVI,1641623.0,3.0,name_prefix,Navient
+NAVI,1718568.0,3.0,name_prefix,Navient
+NAVI,1729657.0,3.0,name_prefix,Navient
+NAVI,1739484.0,3.0,name_prefix,Navient
+NAVI,1755286.0,3.0,name_prefix,Navient
+NAVI,1757125.0,3.0,name_prefix,Navient
+NAVI,1766497.0,3.0,name_prefix,Navient
+NAVI,2057701.0,3.0,name_prefix,Navient
+NAVI,2071239.0,3.0,name_prefix,Navient
+NBL,72207.0,2.0,name_exact,Noble Energy
+NBR,1163739.0,1.0,sec_current_ticker,
+NBR,798943.0,2.0,name_exact,Nabors Industries
+NCLH,1513761.0,1.0,sec_current_ticker,
+NDAQ,1120193.0,1.0,sec_current_ticker,
+NDSN,72331.0,1.0,sec_current_ticker,
+NE,1895262.0,1.0,sec_current_ticker,
+NE,803443.0,2.0,name_exact,Noble Corporation
+NE,1034258.0,2.0,name_exact,Noble Corporation
+NE,1169055.0,2.0,name_exact,Noble Corporation
+NE,1448818.0,2.0,name_exact,Noble Corporation
+NE,1450132.0,2.0,name_exact,Noble Corporation
+NE,1458891.0,2.0,name_exact,Noble Corporation
+NE,1580491.0,2.0,name_exact,Noble Corporation
+NE,1614218.0,2.0,name_exact,Noble Corporation
+NE,1854995.0,2.0,name_exact,Noble Corporation
+NEE,753308.0,1.0,sec_current_ticker,
+NEM,1164727.0,1.0,sec_current_ticker,
+NFLX,1065280.0,1.0,sec_current_ticker,
+NFX,912750.0,2.0,name_exact,Newfield Exploration
+NFX,1023060.0,3.0,name_prefix,Newfield Exploration
+NI,1111711.0,1.0,sec_current_ticker,
+NKE,320187.0,1.0,sec_current_ticker,
+NKTR,906709.0,1.0,sec_current_ticker,
+NLSN,864640.0,2.0,name_exact,Nielsen Holdings
+NLSN,1397508.0,2.0,name_exact,Nielsen Holdings
+NLSN,1397568.0,2.0,name_exact,Nielsen Holdings
+NLSN,1403036.0,2.0,name_exact,Nielsen Holdings
+NLSN,1492633.0,2.0,name_exact,Nielsen Holdings
+NLSN,1634054.0,2.0,name_exact,Nielsen Holdings
+NOC,1133421.0,1.0,sec_current_ticker,
+NOV,1021860.0,1.0,sec_current_ticker,
+NOV,1391774.0,2.0,name_exact,Nov
+NOV,1771805.0,3.0,name_prefix,Nov
+NOV,1871412.0,3.0,name_prefix,Nov
+NOV,1873642.0,3.0,name_prefix,Nov
+NOV,1900250.0,3.0,name_prefix,Nov
+NOV,1962888.0,3.0,name_prefix,Nov
+NOV,2109961.0,3.0,name_prefix,Nov
+NOV,2157747.0,3.0,name_prefix,Nov
+NOV,2160966.0,3.0,name_prefix,Nov
+NOVL,758004.0,2.0,name_exact,Novell
+NOVL,1189606.0,3.0,name_prefix,Novell
+NOVL,1375129.0,3.0,name_prefix,Novell
+NOVL,1869215.0,3.0,name_prefix,Novell
+NOW,1373715.0,1.0,sec_current_ticker,
+NRG,1013871.0,1.0,sec_current_ticker,
+NSC,702165.0,1.0,sec_current_ticker,
+NSM,70530.0,2.0,name_exact,National Semiconductor
+NTAP,1002047.0,1.0,sec_current_ticker,
+NTRS,73124.0,1.0,sec_current_ticker,
+NUE,73309.0,1.0,sec_current_ticker,
+NVDA,1045810.0,1.0,sec_current_ticker,
+NVLS,836106.0,2.0,name_exact,Novellus Systems
+NVR,906163.0,1.0,sec_current_ticker,
+NWL,814453.0,1.0,sec_current_ticker,
+NWS,1564708.0,1.0,sec_current_ticker,
+NWSA,1564708.0,1.0,sec_current_ticker,
+NXPI,1413447.0,1.0,sec_current_ticker,
+NYT,71691.0,1.0,sec_current_ticker,
+NYX,1368007.0,2.0,name_exact,NYSE Euronext
+O,726728.0,1.0,sec_current_ticker,
+ODFL,878927.0,1.0,sec_current_ticker,
+ODP,800240.0,2.0,name_exact,Office Depot
+OGN,1821825.0,1.0,sec_current_ticker,
+OI,812074.0,1.0,sec_current_ticker,
+OI,812233.0,2.0,name_exact,Owens-Illinois
+OI,1169823.0,3.0,name_prefix,Owens-Illinois
+OI,1169824.0,3.0,name_prefix,Owens-Illinois
+OI,1169825.0,3.0,name_prefix,Owens-Illinois
+OI,1169826.0,3.0,name_prefix,Owens-Illinois
+OI,1323156.0,3.0,name_prefix,Owens-Illinois
+OKE,1039684.0,1.0,sec_current_ticker,
+OMC,29989.0,1.0,sec_current_ticker,
+ON,1097864.0,1.0,sec_current_ticker,
+ORCL,1341439.0,1.0,sec_current_ticker,
+ORLY,898173.0,1.0,sec_current_ticker,
+OTIS,1781335.0,1.0,sec_current_ticker,
+OXY,797468.0,1.0,sec_current_ticker,
+PANW,1327567.0,1.0,sec_current_ticker,
+PARA,1826011.0,1.0,sec_current_ticker,
+PAYC,1590955.0,1.0,sec_current_ticker,
+PAYX,723531.0,1.0,sec_current_ticker,
+PBCT,1378946.0,2.0,name_exact,People's United Financial
+PBG,,,unmapped,
+PBI,78814.0,1.0,sec_current_ticker,
+PBI,768170.0,3.0,name_prefix,Pitney Bowes
+PBI,1137019.0,3.0,name_prefix,Pitney Bowes
+PCAR,75362.0,1.0,sec_current_ticker,
+PCG,1004980.0,1.0,sec_current_ticker,
+PCG,75488.0,2.0,name_exact,Pacific Gas & Electric Company
+PCL,849213.0,2.0,name_exact,Plum Creek Timber
+PCP,79958.0,2.0,name_exact,Precision Castparts Corporation
+PDCO,891024.0,2.0,name_exact,Patterson Companies
+PDCO,1750073.0,2.0,name_exact,Patterson Companies
+PEG,788784.0,1.0,sec_current_ticker,
+PENN,921738.0,1.0,sec_current_ticker,
+PEP,77476.0,1.0,sec_current_ticker,
+PETM,863157.0,2.0,name_exact,PetSmart
+PETM,1088628.0,3.0,name_prefix,PetSmart
+PETM,1777954.0,3.0,name_prefix,PetSmart
+PFE,78003.0,1.0,sec_current_ticker,
+PFG,1126328.0,1.0,sec_current_ticker,
+PG,80424.0,1.0,sec_current_ticker,
+PGN,1094093.0,2.0,name_exact,Progress Energy
+PGN,1172413.0,2.0,name_exact,Progress Energy
+PGN,1178749.0,2.0,name_exact,Progress Energy
+PGN,1166301.0,3.0,name_prefix,Progress Energy
+PGN,1166303.0,3.0,name_prefix,Progress Energy
+PGN,1166305.0,3.0,name_prefix,Progress Energy
+PGN,1171325.0,3.0,name_prefix,Progress Energy
+PGR,80661.0,1.0,sec_current_ticker,
+PH,76334.0,1.0,sec_current_ticker,
+PHM,822416.0,1.0,sec_current_ticker,
+PKG,75677.0,1.0,sec_current_ticker,
+PLD,1045609.0,1.0,sec_current_ticker,
+PLL,75829.0,2.0,name_exact,Pall Corporation
+PLL,1630765.0,3.0,name_prefix,Pall Corporation
+PLTR,1321655.0,1.0,sec_current_ticker,
+PM,1413329.0,1.0,sec_current_ticker,
+PNC,713676.0,1.0,sec_current_ticker,
+PNR,77360.0,1.0,sec_current_ticker,
+PNW,764622.0,1.0,sec_current_ticker,
+PODD,1145197.0,1.0,sec_current_ticker,
+POM,1877971.0,1.0,sec_current_ticker,
+POM,1135971.0,2.0,name_exact,Pepco Holdings
+POOL,945841.0,1.0,sec_current_ticker,
+PPG,79879.0,1.0,sec_current_ticker,
+PPL,922224.0,1.0,sec_current_ticker,
+PRGO,1585364.0,1.0,sec_current_ticker,
+PRGO,737186.0,2.0,name_exact,Perrigo
+PRGO,820096.0,2.0,name_exact,Perrigo
+PRGO,1323996.0,2.0,name_exact,Perrigo
+PRGO,1616848.0,2.0,name_exact,Perrigo
+PRGO,2036356.0,2.0,name_exact,Perrigo
+PRGO,2036359.0,2.0,name_exact,Perrigo
+PRU,1137774.0,1.0,sec_current_ticker,
+PSA,1393311.0,1.0,sec_current_ticker,
+PSKY,2041610.0,1.0,wikipedia_member_cik,
+PSX,1534701.0,1.0,sec_current_ticker,
+PTC,857005.0,1.0,sec_current_ticker,
+PTV,1089976.0,2.0,name_exact,Pactiv
+PTV,1531450.0,2.0,name_exact,Pactiv
+PTV,1527508.0,3.0,name_prefix,Pactiv
+PTV,1531446.0,3.0,name_prefix,Pactiv
+PTV,1531449.0,3.0,name_prefix,Pactiv
+PTV,1531451.0,3.0,name_prefix,Pactiv
+PTV,1531487.0,3.0,name_prefix,Pactiv
+PTV,1531512.0,3.0,name_prefix,Pactiv
+PTV,1531513.0,3.0,name_prefix,Pactiv
+PTV,1531559.0,3.0,name_prefix,Pactiv
+PTV,1531574.0,3.0,name_prefix,Pactiv
+PTV,1531587.0,3.0,name_prefix,Pactiv
+PTV,1531588.0,3.0,name_prefix,Pactiv
+PTV,1531680.0,3.0,name_prefix,Pactiv
+PTV,1531710.0,3.0,name_prefix,Pactiv
+PTV,1531714.0,3.0,name_prefix,Pactiv
+PTV,1531841.0,3.0,name_prefix,Pactiv
+PTV,1732988.0,3.0,name_prefix,Pactiv
+PTV,2021064.0,3.0,name_prefix,Pactiv
+PVH,78239.0,1.0,sec_current_ticker,
+PVH,918525.0,3.0,name_prefix,PVH
+PVH,1556166.0,3.0,name_prefix,PVH
+PWR,1050915.0,1.0,sec_current_ticker,
+PX,,,unmapped,
+PXD,1038357.0,2.0,name_exact,Pioneer Natural Resources
+PXD,846920.0,3.0,name_prefix,Pioneer Natural Resources
+PXD,1417677.0,3.0,name_prefix,Pioneer Natural Resources
+PXD,1763628.0,3.0,name_prefix,Pioneer Natural Resources
+PYPL,1633917.0,1.0,sec_current_ticker,
+Q,2058873.0,1.0,sec_current_ticker,
+Q,1037949.0,2.0,name_exact,Qwest Communications
+QCOM,804328.0,1.0,sec_current_ticker,
+QEP,1108827.0,2.0,name_exact,QEP Resources
+QLGC,,,unmapped,
+QRVO,1604778.0,2.0,name_exact,Qorvo
+QRVO,1676412.0,2.0,name_exact,Qorvo
+QRVO,1676411.0,3.0,name_prefix,Qorvo
+QRVO,1676413.0,3.0,name_prefix,Qorvo
+QRVO,1676414.0,3.0,name_prefix,Qorvo
+QRVO,1676415.0,3.0,name_prefix,Qorvo
+QRVO,1676416.0,3.0,name_prefix,Qorvo
+R,85961.0,1.0,sec_current_ticker,
+RAI,1275283.0,2.0,name_exact,Reynolds American
+RCL,884887.0,1.0,sec_current_ticker,
+RDC,85408.0,2.0,name_exact,Rowan Companies
+RDC,1542782.0,2.0,name_exact,Rowan Companies
+RDC,1549937.0,2.0,name_exact,Rowan Companies
+RDC,1855085.0,2.0,name_exact,Rowan Companies
+RDC,1866495.0,2.0,name_exact,Rowan Companies
+RDC,1866497.0,2.0,name_exact,Rowan Companies
+RDDT,1713445.0,1.0,sec_current_ticker,
+REG,910606.0,1.0,sec_current_ticker,
+REGN,872589.0,1.0,sec_current_ticker,
+RF,1281761.0,1.0,sec_current_ticker,
+RHI,315213.0,1.0,sec_current_ticker,
+RHT,1087423.0,2.0,name_exact,Red Hat
+RHT,1367535.0,2.0,name_exact,Red Hat
+RHT,1848066.0,3.0,name_prefix,Red Hat
+RIG,1451505.0,1.0,sec_current_ticker,
+RIG,1083269.0,2.0,name_exact,Transocean
+RIG,1278664.0,2.0,name_exact,Transocean
+RIG,99316.0,3.0,name_prefix,Transocean
+RIG,314047.0,3.0,name_prefix,Transocean
+RIG,912608.0,3.0,name_prefix,Transocean
+RIG,1607250.0,3.0,name_prefix,Transocean
+RIG,1614419.0,3.0,name_prefix,Transocean
+RIG,1650070.0,3.0,name_prefix,Transocean
+RIG,1650071.0,3.0,name_prefix,Transocean
+RIG,1650072.0,3.0,name_prefix,Transocean
+RIG,1650081.0,3.0,name_prefix,Transocean
+RIG,1650082.0,3.0,name_prefix,Transocean
+RIG,1650083.0,3.0,name_prefix,Transocean
+RIG,1709538.0,3.0,name_prefix,Transocean
+RJF,720005.0,1.0,sec_current_ticker,
+RL,1037038.0,1.0,sec_current_ticker,
+RMD,943819.0,1.0,sec_current_ticker,
+ROK,1024478.0,1.0,sec_current_ticker,
+ROL,84839.0,1.0,sec_current_ticker,
+ROP,882835.0,1.0,sec_current_ticker,
+ROST,745732.0,1.0,sec_current_ticker,
+RRC,315852.0,1.0,sec_current_ticker,
+RRC,818862.0,2.0,name_exact,Range Resources
+RRC,1095641.0,3.0,name_prefix,Range Resources
+RRC,1298982.0,3.0,name_prefix,Range Resources
+RRC,1320967.0,3.0,name_prefix,Range Resources
+RRC,1371954.0,3.0,name_prefix,Range Resources
+RRC,1463706.0,3.0,name_prefix,Range Resources
+RRC,1599222.0,3.0,name_prefix,Range Resources
+RRD,29669.0,3.0,name_prefix,RR Donnelley
+RRD,1132647.0,3.0,name_prefix,RR Donnelley
+RSG,1060391.0,1.0,sec_current_ticker,
+RSHCQ,,,unmapped,
+RTN,82267.0,2.0,name_exact,Raytheon Company
+RTN,1047122.0,2.0,name_exact,Raytheon Company
+RTN,101829.0,3.0,name_prefix,Raytheon Company
+RTN,1512998.0,3.0,name_prefix,Raytheon Company
+RTX,101829.0,1.0,sec_current_ticker,
+RVTY,31791.0,1.0,sec_current_ticker,
+RX,1058083.0,2.0,name_exact,IMS Health
+RX,1595262.0,2.0,name_exact,IMS Health
+RX,1461381.0,3.0,name_prefix,IMS Health
+S,1583708.0,1.0,sec_current_ticker,
+S,101830.0,2.0,name_exact,Sprint Nextel
+SBAC,1034054.0,1.0,sec_current_ticker,
+SBNY,1288784.0,2.0,name_exact,Signature Bank
+SBUX,829224.0,1.0,sec_current_ticker,
+SCG,735016.0,2.0,name_exact,SCANA
+SCG,754737.0,2.0,name_exact,SCANA
+SCG,1136605.0,3.0,name_prefix,SCANA
+SCHW,316709.0,1.0,sec_current_ticker,
+SE,1703399.0,1.0,sec_current_ticker,
+SE,1373835.0,2.0,name_exact,Spectra Energy
+SE,1051116.0,3.0,name_prefix,Spectra Energy
+SE,1394072.0,3.0,name_prefix,Spectra Energy
+SE,1394073.0,3.0,name_prefix,Spectra Energy
+SE,1394074.0,3.0,name_prefix,Spectra Energy
+SE,1404854.0,3.0,name_prefix,Spectra Energy
+SE,1404855.0,3.0,name_prefix,Spectra Energy
+SE,1404856.0,3.0,name_prefix,Spectra Energy
+SEDG,1419612.0,1.0,sec_current_ticker,
+SEDG,1867752.0,2.0,name_exact,SolarEdge
+SEE,88204.0,2.0,name_exact,Sealed Air
+SEE,1012100.0,2.0,name_exact,Sealed Air
+SHLD,1310067.0,2.0,name_exact,Sears Holdings
+SHW,89800.0,1.0,sec_current_ticker,
+SIAL,90185.0,2.0,name_exact,Sigma-Aldrich
+SIAL,1167381.0,2.0,name_exact,Sigma-Aldrich
+SIG,832988.0,1.0,sec_current_ticker,
+SII,1512920.0,1.0,sec_current_ticker,
+SII,721083.0,2.0,name_exact,Smith International
+SII,1364451.0,2.0,name_exact,Smith International
+SIVB,719739.0,2.0,name_exact,SVB Financial Group
+SIVB,1011698.0,3.0,name_prefix,SVB Financial Group
+SJM,91419.0,1.0,sec_current_ticker,
+SLB,87347.0,1.0,sec_current_ticker,
+SLG,1040971.0,1.0,sec_current_ticker,
+SLM,1032033.0,1.0,sec_current_ticker,
+SLM,880036.0,2.0,name_exact,SLM Corporation
+SLM,1179364.0,2.0,name_exact,SLM Corporation
+SLM,1304559.0,2.0,name_exact,SLM Corporation
+SMCI,1375365.0,1.0,sec_current_ticker,
+SNA,91440.0,1.0,sec_current_ticker,
+SNDK,2023554.0,1.0,sec_current_ticker,
+SNDK,1000180.0,2.0,name_exact,SanDisk
+SNDK,1080787.0,3.0,name_prefix,SanDisk
+SNI,1430602.0,2.0,name_exact,Scripps Networks Interactive
+SNPS,883241.0,1.0,sec_current_ticker,
+SO,92122.0,1.0,sec_current_ticker,
+SOLS,2064953.0,1.0,sec_current_ticker,
+SOLV,1964738.0,1.0,sec_current_ticker,
+SPG,1063761.0,1.0,sec_current_ticker,
+SPGI,64040.0,1.0,sec_current_ticker,
+SPLS,791519.0,2.0,name_exact,Staples
+SRCL,861878.0,2.0,name_exact,Stericycle
+SRE,1032208.0,1.0,sec_current_ticker,
+STE,1757898.0,1.0,sec_current_ticker,
+STI,1881551.0,1.0,sec_current_ticker,
+STI,750556.0,2.0,name_exact,SunTrust Banks
+STJ,203077.0,2.0,name_exact,St Jude Medical
+STLD,1022671.0,1.0,sec_current_ticker,
+STR,751652.0,2.0,name_exact,Questar
+STR,826073.0,2.0,name_exact,Questar
+STT,93751.0,1.0,sec_current_ticker,
+STX,1137789.0,1.0,sec_current_ticker,
+STZ,16918.0,1.0,sec_current_ticker,
+SUN,1552275.0,1.0,sec_current_ticker,
+SUN,95304.0,2.0,name_exact,Sunoco
+SUN,1678592.0,2.0,name_exact,Sunoco
+SUN,1161154.0,3.0,name_prefix,Sunoco
+SUN,1167741.0,3.0,name_prefix,Sunoco
+SUN,1167747.0,3.0,name_prefix,Sunoco
+SUN,1167748.0,3.0,name_prefix,Sunoco
+SUN,1170852.0,3.0,name_prefix,Sunoco
+SUN,1170864.0,3.0,name_prefix,Sunoco
+SUN,1170914.0,3.0,name_prefix,Sunoco
+SUN,1665939.0,3.0,name_prefix,Sunoco
+SUN,1666779.0,3.0,name_prefix,Sunoco
+SUN,1678598.0,3.0,name_prefix,Sunoco
+SUN,1717118.0,3.0,name_prefix,Sunoco
+SUN,1717140.0,3.0,name_prefix,Sunoco
+SUN,1717142.0,3.0,name_prefix,Sunoco
+SUN,1752770.0,3.0,name_prefix,Sunoco
+SUN,54727.0,2.0,name_exact,SunAmerica
+SUNEQ,,,unmapped,
+SVU,95521.0,2.0,name_exact,Supervalu
+SVU,1742546.0,3.0,name_prefix,Supervalu
+SW,2005951.0,1.0,sec_current_ticker,
+SWK,93556.0,1.0,sec_current_ticker,
+SWKS,4127.0,1.0,sec_current_ticker,
+SWN,7332.0,2.0,name_exact,Southwestern Energy
+SWN,1561690.0,3.0,name_prefix,Southwestern Energy
+SWN,1561699.0,3.0,name_prefix,Southwestern Energy
+SWY,86144.0,2.0,name_exact,Safeway
+SYF,1601712.0,1.0,sec_current_ticker,
+SYK,310764.0,1.0,sec_current_ticker,
+SYY,96021.0,1.0,sec_current_ticker,
+T,732717.0,1.0,sec_current_ticker,
+T,5907.0,2.0,name_exact,AT&T Corporation
+T,861940.0,3.0,name_prefix,AT&T Corporation
+T,897708.0,3.0,name_prefix,AT&T Corporation
+T,925692.0,3.0,name_prefix,AT&T Corporation
+T,947117.0,3.0,name_prefix,AT&T Corporation
+T,947183.0,3.0,name_prefix,AT&T Corporation
+T,1015284.0,3.0,name_prefix,AT&T Corporation
+T,1045359.0,3.0,name_prefix,AT&T Corporation
+T,1101424.0,3.0,name_prefix,AT&T Corporation
+T,1113527.0,3.0,name_prefix,AT&T Corporation
+T,1130452.0,3.0,name_prefix,AT&T Corporation
+T,1138234.0,3.0,name_prefix,AT&T Corporation
+T,1166387.0,3.0,name_prefix,AT&T Corporation
+T,1166691.0,3.0,name_prefix,AT&T Corporation
+T,1229115.0,3.0,name_prefix,AT&T Corporation
+T,1229117.0,3.0,name_prefix,AT&T Corporation
+T,1229118.0,3.0,name_prefix,AT&T Corporation
+T,1253613.0,3.0,name_prefix,AT&T Corporation
+T,2054630.0,3.0,name_prefix,AT&T Corporation
+TAP,24545.0,1.0,sec_current_ticker,
+TDC,816761.0,1.0,sec_current_ticker,
+TDG,1260221.0,1.0,sec_current_ticker,
+TDY,1094285.0,1.0,sec_current_ticker,
+TE,1992243.0,1.0,sec_current_ticker,
+TE,350563.0,2.0,name_exact,TECO Energy
+TECH,842023.0,1.0,sec_current_ticker,
+TEG,916863.0,2.0,name_exact,Integrys Energy Group
+TEL,1385157.0,1.0,sec_current_ticker,
+TEL,2014917.0,2.0,name_exact,TE Connectivity
+TEL,2037245.0,3.0,name_prefix,TE Connectivity
+TER,97210.0,1.0,sec_current_ticker,
+TER,97212.0,3.0,name_prefix,Teradyne
+TFC,92230.0,1.0,sec_current_ticker,
+TFX,96943.0,1.0,sec_current_ticker,
+TFX,1519266.0,3.0,name_prefix,Teleflex
+TFX,1519267.0,3.0,name_prefix,Teleflex
+TFX,1722887.0,3.0,name_prefix,Teleflex
+TGNA,39899.0,2.0,name_exact,Tegna
+TGT,27419.0,1.0,sec_current_ticker,
+THC,70318.0,1.0,sec_current_ticker,
+TIE,1011657.0,2.0,name_exact,Titanium Metals
+TIF,98246.0,2.0,name_exact,Tiffany & Co
+TIF,1311537.0,2.0,name_exact,Tiffany & Co
+TJX,109198.0,1.0,sec_current_ticker,
+TKO,1973266.0,1.0,sec_current_ticker,
+TLAB,317771.0,2.0,name_exact,Tellabs
+TMO,97745.0,1.0,sec_current_ticker,
+TMUS,1283699.0,1.0,sec_current_ticker,
+TPL,1811074.0,1.0,sec_current_ticker,
+TPR,1116132.0,1.0,sec_current_ticker,
+TRGP,1389170.0,1.0,sec_current_ticker,
+TRIP,1526520.0,1.0,sec_current_ticker,
+TRIP,1123970.0,2.0,name_exact,TripAdvisor
+TRIP,1387337.0,2.0,name_exact,TripAdvisor
+TRIP,1387338.0,2.0,name_exact,TripAdvisor
+TRMB,864749.0,1.0,sec_current_ticker,
+TROW,1113169.0,1.0,sec_current_ticker,
+TRV,86312.0,1.0,sec_current_ticker,
+TSCO,916365.0,1.0,sec_current_ticker,
+TSLA,1318605.0,1.0,sec_current_ticker,
+TSN,100493.0,1.0,sec_current_ticker,
+TSS,,,unmapped,
+TT,1466258.0,1.0,sec_current_ticker,
+TTD,1671933.0,1.0,sec_current_ticker,
+TTWO,946581.0,1.0,sec_current_ticker,
+TWC,1377013.0,2.0,name_exact,Time Warner Cable
+TWC,1450621.0,2.0,name_exact,Time Warner Cable
+TWC,1686478.0,2.0,name_exact,Time Warner Cable
+TWTR,1418091.0,2.0,name_exact,Twitter
+TWX,736157.0,2.0,name_exact,Time Warner
+TWX,1021387.0,2.0,name_exact,Time Warner
+TWX,1105705.0,2.0,name_exact,Time Warner
+TXN,97476.0,1.0,sec_current_ticker,
+TXT,217346.0,1.0,sec_current_ticker,
+TYL,860731.0,1.0,sec_current_ticker,
+UA,1336917.0,1.0,sec_current_ticker,
+UAA,1336917.0,1.0,sec_current_ticker,
+UAL,100517.0,1.0,sec_current_ticker,
+UBER,1543151.0,1.0,sec_current_ticker,
+UDR,74208.0,1.0,sec_current_ticker,
+UHS,352915.0,1.0,sec_current_ticker,
+ULTA,1403568.0,1.0,sec_current_ticker,
+UNH,731766.0,1.0,sec_current_ticker,
+UNM,5513.0,1.0,sec_current_ticker,
+UNM,795581.0,2.0,name_exact,Unum
+UNM,1843579.0,2.0,name_exact,Unum
+UNM,1121945.0,3.0,name_prefix,Unum
+UNM,1121946.0,3.0,name_prefix,Unum
+UNM,1622229.0,3.0,name_prefix,Unum
+UNM,1815797.0,3.0,name_prefix,Unum
+UNM,1874825.0,3.0,name_prefix,Unum
+UNP,100885.0,1.0,sec_current_ticker,
+UPS,1090727.0,1.0,sec_current_ticker,
+URBN,912615.0,1.0,sec_current_ticker,
+URI,1067701.0,1.0,sec_current_ticker,
+USB,36104.0,1.0,sec_current_ticker,
+V,1403161.0,1.0,sec_current_ticker,
+VAR,203527.0,2.0,name_exact,Varian Medical Systems
+VAR,1722254.0,2.0,name_exact,Varian Medical Systems
+VAR,1722251.0,3.0,name_prefix,Varian Medical Systems
+VAR,1722252.0,3.0,name_prefix,Varian Medical Systems
+VAR,1722253.0,3.0,name_prefix,Varian Medical Systems
+VAR,1722255.0,3.0,name_prefix,Varian Medical Systems
+VAR,1722256.0,3.0,name_prefix,Varian Medical Systems
+VAR,1722891.0,3.0,name_prefix,Varian Medical Systems
+VEEV,1393052.0,1.0,sec_current_ticker,
+VFC,103379.0,1.0,sec_current_ticker,
+VFC,1498546.0,2.0,name_exact,VF Corporation
+VFC,1690597.0,2.0,name_exact,VF Corporation
+VIAB,813828.0,2.0,name_exact,Viacom
+VIAB,814135.0,2.0,name_exact,Viacom
+VIAB,1023421.0,2.0,name_exact,Viacom
+VIAB,1339947.0,2.0,name_exact,Viacom
+VIAB,1354041.0,2.0,name_exact,Viacom
+VIAB,922661.0,3.0,name_prefix,Viacom
+VIAB,922662.0,3.0,name_prefix,Viacom
+VIAV,912093.0,1.0,sec_current_ticker,
+VICI,1705696.0,1.0,sec_current_ticker,
+VLO,1035002.0,1.0,sec_current_ticker,
+VLTO,1967680.0,1.0,sec_current_ticker,
+VMC,1396009.0,1.0,sec_current_ticker,
+VMRK,906107.0,1.0,sec_current_ticker,
+VNO,899689.0,1.0,sec_current_ticker,
+VNO,1040765.0,2.0,name_exact,Vornado Realty Trust
+VNT,1786842.0,1.0,sec_current_ticker,
+VRSK,1442145.0,1.0,sec_current_ticker,
+VRSN,1014473.0,1.0,sec_current_ticker,
+VRT,1674101.0,1.0,sec_current_ticker,
+VRTX,875320.0,1.0,sec_current_ticker,
+VST,1692819.0,1.0,sec_current_ticker,
+VTR,740260.0,1.0,sec_current_ticker,
+VTRS,1792044.0,1.0,sec_current_ticker,
+VZ,732712.0,1.0,sec_current_ticker,
+WAB,943452.0,1.0,sec_current_ticker,
+WAT,1000697.0,1.0,sec_current_ticker,
+WBA,1618921.0,2.0,name_exact,Walgreens Boots Alliance
+WBA,1669077.0,2.0,name_exact,Walgreens Boots Alliance
+WBD,1437107.0,1.0,wikipedia_member_cik,
+WCG,1279363.0,2.0,name_exact,WellCare
+WCG,1295979.0,2.0,name_exact,WellCare
+WCG,1804830.0,2.0,name_exact,WellCare
+WCG,900630.0,3.0,name_prefix,WellCare
+WCG,1174320.0,3.0,name_prefix,WellCare
+WCG,1650949.0,3.0,name_prefix,WellCare
+WDAY,1327811.0,1.0,sec_current_ticker,
+WDC,106040.0,1.0,sec_current_ticker,
+WEC,783325.0,1.0,sec_current_ticker,
+WELL,766704.0,1.0,sec_current_ticker,
+WFC,72971.0,1.0,sec_current_ticker,
+WFM,865436.0,2.0,name_exact,Whole Foods Market
+WFM,1681416.0,2.0,name_exact,Whole Foods Market
+WFM,1681352.0,3.0,name_prefix,Whole Foods Market
+WFM,1681363.0,3.0,name_prefix,Whole Foods Market
+WFM,1681365.0,3.0,name_prefix,Whole Foods Market
+WFM,1681465.0,3.0,name_prefix,Whole Foods Market
+WFM,1681466.0,3.0,name_prefix,Whole Foods Market
+WHR,106640.0,1.0,sec_current_ticker,
+WHR,1170279.0,2.0,name_exact,Whirlpool Corporation
+WHR,1688378.0,3.0,name_prefix,Whirlpool Corporation
+WHR,1736967.0,3.0,name_prefix,Whirlpool Corporation
+WIN,1282298.0,3.0,name_prefix,Windstream Communications
+WIN,1282301.0,3.0,name_prefix,Windstream Communications
+WM,823768.0,1.0,sec_current_ticker,
+WMB,107263.0,1.0,sec_current_ticker,
+WMT,104169.0,1.0,sec_current_ticker,
+WPX,1518832.0,2.0,name_exact,WPX Energy
+WPX,2086955.0,3.0,name_prefix,WPX Energy
+WRB,11544.0,1.0,sec_current_ticker,
+WRK,,,unmapped,
+WSM,719955.0,1.0,sec_current_ticker,
+WST,105770.0,1.0,sec_current_ticker,
+WTW,1140536.0,1.0,sec_current_ticker,
+WU,1365135.0,1.0,sec_current_ticker,
+WU,106367.0,2.0,name_exact,Western Union
+WY,106535.0,1.0,sec_current_ticker,
+WYND,,,unmapped,
+WYNN,1174922.0,1.0,sec_current_ticker,
+X,317155.0,2.0,name_exact,United States Steel
+X,1163302.0,2.0,name_exact,United States Steel
+X,877374.0,3.0,name_prefix,United States Steel
+X,1053136.0,3.0,name_prefix,United States Steel
+X,1146318.0,3.0,name_prefix,United States Steel
+XEC,1168054.0,2.0,name_exact,Cimarex Energy
+XEC,1396110.0,3.0,name_prefix,Cimarex Energy
+XEL,72903.0,1.0,sec_current_ticker,
+XL,875159.0,2.0,name_exact,XL Group
+XL,1523700.0,2.0,name_exact,XL Group
+XLNX,743988.0,2.0,name_exact,Xilinx
+XOM,2115436.0,1.0,sec_current_ticker,
+XOM,34088.0,1.0,wikipedia_member_cik,
+XRAY,818479.0,1.0,sec_current_ticker,
+XRX,1770450.0,1.0,sec_current_ticker,
+XRX,108772.0,2.0,name_exact,Xerox
+XRX,351936.0,3.0,name_prefix,Xerox
+XRX,815915.0,3.0,name_prefix,Xerox
+XRX,883470.0,3.0,name_prefix,Xerox
+XRX,890157.0,3.0,name_prefix,Xerox
+XRX,1036765.0,3.0,name_prefix,Xerox
+XRX,1044689.0,3.0,name_prefix,Xerox
+XRX,1044690.0,3.0,name_prefix,Xerox
+XRX,1081085.0,3.0,name_prefix,Xerox
+XRX,1174540.0,3.0,name_prefix,Xerox
+XRX,1190067.0,3.0,name_prefix,Xerox
+XRX,1190068.0,3.0,name_prefix,Xerox
+XRX,1190069.0,3.0,name_prefix,Xerox
+XRX,1190070.0,3.0,name_prefix,Xerox
+XRX,1190074.0,3.0,name_prefix,Xerox
+XRX,1190076.0,3.0,name_prefix,Xerox
+XRX,1190080.0,3.0,name_prefix,Xerox
+XTO,868809.0,2.0,name_exact,XTO Energy
+XYL,1524472.0,1.0,sec_current_ticker,
+XYZ,1512673.0,1.0,sec_current_ticker,
+YUM,1041061.0,1.0,sec_current_ticker,
+ZBH,1136869.0,1.0,sec_current_ticker,
+ZBRA,877212.0,1.0,sec_current_ticker,
+ZION,109380.0,1.0,sec_current_ticker,
+ZION,1642140.0,2.0,name_exact,Zions Bancorporation
+ZION,797595.0,3.0,name_prefix,Zions Bancorporation
+ZION,839196.0,3.0,name_prefix,Zions Bancorporation
+ZION,1666757.0,3.0,name_prefix,Zions Bancorporation
+ZTS,1555280.0,1.0,sec_current_ticker,
