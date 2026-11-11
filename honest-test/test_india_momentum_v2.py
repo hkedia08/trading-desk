@@ -187,7 +187,7 @@ def test_fund_account_long_term_tax_and_exemption():
     nav = pd.Series(np.linspace(10, 20, len(days)), index=days)
     acct = v2.fund_account(nav, days, days[0], days[-1], taxed=True)
     final = acct["daily"]["equity"].iloc[-1]
-    gain = final * (1 - 1e-5) - v2.CAPITAL
+    gain = final - v2.CAPITAL                 # STT is not deductible
     assert acct["exit_tax"] == pytest.approx((gain - 125_000) * 0.125 * 1.04)
     assert math.isclose(acct["liquidation_value"], final - acct["exit_costs"] - acct["exit_tax"])
 
@@ -205,3 +205,27 @@ def test_infer_splits_matches_open_gaps_but_not_intraday_crashes():
     assert found == {("SPLIT", "2005-01-05"): 10.0, ("BONUS", "2005-01-05"): 2.0, ("HALF", "2005-01-06"): 1.5}
     already = [{"symbol": "SPLIT", "trading_day": "2005-01-05", "kind": "split"}]
     assert ("SPLIT", "2005-01-05") not in {(a.symbol, str(a.ex_date)) for a in v2.infer_splits(close, open_, already)}
+
+
+def test_lookahead_check_fails_closed_when_nothing_compared_or_decisions_differ():
+    cutoff = ts("2010-12-31")
+    empty = {"accounts": {}, "logs": {}}
+    assert v2.lookahead_check(empty, empty, cutoff)["passed"] is False
+    days = pd.bdate_range("2010-01-01", "2011-03-31")
+    equity = pd.DataFrame({"equity": np.linspace(1e6, 1.2e6, len(days))}, index=days)
+    full = {"accounts": {("A_holdout", "V0", "pre_tax"): {"daily": equity}},
+            "logs": {"V1": [{"signal_date": "2010-06-30", "risk_off": False}]}}
+    truncated = {"accounts": {("A_holdout", "V0", "pre_tax"): {"daily": equity.loc[:cutoff]}},
+                 "logs": {"V1": [{"signal_date": "2010-06-30", "risk_off": False}]}}
+    assert v2.lookahead_check(full, truncated, cutoff)["passed"] is True
+    truncated["logs"]["V1"][0]["risk_off"] = True
+    assert v2.lookahead_check(full, truncated, cutoff)["passed"] is False
+
+
+def test_fund_prior_nav_entry_captures_first_day_move():
+    days = pd.bdate_range("2021-03-29", "2021-04-30")
+    nav = pd.Series(np.linspace(10, 11, len(days)), index=days)
+    fill = days[3]
+    same = v2.fund_account(nav, days, fill, days[-1], taxed=False)
+    prior = v2.fund_account(nav, days, fill, days[-1], taxed=False, prior_nav_entry=True)
+    assert prior["daily"]["equity"].iloc[0] > same["daily"]["equity"].iloc[0] == pytest.approx(v2.CAPITAL)

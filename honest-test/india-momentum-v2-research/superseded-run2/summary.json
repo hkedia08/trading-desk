@@ -1,0 +1,303 @@
+{
+  "generated_utc": "2026-11-11T18:00:35.282512+00:00",
+  "git_head": "614adb68f35682b8c41ef53912c90729bf0193d7",
+  "code_sha256": "94ed631d2253335b285f8000e86687fbc8212aeaef3b041427d3c7be2dc17dea",
+  "trials": {
+    "prior": 101,
+    "new": [
+      "V0",
+      "V1",
+      "V2",
+      "V3",
+      "V4"
+    ],
+    "total": 106
+  },
+  "dsr_trial_sharpe_dispersion_daily": {
+    "A_holdout": 0.0144,
+    "B_second_look": 0.0144,
+    "F_full": 0.0144,
+    "C_momentum30_fund": 0.0144
+  },
+  "windows": {
+    "A_holdout": [
+      "2006-04-03",
+      "2022-11-30"
+    ],
+    "B_second_look": [
+      "2022-12-01",
+      "2026-11-05"
+    ],
+    "F_full": [
+      "2006-04-03",
+      "2026-11-05"
+    ],
+    "C_momentum30_fund": [
+      "2021-04-01",
+      "2026-11-05"
+    ]
+  },
+  "decision": {
+    "variants": {
+      "V1": {
+        "holdout_checks": {
+          "a_after_tax_calmar_ge_1.25x_V0": true,
+          "b_max_dd_10pp_shallower_than_V0": true,
+          "c_after_tax_cagr_ge_V0_minus_1pp": true,
+          "d_dsr_ge_0.90": false
+        },
+        "second_look_checks": {
+          "e1_second_look_max_dd_not_worse_than_V0_by_2pp": true,
+          "e2_second_look_after_tax_cagr_ge_V0_minus_3pp": false
+        },
+        "verdict": "FAIL"
+      },
+      "V2": {
+        "holdout_checks": {
+          "a_after_tax_calmar_ge_1.25x_V0": true,
+          "b_max_dd_10pp_shallower_than_V0": true,
+          "c_after_tax_cagr_ge_V0_minus_1pp": true,
+          "d_dsr_ge_0.90": false
+        },
+        "second_look_checks": {
+          "e1_second_look_max_dd_not_worse_than_V0_by_2pp": true,
+          "e2_second_look_after_tax_cagr_ge_V0_minus_3pp": true
+        },
+        "verdict": "FAIL"
+      },
+      "V3": {
+        "holdout_checks": {
+          "a_after_tax_calmar_ge_1.25x_V0": false,
+          "b_max_dd_10pp_shallower_than_V0": false,
+          "c_after_tax_cagr_ge_V0_minus_1pp": true,
+          "d_dsr_ge_0.90": false
+        },
+        "second_look_checks": {
+          "e1_second_look_max_dd_not_worse_than_V0_by_2pp": true,
+          "e2_second_look_after_tax_cagr_ge_V0_minus_3pp": true
+        },
+        "verdict": "FAIL"
+      },
+      "V4": {
+        "holdout_checks": {
+          "a_after_tax_calmar_ge_1.25x_V0": true,
+          "b_max_dd_10pp_shallower_than_V0": true,
+          "c_after_tax_cagr_ge_V0_minus_1pp": true,
+          "d_dsr_ge_0.90": false
+        },
+        "second_look_checks": {
+          "e1_second_look_max_dd_not_worse_than_V0_by_2pp": true,
+          "e2_second_look_after_tax_cagr_ge_V0_minus_3pp": false
+        },
+        "verdict": "FAIL"
+      }
+    },
+    "recommended_variant": null
+  },
+  "beats_momentum30_fund": {
+    "V0": {
+      "after_tax_cagr_minus_fund_pp": 10.221710418131734,
+      "after_tax_calmar": 0.6278951222400997,
+      "fund_after_tax_calmar": 0.38501209939444186,
+      "beats_fund": true
+    },
+    "V1": {
+      "after_tax_cagr_minus_fund_pp": 6.1165841167861945,
+      "after_tax_calmar": 0.5517197488294788,
+      "fund_after_tax_calmar": 0.38501209939444186,
+      "beats_fund": true
+    },
+    "V2": {
+      "after_tax_cagr_minus_fund_pp": 9.324398506518248,
+      "after_tax_calmar": 0.7059731537324194,
+      "fund_after_tax_calmar": 0.38501209939444186,
+      "beats_fund": true
+    },
+    "V3": {
+      "after_tax_cagr_minus_fund_pp": 10.67714595351048,
+      "after_tax_calmar": 0.6627710327180628,
+      "fund_after_tax_calmar": 0.38501209939444186,
+      "beats_fund": true
+    },
+    "V4": {
+      "after_tax_cagr_minus_fund_pp": 5.5635869142817835,
+      "after_tax_calmar": 0.5530938290831775,
+      "fund_after_tax_calmar": 0.38501209939444186,
+      "beats_fund": true
+    }
+  },
+  "lookahead_check": {
+    "passed": true,
+    "accounts_compared": 12,
+    "max_relative_difference": 5.329070518200751e-15
+  },
+  "data_audit": {
+    "cutoff": null,
+    "sessions": 5417,
+    "first_session": "2005-01-03",
+    "last_session": "2026-11-05",
+    "sessions_per_year": {
+      "2005": 251,
+      "2006": 250,
+      "2007": 249,
+      "2008": 246,
+      "2009": 242,
+      "2010": 252,
+      "2011": 247,
+      "2012": 251,
+      "2013": 250,
+      "2014": 244,
+      "2015": 248,
+      "2016": 247,
+      "2017": 248,
+      "2018": 246,
+      "2019": 245,
+      "2020": 252,
+      "2021": 248,
+      "2022": 248,
+      "2023": 246,
+      "2024": 249,
+      "2025": 249,
+      "2026": 209
+    },
+    "weekend_sessions": [
+      "2005-06-04",
+      "2005-11-26",
+      "2006-04-29",
+      "2006-06-25",
+      "2006-10-21",
+      "2009-10-17",
+      "2010-02-06",
+      "2012-01-07",
+      "2012-03-03",
+      "2012-04-28",
+      "2012-09-08",
+      "2013-05-11",
+      "2013-11-03",
+      "2014-03-22",
+      "2015-02-28",
+      "2016-10-30",
+      "2019-10-27",
+      "2020-02-01",
+      "2020-11-14",
+      "2023-11-12",
+      "2024-01-20",
+      "2024-03-02",
+      "2024-05-18",
+      "2025-02-01",
+      "2026-02-01"
+    ],
+    "archive_formats": {
+      "legacy": 4841,
+      "udiff": 579
+    },
+    "securities_seen": 3688,
+    "candidate_union": 1013,
+    "partial_sessions_dropped": [
+      "2009-05-18",
+      "2010-05-16",
+      "2012-11-11"
+    ],
+    "renamed_series_merged": 483,
+    "duplicate_rows_dropped": 0,
+    "corporate_actions": {
+      "bse_rows": 36930,
+      "scrip_master_rows": 10990,
+      "mapped": 13526,
+      "unmapped": 19389,
+      "inferred_splits": 306,
+      "inferred_by_year": {
+        "2005": 50,
+        "2006": 60,
+        "2007": 44,
+        "2008": 37,
+        "2009": 7,
+        "2010": 20,
+        "2011": 13,
+        "2012": 5,
+        "2013": 5,
+        "2014": 6,
+        "2015": 8,
+        "2016": 9,
+        "2017": 1,
+        "2018": 5,
+        "2019": 4,
+        "2020": 4,
+        "2021": 1,
+        "2022": 4,
+        "2023": 5,
+        "2024": 5,
+        "2025": 10,
+        "2026": 3
+      },
+      "applied_tr": 13400,
+      "rejected_tr": 81,
+      "applied_by_year": {
+        "2005": 50,
+        "2006": 60,
+        "2007": 55,
+        "2008": 53,
+        "2009": 23,
+        "2010": 83,
+        "2011": 31,
+        "2012": 26,
+        "2013": 21,
+        "2014": 23,
+        "2015": 43,
+        "2016": 35,
+        "2017": 44,
+        "2018": 32,
+        "2019": 23,
+        "2020": 11,
+        "2021": 21,
+        "2022": 35,
+        "2023": 24,
+        "2024": 43,
+        "2025": 49,
+        "2026": 16
+      },
+      "benchmark_actions": [
+        {
+          "symbol": "NIFTYBEES",
+          "ex_date": "2019-12-19",
+          "kind": "split",
+          "value": 10.0,
+          "source": "inferred:open-gap 10.004"
+        }
+      ],
+      "benchmark_applied": [
+        {
+          "symbol": "NIFTYBEES",
+          "ex_date": "2019-12-19",
+          "kind": "split",
+          "value": 10.0,
+          "source": "inferred:open-gap 10.004",
+          "trading_day": "2019-12-19",
+          "observed_ratio": 10.004179566563469
+        }
+      ],
+      "benchmark_rejected": []
+    },
+    "residual_split_adjusted_jumps_gt50_or_lt_minus45": 37,
+    "residual_jumps_between_minus45_and_minus60_not_caught_by_frozen_filter": 12,
+    "nifty_missing_closes_after_first_fill": 0,
+    "cash": {
+      "rebases": [
+        {
+          "date": "2012-08-05",
+          "factor": 100
+        }
+      ],
+      "first_nav": "2006-04-02",
+      "max_staleness_days_after_first_fill": 3
+    },
+    "runtime_seconds": 252.7
+  },
+  "regime_crosscheck": {
+    "months_compared": 221,
+    "agreement_percent": 96.83257918552036,
+    "source": "Yahoo ^NSEI price index (from 2007-09-17) vs official-bhavcopy NIFTYBEES"
+  },
+  "vol_target_shadow_account": "V0 pre-tax full-period account (2006-04 onward), trailing 126 sessions",
+  "runtime_seconds": 795.0
+}

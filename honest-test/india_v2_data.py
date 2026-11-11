@@ -319,8 +319,8 @@ def repair_two_digit_year(day: date) -> dict:
     frame = parse_legacy_bhavcopy(content, day)
     store = BarStore(CACHE / "nse_archive.sqlite")
     try:
-        store.put_document(NseBhavcopyArchive.name, f"legacy/{day.isoformat()}", url + "#timestamp-2-digit-year-repaired",
-                           content, response.fetched_at)
+        store.put_document(NseBhavcopyArchive.name, f"legacy/{day.isoformat()}",
+                           url + "#timestamp-2-digit-year-repaired", content, response.fetched_at)
     finally:
         store.close()
     return {"date": str(day), "rows": len(frame), "original_sha256": hashlib.sha256(response.content).hexdigest(),
