@@ -621,7 +621,8 @@ def run_account(closes: pd.DataFrame, opens: pd.DataFrame, adv20: pd.DataFrame, 
         if equity <= 0:
             raise ValueError("equity invariant failed")
         high = max(high, equity)
-        daily.append({"date": day, "equity": equity, "cash": cash, "exposure": value / equity,
+        sleeve = units.get(CASH, 0.0) * marks.get(CASH, 0.0)
+        daily.append({"date": day, "equity": equity, "cash": cash, "exposure": (value - sleeve) / equity,
                       "fee": fee, "turnover": turnover, "tax_paid": tax, "holdings": len(units),
                       "stale_marks": stale})
     day = calendar[last]
@@ -712,7 +713,7 @@ def metrics(account: dict, cash_nav: pd.Series, *, trials: int = 1, dispersion: 
         "taxes_paid_inr": float(sum(t["tax"] for t in account["taxes_paid"])),
         "exit_costs_inr": account["exit_costs"], "exit_tax_inr": account["exit_tax"],
         "average_holding_days": account["average_holding_days"],
-        "average_exposure_percent": float(daily["exposure"].mean() * 100),
+        "average_equity_exposure_percent": float(daily["exposure"].mean() * 100),
         "dsr": None if dsr is None else dsr["deflated_sharpe_probability"],
         "daily_excess_sharpe": float(excess.mean() / std) if std else 0.0,
     }

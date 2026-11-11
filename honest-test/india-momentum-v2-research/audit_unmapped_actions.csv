@@ -598,7 +598,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 514470,WINSOMTX,Winsome Textile Industries Ltd-$,2007-09-20,Dividend - Rs. - 0.7000,dividend,,0.7
 519136,NAHARINDUS,Nahar Industrial Enterprises Ltd-$,2007-09-20,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2007-09-20,Dividend - Rs. - 1.0000,dividend,,1.0
-519156,VADILALIND,Vadilal Industries Ltd-$,2007-09-20,Dividend - Rs. - 1.2000,dividend,,1.2
 519260,SANWARIA,Sanwaria Consumer Ltd-$,2007-09-20,Final Dividend - Rs. - 0.4000,dividend,,0.4
 519475,CHORDIA,Chordia Food Products Ltd,2007-09-20,Dividend - Rs. - 1.5000,dividend,,1.5
 521097,AMARJOTHI,Amarjothi Spinning Mills Ltd,2007-09-20,Dividend - Rs. - 1.4000,dividend,,1.4
@@ -1020,7 +1019,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 500213,ITHL,International Travel House Ltd,2008-08-05,Dividend - Rs. - 3.0000,dividend,,3.0
 504212,UNIVCABLES,Universal Cables Ltd,2008-08-05,Dividend - Rs. - 2.4000,dividend,,2.4
 511131,KAMANWALA,Kamanwala Housing Construction Ltd,2008-08-05,Dividend - Rs. - 2.5000,dividend,,2.5
-532851,INSECTICID,Insecticides (India) Ltd,2008-08-05,Final Dividend - Rs. - 1.5000,dividend,,1.5
 500250,LGBBROSLTD,LG Balakrishnan & Bros Ltd,2008-08-06,Dividend - Rs. - 0.3500,dividend,,0.35
 509438,BENARAS,Benares Hotels Ltd,2008-08-06,Dividend - Rs. - 12.0000,dividend,,12.0
 526654,THAKDEV,Thakkers Developers Ltd,2008-08-06,Bonus issue 1:1,bonus,2.0,
@@ -1231,7 +1229,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 513121,ORICONENT,Oricon Enterprises Ltd,2008-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 517417,PATELSAI,Patels Airtemp India Ltd,2008-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 519031,SHAHFOOD,Shah Foods Ltd,2008-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
-519156,VADILALIND,Vadilal Industries Ltd,2008-09-11,Dividend - Rs. - 1.2000,dividend,,1.2
 520111,RATNAMANI,Ratnamani Metals & Tubes Ltd,2008-09-11,Dividend - Rs. - 7.0000,dividend,,7.0
 520151,TRANSWORLD,Transworld Shipping Lines Ltd,2008-09-11,Dividend - Rs. - 2.0000,dividend,,2.0
 521151,DHANFAB,Dhanlaxmi Fabrics Ltd,2008-09-11,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -1810,7 +1807,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 508136,BNALTD,B & A Ltd,2009-08-04,Dividend - Rs. - 1.0000,dividend,,1.0
 531216,COMFINTE,Comfort Intech Ltd-$,2009-08-04,Dividend - Rs. - 0.3000,dividend,,0.3
 532334,HBESD,HB Estate Developers Ltd,2009-08-04,Dividend - Rs. - 1.0000,dividend,,1.0
-532851,INSECTICID,Insecticides (India) Ltd,2009-08-04,Final Dividend - Rs. - 2.0000,dividend,,2.0
 505737,INTLCOMBQ,International Combustion India Ltd,2009-08-05,Dividend - Rs. - 5.0000,dividend,,5.0
 511200,MUNCAPM,Munoth Capital Markets Ltd,2009-08-05,Bonus issue 7:2,bonus,4.5,
 500150,FOSECOIND,Foseco India Ltd,2009-08-06,Interim Dividend - Rs. - 1.0000,dividend,,1.0
@@ -2001,7 +1997,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517437,DUTRON,Dutron Polymers Ltd-$,2009-09-10,Dividend - Rs. - 1.1000,dividend,,1.1
 519031,SHAHFOOD,Shah Foods Ltd,2009-09-10,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2009-09-10,Dividend - Rs. - 1.0000,dividend,,1.0
-519156,VADILALIND,Vadilal Industries Ltd-$,2009-09-10,Dividend - Rs. - 1.2000,dividend,,1.2
 522073,HITECHGEAR,The Hi-Tech Gears Ltd,2009-09-10,Final Dividend - Rs. - 1.5000,dividend,,1.5
 523319,BALMLAWRIE,Balmer Lawrie & Company Ltd,2009-09-10,Dividend - Rs. - 20.0000,dividend,,20.0
 523539,PRECWIRE,Precision Wires India Ltd,2009-09-10,Dividend - Rs. - 0.8000,dividend,,0.8
@@ -2660,7 +2655,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531358,CHOICEIN,Choice International Ltd,2010-07-26,Final Dividend - Rs. - 0.5000,dividend,,0.5
 532375,TIPSMUSIC,Tips Music Ltd,2010-07-26,Dividend - Rs. - 1.2500,dividend,,1.25
 532443,CERA,Cera Sanitaryware Ltd,2010-07-26,Dividend - Rs. - 2.5000,dividend,,2.5
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2010-07-26,Dividend - Rs. - 3.0000,dividend,,3.0
 533208,EMAMIPAP,Emami Paper Mills Ltd,2010-07-26,Dividend - Rs. - 0.6000,dividend,,0.6
 506480,GOCLCORP,GOCL Corporation Ltd,2010-07-27,Dividend - Rs. - 1.8000,dividend,,1.8
 507717,DHANUKA,Dhanuka Agritech Ltd,2010-07-27,Dividend - Rs. - 7.0000,dividend,,7.0
@@ -2739,8 +2733,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 507944,BAJAJST,Bajaj Steel Industries Ltd,2010-08-12,Dividend - Rs. - 2.0000,dividend,,2.0
 523716,ASHIANA,Ashiana Housing Ltd,2010-08-12,Dividend - Rs. - 1.5000,dividend,,1.5
 523828,MENONBE,Menon Bearings Ltd,2010-08-12,Dividend - Rs. - 1.2500,dividend,,1.25
-532851,INSECTICID,Insecticides (India) Ltd,2010-08-12,Final Dividend - Rs. - 2.0000,dividend,,2.0
-533022,20MICRONS,20 Microns Ltd,2010-08-12,Dividend - Rs. - 1.0000,dividend,,1.0
 590021,BHARATRAS,Bharat Rasayan Ltd,2010-08-12,Dividend - Rs. - 1.8000,dividend,,1.8
 590078,MAITHANALL,Maithan Alloys Ltd,2010-08-12,Dividend - Rs. - 1.0000,dividend,,1.0
 512329,SGMART,SG Mart Ltd,2010-08-13,Dividend - Rs. - 0.1000,dividend,,0.1
@@ -2882,7 +2874,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 518075,SURAJ,Suraj Products Ltd,2010-09-08,Dividend - Rs. - 0.7000,dividend,,0.7
 519031,SHAHFOOD,Shah Foods Ltd,2010-09-08,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2010-09-08,Dividend - Rs. - 1.2000,dividend,,1.2
-519156,VADILALIND,Vadilal Industries Ltd,2010-09-08,Dividend - Rs. - 1.5000,dividend,,1.5
 521070,ALOKINDS,Alok Industries Ltd,2010-09-08,Dividend - Rs. - 0.2500,dividend,,0.25
 523539,PRECWIRE,Precision Wires India Ltd,2010-09-08,Interim Dividend - Rs. - 2.4000,dividend,,2.4
 524080,HARLETH,Haryana Leather Chemicals Ltd,2010-09-08,Final Dividend - Rs. - 0.6000,dividend,,0.6
@@ -3589,7 +3580,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 521240,SAMBANDAM,Sambandam Spinning Mills Ltd-$,2011-07-26,Final Dividend - Rs. - 2.0000,dividend,,2.0
 521242,KANDAGIRI,Kandagiri Spinning Mills Ltd-$,2011-07-26,Final Dividend - Rs. - 2.0000,dividend,,2.0
 524727,SDL,Span Divergent Ltd-$,2011-07-26,Dividend - Rs. - 1.0000,dividend,,1.0
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2011-07-26,Final Dividend - Rs. - 3.5000,dividend,,3.5
 533294,RKDL,Ravi Kumar Distilleries Ltd,2011-07-26,Dividend - Rs. - 0.2500,dividend,,0.25
 504258,LAKSELEC,Lakshmi Electrical Control Systems Ltd,2011-07-27,Dividend - Rs. - 4.5000,dividend,,4.5
 506525,KANORICHEM,Kanoria Chemicals & Industries Ltd,2011-07-27,Dividend - Rs. - 5.0000,dividend,,5.0
@@ -3653,7 +3643,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 524091,CARYSIL,Carysil Ltd,2011-08-04,Dividend - Rs. - 4.0000,dividend,,4.0
 532707,DYNPRO,Dynemic Products Ltd,2011-08-04,Dividend - Rs. - 1.5000,dividend,,1.5
 532796,LUMAXTECH,Lumax Auto Technologies Ltd,2011-08-04,Dividend - Rs. - 6.0000,dividend,,6.0
-533022,20MICRONS,20 Microns Ltd,2011-08-04,Dividend - Rs. - 1.5000,dividend,,1.5
 533208,EMAMIPAP,Emami Paper Mills Ltd,2011-08-04,Dividend - Rs. - 0.6000,dividend,,0.6
 533262,RAMKY,Ramky Infrastructure Ltd,2011-08-04,Dividend - Rs. - 4.5000,dividend,,4.5
 501391,WHBRADY,WH Brady & Company Ltd,2011-08-05,Dividend - Rs. - 1.5000,dividend,,1.5
@@ -3725,7 +3714,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531744,GINISILK,Gini Silk Mills Ltd-$,2011-08-18,Dividend - Rs. - 0.7500,dividend,,0.75
 532732,KKCL,Kewal Kiran Clothing Ltd,2011-08-18,Final Dividend - Rs. - 4.0000,dividend,,4.0
 532751,EASUNREYRL,Easun Reyrolle Ltd,2011-08-18,Final Dividend - Rs. - 1.2000,dividend,,1.2
-532851,INSECTICID,Insecticides (India) Ltd,2011-08-18,Final Dividend - Rs. - 2.5000,dividend,,2.5
 590078,MAITHANALL,Maithan Alloys Ltd,2011-08-18,Dividend - Rs. - 2.0000,dividend,,2.0
 500213,ITHL,International Travel House Ltd-$,2011-08-22,Dividend - Rs. - 3.8000,dividend,,3.8
 505232,VELJAN,Veljan Denison Ltd,2011-08-22,Dividend - Rs. - 7.5000,dividend,,7.5
@@ -3854,7 +3842,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 509486,CAPRIHANS,Caprihans India Ltd-$,2011-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 513369,KVFORGE,Krishanveer Forge Ltd,2011-09-12,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2011-09-12,Dividend - Rs. - 1.2000,dividend,,1.2
-519156,VADILALIND,Vadilal Industries Ltd-$,2011-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 522217,GUJAPOLLO,Gujarat Apollo Industries Ltd,2011-09-12,Dividend - Rs. - 2.5000,dividend,,2.5
 522217,GUJAPOLLO,Gujarat Apollo Industries Ltd,2011-09-12,Special Dividend - Rs. - 2.5000,dividend,,2.5
 526871,INTECCAP,Intec Capital Ltd,2011-09-12,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -4481,7 +4468,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 524226,GAEL,Gujarat Ambuja Exports Ltd,2012-07-26,Interim Dividend - Rs. - 0.6000,dividend,,0.6
 524226,GAEL,Gujarat Ambuja Exports Ltd,2012-07-26,Special Dividend - Rs. - 0.2000,dividend,,0.2
 532369,RAMCOIND,Ramco Industries Ltd,2012-07-26,Final Dividend - Rs. - 0.2000,dividend,,0.2
-533022,20MICRONS,20 Microns Ltd,2012-07-26,Dividend - Rs. - 1.8000,dividend,,1.8
 533152,MBLINFRA,MBL Infrastructure Ltd,2012-07-26,Final Dividend - Rs. - 1.5000,dividend,,1.5
 533317,OMKARCHEM,Omkar Speciality Chemicals Ltd,2012-07-26,Dividend - Rs. - 1.2500,dividend,,1.25
 500189,NDLVENTURE,NDL Ventures Ltd,2012-07-27,Final Dividend - Rs. - 15.0000,dividend,,15.0
@@ -4504,7 +4490,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532503,RAJPALAYAM,Rajapalayam Mills Ltd-$,2012-07-30,Dividend - Rs. - 1.0000,dividend,,1.0
 532742,PAUSHAKLTD,Paushak Ltd,2012-07-30,Dividend - Rs. - 2.0000,dividend,,2.0
 532749,ALLCARGO,Allcargo Logistics Ltd,2012-07-30,Final Dividend - Rs. - 0.5000,dividend,,0.5
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2012-07-30,Dividend - Rs. - 4.0000,dividend,,4.0
 533285,RDBIPL,RDB Infrastructure And Power Ltd,2012-07-30,Final Dividend - Rs. - 1.0000,dividend,,1.0
 533336,DHUNINV,Dhunseri Investments Ltd,2012-07-30,Dividend - Rs. - 1.2500,dividend,,1.25
 533608,RDBRL,RDB Rasayans Ltd,2012-07-30,Final Dividend - Rs. - 0.7500,dividend,,0.75
@@ -4685,7 +4670,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532150,INDRAMEDCO,Indraprastha Medical Corporation Ltd,2012-09-06,Dividend - Rs. - 1.6000,dividend,,1.6
 532334,HBESD,HB Estate Developers Ltd,2012-09-06,Dividend - Rs. - 1.0000,dividend,,1.0
 532766,RICHAIND,Richa Industries Ltd,2012-09-06,Final Dividend - Rs. - 0.5000,dividend,,0.5
-534312,MTEDUCARE,MT Educare Ltd,2012-09-06,Dividend - Rs. - 0.4500,dividend,,0.45
 570004,JISLDVREQS,Jain Irrigation Systems Ltd_DVR,2012-09-06,Dividend - Rs. - 1.0000,dividend,,1.0
 500187,AGI,Agi Greenpac Ltd,2012-09-07,Dividend - Rs. - 3.0000,dividend,,3.0
 501386,EENTER,E & E Enterprises Ltd,2012-09-07,Dividend - Rs. - 1.0000,dividend,,1.0
@@ -4717,7 +4701,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 507966,RASRESOR,Ras Resorts & Apart Hotels Ltd,2012-09-12,Dividend - Rs. - 1.0000,dividend,,1.0
 509910,ZSOUTGAS,Southern Gas Ltd,2012-09-12,Dividend - Rs. - 30.0000,dividend,,30.0
 519152,VADILENT,Vadilal Enterprises Ltd,2012-09-12,Dividend - Rs. - 1.2000,dividend,,1.2
-519156,VADILALIND,Vadilal Industries Ltd-$,2012-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 523792,MAZDA,Mazda Ltd-$,2012-09-12,Dividend - Rs. - 4.0000,dividend,,4.0
 526423,KRITI,Kriti Industries India Ltd-$,2012-09-12,Dividend - Rs. - 0.1500,dividend,,0.15
 530299,KOTHARIPRO,Kothari Products Ltd,2012-09-12,Dividend - Rs. - 15.0000,dividend,,15.0
@@ -4811,7 +4794,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531978,AMBIKCO,Ambika Cotton Mills Ltd,2012-09-17,Final Dividend - Rs. - 3.0000,dividend,,3.0
 532372,VIRINCHI,Virinchi Ltd,2012-09-17,Dividend - Rs. - 0.5000,dividend,,0.5
 532485,BLIL,Balmer Lawrie Investments Ltd,2012-09-17,Dividend - Rs. - 10.0000,dividend,,10.0
-532851,INSECTICID,Insecticides (India) Ltd,2012-09-17,Final Dividend - Rs. - 2.5000,dividend,,2.5
 533161,EMMBI,Emmbi Industries Ltd,2012-09-17,Dividend - Rs. - 0.3000,dividend,,0.3
 533189,GOENKA,Goenka Diamond & Jewels Ltd,2012-09-17,Final Dividend - Rs. - 1.0000,dividend,,1.0
 534532,AURUS,Aurus Gem Corporation Ltd,2012-09-17,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -4999,7 +4981,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 526433,ASMTEC,ASM Technologies Ltd,2012-11-08,Interim Dividend - Rs. - 1.2000,dividend,,1.2
 500210,INGERRAND,Ingersoll-Rand (India) Ltd,2012-11-15,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 522249,MAYURUNIQ,Mayur Uniquoters Ltd-$,2012-11-15,Interim Dividend - Rs. - 2.2500,dividend,,2.25
-534312,MTEDUCARE,MT Educare Ltd,2012-11-15,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 534615,NECCLTD,North Eastern Carrying Corporation Ltd,2012-11-15,Bonus issue 3:1,bonus,4.0,
 523537,APMIN,APM Industries Ltd-$,2012-11-16,Interim Dividend - Rs. - 0.6000,dividend,,0.6
 507609,OLYOI,Olympic Oil Industries Ltd,2012-11-19,Bonus issue 3:1,bonus,4.0,
@@ -5048,7 +5029,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517356,ACIIN,ACI Infocom Ltd,2013-01-23,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 532959,AJRINFRA,AJR Infra And Tolling Ltd,2013-01-23,Bonus issue 1:34,bonus,1.0294117647058822,
 521220,DAMODARIND,Damodar Industries Ltd,2013-01-24,Interim Dividend - Rs. - 1.2000,dividend,,1.2
-533022,20MICRONS,20 Microns Ltd,2013-01-28,Stock  Split From Rs.10/- to Rs.5/-,split,2.0,
 533151,DBCORP,D. B. Corp Ltd,2013-01-30,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 505010,AUTOAXLES,Automotive Axles Ltd,2013-01-31,Final Dividend - Rs. - 10.0000,dividend,,10.0
 521167,MAXGROW,Maxgrow India Ltd,2013-01-31,Stock  Split From Rs.10/- to Rs.5/-,split,2.0,
@@ -5132,7 +5112,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 519570,LAKSHMIO,Lakshmi Overseas Industries Ltd,2013-05-14,Interim Dividend - Rs. - 0.3000,dividend,,0.3
 532268,ACCELYA,Accelya Solutions India Ltd,2013-05-14,Interim Dividend - Rs. - 30.0000,dividend,,30.0
 511421,PINEANIM,Pine Animation Ltd,2013-05-17,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
-534312,MTEDUCARE,MT Educare Ltd,2013-05-20,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 570002,FELDVR,Future Enterprises Ltd_DVR,2013-05-20,Dividend - Rs. - 1.1400,dividend,,1.14
 532732,KKCL,Kewal Kiran Clothing Ltd,2013-05-21,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 500168,GOODYEAR,Goodyear India Ltd,2013-05-23,Dividend - Rs. - 7.0000,dividend,,7.0
@@ -5385,7 +5364,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 523539,PRECWIRE,Precision Wires India Ltd,2013-07-30,Final Dividend - Rs. - 1.5000,dividend,,1.5
 532716,GILLANDERS,Gillanders Arbuthnot & Company Ltd,2013-07-30,Dividend - Rs. - 2.0000,dividend,,2.0
 532742,PAUSHAKLTD,Paushak Ltd,2013-07-30,Dividend - Rs. - 3.0000,dividend,,3.0
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2013-07-30,Dividend - Rs. - 4.0000,dividend,,4.0
 533227,AHLEAST,Asian Hotels (East) Ltd,2013-07-30,Dividend - Rs. - 4.5000,dividend,,4.5
 533285,RDBIPL,RDB Infrastructure And Power Ltd,2013-07-30,Final Dividend - Rs. - 1.0000,dividend,,1.0
 533336,DHUNINV,Dhunseri Investments Ltd,2013-07-30,Dividend - Rs. - 1.2500,dividend,,1.25
@@ -5480,7 +5458,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 526827,SPICEISLIN,Spice Islands Industries Ltd,2013-08-14,Dividend - Rs. - 0.5000,dividend,,0.5
 531548,SOMANYCERA,Somany Ceramics Ltd,2013-08-14,Dividend - Rs. - 1.2000,dividend,,1.2
 532796,LUMAXTECH,Lumax Auto Technologies Ltd,2013-08-14,Dividend - Rs. - 6.0000,dividend,,6.0
-532851,INSECTICID,Insecticides (India) Ltd,2013-08-14,Final Dividend - Rs. - 3.0000,dividend,,3.0
 534741,VIRTUALG,Virtual Global Education Ltd,2013-08-14,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 500213,ITHL,International Travel House Ltd,2013-08-16,Dividend - Rs. - 4.2500,dividend,,4.25
 523648,PLASTIBLEN,Plastiblends India Ltd,2013-08-16,Dividend - Rs. - 3.5000,dividend,,3.5
@@ -5623,7 +5600,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 514036,LOYALTEX,Loyal Textile Mills Ltd,2013-09-12,Final Dividend - Rs. - 5.0000,dividend,,5.0
 515147,HALDYNGL,Haldyn Glass Ltd,2013-09-12,Dividend - Rs. - 0.7500,dividend,,0.75
 519152,VADILENT,Vadilal Enterprises Ltd,2013-09-12,Dividend - Rs. - 1.2000,dividend,,1.2
-519156,VADILALIND,Vadilal Industries Ltd,2013-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 519307,VIKASWSP,Vikas WSP Ltd,2013-09-12,Final Dividend - Rs. - 1.0000,dividend,,1.0
 520123,ABCINDQ,ABC India Ltd,2013-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 522005,AUSTENG,Austin Engineering Company Ltd,2013-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
@@ -5793,7 +5769,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532952,NAHARCAP,Nahar Capital and Financial Services Ltd,2013-09-19,Dividend - Rs. - 1.5000,dividend,,1.5
 532989,BAFNAPH,Bafna Pharmaceuticals Ltd,2013-09-19,Final Dividend - Rs. - 0.6000,dividend,,0.6
 533012,LPDC,Landmark Property Development Company Ltd,2013-09-19,Dividend - Rs. - 0.0500,dividend,,0.05
-533022,20MICRONS,20 Microns Ltd,2013-09-19,Dividend - Rs. - 0.5000,dividend,,0.5
 533166,SUNDARAM,Sundaram Multi Pap Ltd,2013-09-19,Dividend - Rs. - 0.1000,dividend,,0.1
 533298,SURANASOL,Surana Solar Ltd,2013-09-19,Dividend - Rs. - 1.0000,dividend,,1.0
 533333,FCL,Fineotex Chemical Ltd,2013-09-19,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -5900,7 +5875,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 522122,VOITHPAPR,Voith Paper Fabrics India Ltd,2013-11-21,Dividend - Rs. - 3.0000,dividend,,3.0
 531717,VIDHIING,Vidhi Specialty Food Ingredients Ltd,2013-11-21,Interim Dividend - Rs. - 0.2000,dividend,,0.2
 532859,HGS,Hinduja Global Solutions Ltd,2013-11-21,Interim Dividend - Rs. - 5.0000,dividend,,5.0
-534312,MTEDUCARE,MT Educare Ltd,2013-11-21,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 531780,KACL,Kaiser Corporation Ltd,2013-11-22,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 502820,DCM,DCM Ltd,2013-11-25,Interim Dividend - Rs. - 1.5000,dividend,,1.5
 500102,BALLARPUR,Ballarpur Industries Ltd,2013-11-26,Dividend - Rs. - 0.3000,dividend,,0.3
@@ -6007,7 +5981,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532732,KKCL,Kewal Kiran Clothing Ltd,2014-05-20,Interim Dividend - Rs. - 5.0000,dividend,,5.0
 533080,MOLDTKPAC,Mold-Tek Packaging Ltd,2014-05-20,Interim Dividend - Rs. - 1.5000,dividend,,1.5
 500150,FOSECOIND,Foseco India Ltd,2014-05-22,Interim Dividend - Rs. - 1.0000,dividend,,1.0
-534312,MTEDUCARE,MT Educare Ltd,2014-05-22,Interim Dividend - Rs. - 1.2500,dividend,,1.25
 512417,TRITRADE,Trinity Tradelink Ltd,2014-05-23,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 534623,JUPITERIN,Jupiter Infomedia Ltd,2014-05-23,Dividend - Rs. - 0.1000,dividend,,0.1
 522241,MMFL,MM Forgings Ltd,2014-05-27,Interim Dividend - Rs. - 2.0000,dividend,,2.0
@@ -6243,7 +6216,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 524820,PANAMAPET,Panama Petrochem Ltd,2014-08-12,Dividend - Rs. - 6.0000,dividend,,6.0
 526381,PATINTLOG,Patel Integrated Logistics Ltd,2014-08-12,Dividend - Rs. - 0.5000,dividend,,0.5
 531638,SURAJLTD,Suraj Ltd,2014-08-12,Dividend - Rs. - 1.5000,dividend,,1.5
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2014-08-12,Dividend - Rs. - 4.0000,dividend,,4.0
 533271,ASHOKA,Ashoka Buildcon Ltd,2014-08-12,Final Dividend - Rs. - 0.8000,dividend,,0.8
 500042,BASF,BASF India Ltd,2014-08-13,Dividend - Rs. - 4.0000,dividend,,4.0
 505324,MANUGRAPH,Manugraph India Ltd,2014-08-13,Dividend - Rs. - 1.0000,dividend,,1.0
@@ -6464,7 +6436,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 512519,DONEAR,Donear Industries Ltd,2014-09-11,Dividend - Rs. - 0.2000,dividend,,0.2
 514045,BSL,BSL Ltd,2014-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2014-09-11,Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd,2014-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 519183,ADFFOODS,Adf Foods Ltd,2014-09-11,Dividend - Rs. - 1.5000,dividend,,1.5
 520123,ABCINDQ,ABC India Ltd,2014-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 523792,MAZDA,Mazda Ltd,2014-09-11,Dividend - Rs. - 5.5000,dividend,,5.5
@@ -6478,7 +6449,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531489,CGVAK,CG Vak Software & Exports Ltd,2014-09-11,Dividend - Rs. - 0.5000,dividend,,0.5
 531556,CORALFINAC,Coral India Finance & Housing Ltd,2014-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 532268,ACCELYA,Accelya Solutions India Ltd,2014-09-11,Final Dividend - Rs. - 22.0000,dividend,,22.0
-532851,INSECTICID,Insecticides (India) Ltd,2014-09-11,Final Dividend - Rs. - 3.0000,dividend,,3.0
 532914,ARCOTECH,Arcotech Ltd,2014-09-11,Dividend - Rs. - 1.0000,dividend,,1.0
 532952,NAHARCAP,Nahar Capital and Financial Services Ltd,2014-09-11,Dividend - Rs. - 1.5000,dividend,,1.5
 532983,RPGLIFE,RPG Life Sciences Ltd,2014-09-11,Dividend - Rs. - 1.2000,dividend,,1.2
@@ -6752,7 +6722,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 522249,MAYURUNIQ,Mayur Uniquoters Ltd,2014-11-20,Interim Dividend - Rs. - 0.7500,dividend,,0.75
 531898,SANGUI,Sanguine Media Ltd,2014-11-20,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 532156,VAIBHAVGBL,Vaibhav Global Ltd,2014-11-20,Interim Dividend - Rs. - 2.4000,dividend,,2.4
-534312,MTEDUCARE,MT Educare Ltd,2014-11-20,Interim Dividend - Rs. - 0.6000,dividend,,0.6
 500210,INGERRAND,Ingersoll-Rand (India) Ltd,2014-11-25,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 517530,SURANAT&P,Surana Telecom and Power Ltd,2014-11-25,Stock  Split From Rs.5/- to Rs.1/-,split,5.0,
 533298,SURANASOL,Surana Solar Ltd,2014-11-25,Stock  Split From Rs.10/- to Rs.5/-,split,2.0,
@@ -6844,7 +6813,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531680,MAYUR,Mayur Leather Products Ltd,2015-04-09,Interim Dividend - Rs. - 0.5000,dividend,,0.5
 523537,APMIN,APM Industries Ltd,2015-04-13,Interim Dividend - Rs. - 1.7000,dividend,,1.7
 513519,PITTIENG,Pitti Engineering Ltd,2015-04-16,Stock  Split From Rs.10/- to Rs.5/-,split,2.0,
-532851,INSECTICID,Insecticides (India) Ltd,2015-04-16,Bonus issue 1:2,bonus,1.5,
 537069,ARNOLD,Arnold Holdings Ltd,2015-04-16,Stock  Split From Rs.10/- to Rs.2/-,split,5.0,
 526263,MOLDTECH,Mold-Tek Technologies Ltd,2015-04-21,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 509162,INDAG,Indag Rubber Ltd,2015-04-23,Stock  Split From Rs.10/- to Rs.2/-,split,5.0,
@@ -7021,7 +6989,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532864,NELCAST,Nelcast Ltd,2015-07-30,Final Dividend - Rs. - 0.7000,dividend,,0.7
 533033,ISGEC,ISGEC Heavy Engineering Ltd,2015-07-30,Final Dividend - Rs. - 10.0000,dividend,,10.0
 533170,TAMBOLIIN,Tamboli Industries Ltd,2015-07-30,Dividend - Rs. - 0.6000,dividend,,0.6
-534312,MTEDUCARE,MT Educare Ltd,2015-07-30,Final Dividend - Rs. - 2.0500,dividend,,2.05
 534742,ZUARI,Zuari Agro Chemicals Ltd,2015-07-30,Dividend - Rs. - 2.0000,dividend,,2.0
 503681,ELCIDIN,EL CID Investments Ltd,2015-07-31,Dividend - Rs. - 10.0000,dividend,,10.0
 505872,WPIL,WPIL Ltd,2015-07-31,Dividend - Rs. - 2.0000,dividend,,2.0
@@ -7109,7 +7076,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531548,SOMANYCERA,Somany Ceramics Ltd,2015-08-14,Dividend - Rs. - 2.0000,dividend,,2.0
 531810,METALCO,Metal Coatings India Ltd,2015-08-14,Final Dividend - Rs. - 1.0000,dividend,,1.0
 532889,KPRMILL,K.P.R. Mill Limited,2015-08-14,Final Dividend - Rs. - 5.0000,dividend,,5.0
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2015-08-14,Dividend - Rs. - 4.0000,dividend,,4.0
 538979,GREENLAM,Greenlam Industries Ltd,2015-08-14,Final Dividend - Rs. - 0.5000,dividend,,0.5
 501298,INDPRUD,Industrial & Prudential Investment Company Ltd,2015-08-17,Dividend - Rs. - 55.0000,dividend,,55.0
 508906,EVERESTIND,Everest Industries Ltd,2015-08-17,Dividend - Rs. - 5.0000,dividend,,5.0
@@ -7256,7 +7222,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532406,AVANTEL,Avantel Ltd,2015-09-10,Dividend - Rs. - 1.5000,dividend,,1.5
 532509,SUPRAJIT,Suprajit Engineering Ltd,2015-09-10,Final Dividend - Rs. - 0.5000,dividend,,0.5
 532783,LTFOODS,LT Foods Ltd,2015-09-10,Final Dividend - Rs. - 2.0000,dividend,,2.0
-532851,INSECTICID,Insecticides (India) Ltd,2015-09-10,Final Dividend - Rs. - 2.5000,dividend,,2.5
 532937,KUANTUM,Kuantum Papers Ltd,2015-09-10,Dividend - Rs. - 1.0000,dividend,,1.0
 532952,NAHARCAP,Nahar Capital and Financial Services Ltd,2015-09-10,Dividend - Rs. - 1.5000,dividend,,1.5
 533014,SICAGEN,Sicagen India Ltd,2015-09-10,Dividend - Rs. - 0.6000,dividend,,0.6
@@ -7311,7 +7276,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517372,GUJINTRX,Gujarat Intrux Ltd,2015-09-15,Dividend - Rs. - 1.0000,dividend,,1.0
 517571,INDLMETER,IMP Powers Ltd,2015-09-15,Dividend - Rs. - 0.5000,dividend,,0.5
 519152,VADILENT,Vadilal Enterprises Ltd,2015-09-15,Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd,2015-09-15,Dividend - Rs. - 1.0000,dividend,,1.0
 519552,HERITGFOOD,Heritage Foods Ltd,2015-09-15,Dividend - Rs. - 3.0000,dividend,,3.0
 520111,RATNAMANI,Ratnamani Metals & Tubes Ltd,2015-09-15,Dividend - Rs. - 5.5000,dividend,,5.5
 522183,ITL,ITL Industries Ltd,2015-09-15,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -7603,7 +7567,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532404,7TEC,Saven Technologies Ltd,2015-11-13,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 505714,GABRIEL,Gabriel India Ltd,2015-11-16,Interim Dividend - Rs. - 0.4500,dividend,,0.45
 530871,CHEMBOND,Chembond Material Technologies Ltd,2015-11-16,Interim Dividend - Rs. - 6.0000,dividend,,6.0
-534312,MTEDUCARE,MT Educare Ltd,2015-11-16,Interim Dividend - Rs. - 0.6000,dividend,,0.6
 532934,PPAP,PPAP Automotive Ltd,2015-11-17,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 590065,IMPAL,India Motor Parts & Accessories Ltd,2015-11-17,Interim Dividend - Rs. - 2.5000,dividend,,2.5
 500210,INGERRAND,Ingersoll-Rand (India) Ltd,2015-11-18,Interim Dividend - Rs. - 3.0000,dividend,,3.0
@@ -7860,7 +7823,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 590078,MAITHANALL,Maithan Alloys Ltd,2016-03-22,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 507998,SIMMOND,Simmonds Marshall Ltd,2016-03-23,Interim Dividend - Rs. - 0.5000,dividend,,0.5
 526821,DAICHI,Dai-Ichi Karkaria Ltd-$,2016-03-23,Interim Dividend - Rs. - 3.0000,dividend,,3.0
-532851,INSECTICID,Insecticides (India) Ltd,2016-03-23,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 507717,DHANUKA,Dhanuka Agritech Ltd,2016-03-28,Interim Dividend - Rs. - 4.0000,dividend,,4.0
 507912,GYFTR,Gyftr Ltd,2016-03-28,Interim Dividend - Rs. - 7.0000,dividend,,7.0
 513532,PRADPME,Pradeep Metals Ltd,2016-03-28,Interim Dividend - Rs. - 0.6000,dividend,,0.6
@@ -8031,7 +7993,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 511208,IVC,IL&FS Investment Managers Ltd,2016-07-29,Dividend - Rs. - 1.2000,dividend,,1.2
 522295,CONTROLPR,Control Print Ltd-$,2016-07-29,Final Dividend - Rs. - 2.0000,dividend,,2.0
 523301,TCPLPACK,TCPL Packaging Ltd-$,2016-07-29,Dividend - Rs. - 7.3500,dividend,,7.35
-533177,IL&FSTRANS,IL&FS Transportation Networks Ltd,2016-07-29,Dividend - Rs. - 2.0000,dividend,,2.0
 538562,SKIPPER,Skipper Ltd,2016-07-29,Dividend - Rs. - 1.4000,dividend,,1.4
 506235,ALEMBICLTD,Alembic Ltd,2016-08-01,Dividend - Rs. - 0.1500,dividend,,0.15
 507817,WIREFABR,Wires & Fabriks SA Ltd,2016-08-01,Dividend - Rs. - 1.8000,dividend,,1.8
@@ -8246,7 +8207,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 590031,DENORA,De Nora India Ltd,2016-09-12,Dividend - Rs. - 4.0000,dividend,,4.0
 506480,GOCLCORP,GOCL Corporation Ltd-$,2016-09-14,Dividend - Rs. - 1.5000,dividend,,1.5
 519152,VADILENT,Vadilal Enterprises Ltd,2016-09-14,Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd-$,2016-09-14,Dividend - Rs. - 1.2500,dividend,,1.25
 522101,KLBRENG-B,Kilburn Engineering Ltd,2016-09-14,Dividend - Rs. - 2.0000,dividend,,2.0
 523283,SUPERHOUSE,Superhouse Ltd,2016-09-14,Dividend - Rs. - 1.5000,dividend,,1.5
 523319,BALMLAWRIE,Balmer Lawrie & Company Ltd,2016-09-14,Dividend - Rs. - 20.0000,dividend,,20.0
@@ -8364,7 +8324,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532776,SHIVAMAUTO,Shivam Autotech Ltd,2016-09-20,Dividend - Rs. - 0.4000,dividend,,0.4
 532828,AMDIND,AMD Industries Ltd,2016-09-20,Dividend - Rs. - 0.5000,dividend,,0.5
 532842,SRHHYPOLTD,Sree Rayalaseema Hi-Strength Hypo Ltd,2016-09-20,Final Dividend - Rs. - 1.5000,dividend,,1.5
-534312,MTEDUCARE,MT Educare Ltd,2016-09-20,Final Dividend - Rs. - 1.4000,dividend,,1.4
 534976,VMART,V-Mart Retail Ltd,2016-09-20,Final Dividend - Rs. - 0.1000,dividend,,0.1
 540023,COLORCHIPS,Colorchips New Media Ltd,2016-09-20,Final Dividend - Rs. - 0.0007,dividend,,0.0007
 590021,BHARATRAS,Bharat Rasayan Ltd,2016-09-20,Dividend - Rs. - 1.2000,dividend,,1.2
@@ -8764,7 +8723,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 524709,NACLIND,NACL Industries Ltd,2017-07-27,Final Dividend - Rs. - 0.1250,dividend,,0.125
 530459,VALSONQ,Valson Industries Ltd-$,2017-07-27,Dividend - Rs. - 1.0000,dividend,,1.0
 532369,RAMCOIND,Ramco Industries Ltd,2017-07-27,Dividend - Rs. - 0.5000,dividend,,0.5
-532851,INSECTICID,Insecticides (India) Ltd,2017-07-27,Dividend - Rs. - 2.0000,dividend,,2.0
 532864,NELCAST,Nelcast Ltd,2017-07-27,Final Dividend - Rs. - 0.9000,dividend,,0.9
 533146,DLINKINDIA,D-Link (India) Ltd,2017-07-27,Dividend - Rs. - 0.5000,dividend,,0.5
 533168,ROSSELLIND,Rossell India Ltd,2017-07-27,Dividend - Rs. - 0.2000,dividend,,0.2
@@ -9084,7 +9042,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 514087,PBMPOLY,PBM Polytex Ltd-$,2017-09-14,Dividend - Rs. - 3.0000,dividend,,3.0
 517370,INCAP,Incap Ltd,2017-09-14,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2017-09-14,Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd-$,2017-09-14,Dividend - Rs. - 1.2500,dividend,,1.25
 520008,RICOAUTO,Rico Auto Industries Ltd,2017-09-14,Dividend - Rs. - 0.7500,dividend,,0.75
 522014,UNIDT,United Drilling Tools Ltd,2017-09-14,Dividend - Rs. - 1.2000,dividend,,1.2
 522294,TIGLOB,T & I Global Ltd,2017-09-14,Dividend - Rs. - 0.5000,dividend,,0.5
@@ -9373,7 +9330,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 526829,CONFIPET,Confidence Petroleum India Ltd,2017-12-04,Interim Dividend - Rs. - 0.0500,dividend,,0.05
 539398,VISHALBL,Vishal Bearings Ltd,2017-12-04,Interim Dividend - Rs. - 0.5000,dividend,,0.5
 522241,MMFL,MM Forgings Ltd-$,2017-12-05,Interim Dividend - Rs. - 5.0000,dividend,,5.0
-533022,20MICRONS,20 Microns Ltd,2017-12-05,Interim Dividend - Rs. - 0.4000,dividend,,0.4
 506579,AGVENTURES,AG Ventures Ltd-$,2017-12-07,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 523586,INDTONER,Indian Toners & Developers Ltd-$,2017-12-07,Interim Dividend - Rs. - 1.5000,dividend,,1.5
 531717,VIDHIING,Vidhi Specialty Food Ingredients Ltd-$,2017-12-07,Interim Dividend - Rs. - 0.2000,dividend,,0.2
@@ -9664,7 +9620,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 506260,ANUHPHR,Anuh Pharma Ltd,2018-07-27,Final Dividend - Rs. - 2.7500,dividend,,2.75
 506261,MODISONLTD,Modison Ltd-$,2018-07-27,Final Dividend - Rs. - 0.5000,dividend,,0.5
 523269,ADVANIHOTR,Advani Hotels & Resorts (India) Ltd,2018-07-27,Final Dividend - Rs. - 0.2000,dividend,,0.2
-532851,INSECTICID,Insecticides (India) Ltd,2018-07-27,Final Dividend - Rs. - 2.0000,dividend,,2.0
 540980,YSL,The Yamuna Syndicate Ltd,2018-07-27,Final Dividend - Rs. - 30.0000,dividend,,30.0
 500777,TNPETRO,Tamilnadu Petroproducts Ltd,2018-07-30,Dividend - Rs. - 0.5000,dividend,,0.5
 501430,BOMBCYC,Bombay Cycle & Motor Agency Ltd,2018-07-30,Dividend - Rs. - 5.0000,dividend,,5.0
@@ -9922,7 +9877,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532339,COMPUSOFT,Compucom Software Ltd-$,2018-09-10,Final Dividend - Rs. - 0.1000,dividend,,0.1
 532888,ASIANTILES,Asian Granito India Ltd,2018-09-10,Final Dividend - Rs. - 1.3000,dividend,,1.3
 532952,NAHARCAP,Nahar Capital and Financial Services Ltd,2018-09-10,Dividend - Rs. - 1.5000,dividend,,1.5
-533022,20MICRONS,20 Microns Ltd,2018-09-10,Final Dividend - Rs. - 0.3500,dividend,,0.35
 539122,DATAKOSA,Datakosa Ltd,2018-09-10,Dividend - Rs. - 0.7500,dividend,,0.75
 500041,BANARISUG,Bannari Amman Sugars Ltd,2018-09-11,Dividend - Rs. - 10.0000,dividend,,10.0
 500234,KAKATCEM,Kakatiya Cement Sugar & Industries Ltd,2018-09-11,Dividend - Rs. - 3.0000,dividend,,3.0
@@ -9964,7 +9918,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517059,SALZERELEC,Salzer Electronics Ltd-$,2018-09-12,Dividend - Rs. - 1.6000,dividend,,1.6
 517344,MINDTECK,Mindteck (India) Ltd,2018-09-12,Dividend - Rs. - 1.0000,dividend,,1.0
 519152,VADILENT,Vadilal Enterprises Ltd,2018-09-12,Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd-$,2018-09-12,Dividend - Rs. - 1.2500,dividend,,1.25
 520043,MUNJALSHOW,Munjal Showa Ltd,2018-09-12,Final Dividend - Rs. - 4.5000,dividend,,4.5
 522108,YUKEN,Yuken India Ltd-$,2018-09-12,Bonus issue 3:1,bonus,4.0,
 522257,RAJOOENG,Rajoo Engineers Ltd-$,2018-09-12,Final Dividend - Rs. - 0.2500,dividend,,0.25
@@ -10600,7 +10553,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 530871,CHEMBOND,Chembond Material Technologies Ltd-$,2019-07-25,Dividend - Rs. - 2.0000,dividend,,2.0
 531531,HATSUN,Hatsun Agro Product Ltd,2019-07-25,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 532284,TCFCFINQ,TCFC Finance Ltd,2019-07-25,Dividend - Rs. - 1.5000,dividend,,1.5
-532851,INSECTICID,Insecticides (India) Ltd,2019-07-25,Final Dividend - Rs. - 2.0000,dividend,,2.0
 532864,NELCAST,Nelcast Ltd,2019-07-25,Dividend - Rs. - 1.0000,dividend,,1.0
 533170,TAMBOLIIN,Tamboli Industries Ltd,2019-07-25,Dividend - Rs. - 0.7000,dividend,,0.7
 533227,AHLEAST,Asian Hotels (East) Ltd,2019-07-25,Dividend - Rs. - 2.5000,dividend,,2.5
@@ -11083,7 +11035,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517417,PATELSAI,Patels Airtemp India Ltd,2019-09-19,Dividend - Rs. - 2.5000,dividend,,2.5
 517500,ROTO,Roto Pumps Ltd,2019-09-19,Final Dividend - Rs. - 0.5000,dividend,,0.5
 519152,VADILENT,Vadilal Enterprises Ltd,2019-09-19,Final Dividend - Rs. - 0.8000,dividend,,0.8
-519156,VADILALIND,Vadilal Industries Ltd-$,2019-09-19,Dividend - Rs. - 1.2500,dividend,,1.25
 519295,BAMBINO,Bambino Agro Industries Ltd,2019-09-19,Dividend - Rs. - 1.6000,dividend,,1.6
 522073,HITECHGEAR,The Hi-Tech Gears Ltd,2019-09-19,Final Dividend - Rs. - 2.0000,dividend,,2.0
 522217,GUJAPOLLO,Gujarat Apollo Industries Ltd,2019-09-19,Final Dividend - Rs. - 3.0000,dividend,,3.0
@@ -11485,10 +11436,8 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 532349,TCI,Transport Corporation of India Ltd,2020-03-19,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 532626,POCL,Pondy Oxides & Chemicals Ltd,2020-03-19,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 532768,FIEMIND,Fiem Industries Ltd,2020-03-19,Interim Dividend - Rs. - 10.0000,dividend,,10.0
-532851,INSECTICID,Insecticides (India) Ltd,2020-03-19,Interim Dividend - Rs. - 4.0000,dividend,,4.0
 532935,ARIES,Aries Agro Ltd,2020-03-19,Interim Dividend - Rs. - 0.5000,dividend,,0.5
 532942,KNRCON,KNR Constructions Ltd,2020-03-19,Interim Dividend - Rs. - 0.5000,dividend,,0.5
-533022,20MICRONS,20 Microns Ltd,2020-03-19,Interim Dividend - Rs. - 0.6000,dividend,,0.6
 533080,MOLDTKPAC,Mold-Tek Packaging Ltd,2020-03-19,Interim Dividend - Rs. - 5.0000,dividend,,5.0
 533289,KTIL,Kesar Terminals & Infrastructure Ltd,2020-03-19,Interim Dividend - Rs. - 1.2500,dividend,,1.25
 538896,KANCHI,Kanchi Karpooram Ltd,2020-03-19,Interim Dividend - Rs. - 2.0000,dividend,,2.0
@@ -12001,7 +11950,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 526729,GOLDIAM,Goldiam International Ltd,2020-11-19,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 531717,VIDHIING,Vidhi Specialty Food Ingredients Ltd-$,2020-11-19,Interim Dividend - Rs. - 0.2000,dividend,,0.2
 532404,7TEC,Saven Technologies Ltd,2020-11-19,Interim Dividend - Rs. - 1.0000,dividend,,1.0
-532851,INSECTICID,Insecticides (India) Ltd,2020-11-19,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 532859,HGS,Hinduja Global Solutions Ltd,2020-11-19,Interim Dividend - Rs. - 6.0000,dividend,,6.0
 532906,MAANALU,Maan Aluminium Ltd,2020-11-19,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 539450,SHK,S H Kelkar and Company Ltd,2020-11-19,Interim Dividend - Rs. - 1.0000,dividend,,1.0
@@ -13806,7 +13754,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531633,LINCOLN,Lincoln Pharmaceuticals Ltd,2022-09-15,Dividend - Rs. - 1.5000,dividend,,1.5
 532150,INDRAMEDCO,Indraprastha Medical Corporation Ltd,2022-09-15,Dividend - Rs. - 2.5000,dividend,,2.5
 532216,HBSL,HB Stockholdings Ltd,2022-09-15,Dividend - Rs. - 1.0000,dividend,,1.0
-532851,INSECTICID,Insecticides (India) Ltd,2022-09-15,Final Dividend - Rs. - 3.0000,dividend,,3.0
 533104,GLOBUSSPR,Globus Spirits Ltd,2022-09-15,Dividend - Rs. - 3.0000,dividend,,3.0
 533267,CANTABIL,Cantabil Retail India Ltd,2022-09-15,Final Dividend - Rs. - 1.5000,dividend,,1.5
 537750,KIRANVYPAR,Kiran Vyapar Ltd,2022-09-15,Final Dividend - Rs. - 1.5000,dividend,,1.5
@@ -13945,7 +13892,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 517494,ACCEL,Accel Ltd,2022-09-21,Dividend - Rs. - 0.3000,dividend,,0.3
 517500,ROTO,Roto Pumps Ltd,2022-09-21,Final Dividend - Rs. - 2.8500,dividend,,2.85
 519152,VADILENT,Vadilal Enterprises Ltd,2022-09-21,Dividend - Rs. - 1.2500,dividend,,1.25
-519156,VADILALIND,Vadilal Industries Ltd-$,2022-09-21,Dividend - Rs. - 1.2500,dividend,,1.25
 520123,ABCINDQ,ABC India Ltd-$,2022-09-21,Final Dividend - Rs. - 0.5000,dividend,,0.5
 521097,AMARJOTHI,Amarjothi Spinning Mills Ltd,2022-09-21,Dividend - Rs. - 2.2000,dividend,,2.2
 521216,DHANROTO,Dhanalaxmi Roto Spinners Ltd,2022-09-21,Final Dividend - Rs. - 1.0000,dividend,,1.0
@@ -14067,7 +14013,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 533090,LANDSMILL,Landsmill Green Ltd,2022-09-28,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 538382,WESTLEIRES,West Leisure Resorts Ltd,2022-09-28,Dividend - Rs. - 0.1000,dividend,,0.1
 531156,ALFAVIO,Alfavision Overseas India Ltd,2022-09-29,Dividend - Rs. - 0.0500,dividend,,0.05
-532851,INSECTICID,Insecticides (India) Ltd,2022-09-30,Bonus issue 1:2,bonus,1.5,
 540401,MAXIMUS,Maximus International Ltd,2022-10-03,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 540550,YUG,Yug Decor Ltd,2022-10-03,Bonus issue 1:2,bonus,1.5,
 542446,JONJUA,Jonjua Overseas Ltd,2022-10-03,Bonus issue 4:23,bonus,1.173913043478261,
@@ -14280,7 +14225,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 530357,KBSINDIA,KBS India Ltd,2023-02-24,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 531726,PANCHSHEEL,Panchsheel Organics Ltd,2023-02-24,Interim Dividend - Rs. - 0.8000,dividend,,0.8
 532240,INDNIPPON,India Nippon Electricals Ltd,2023-02-24,Interim Dividend - Rs. - 9.2500,dividend,,9.25
-532851,INSECTICID,Insecticides (India) Ltd,2023-02-24,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 533260,CPCAP,CP Capital Ltd,2023-02-24,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 538928,KARNAVATI,Karnavati Finance Ltd,2023-02-24,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
 539201,SATIA,Satia Industries Ltd,2023-02-24,Interim Dividend - Rs. - 0.2000,dividend,,0.2
@@ -14552,7 +14496,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 513517,STEELCAS,Steelcast Ltd,2023-07-26,Final Dividend - Rs. - 2.7000,dividend,,2.7
 524129,VINYLINDIA,Vinyl Chemicals (India) Ltd,2023-07-26,Final Dividend - Rs. - 5.0000,dividend,,5.0
 524129,VINYLINDIA,Vinyl Chemicals (India) Ltd,2023-07-26,Special Dividend - Rs. - 5.0000,dividend,,5.0
-533022,20MICRONS,20 Microns Ltd,2023-07-26,Final Dividend - Rs. - 0.7500,dividend,,0.75
 541301,ORIENTELEC,Orient Electric Ltd,2023-07-26,Final Dividend - Rs. - 0.7500,dividend,,0.75
 542654,VRFILMS,V R Films & Studios Ltd,2023-07-26,Bonus issue 7:1,bonus,8.0,
 543540,PGCRL,Pearl Green Clubs and Resorts Ltd,2023-07-26,Final Dividend - Rs. - 1.0000,dividend,,1.0
@@ -14951,7 +14894,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 515037,MURUDCERA,Murudeshwar Ceramics Ltd,2023-09-14,Final Dividend - Rs. - 0.5000,dividend,,0.5
 517417,PATELSAI,Patels Airtemp India Ltd,2023-09-14,Dividend - Rs. - 3.0000,dividend,,3.0
 519152,VADILENT,Vadilal Enterprises Ltd,2023-09-14,Final Dividend - Rs. - 1.5000,dividend,,1.5
-519156,VADILALIND,Vadilal Industries Ltd,2023-09-14,Final Dividend - Rs. - 1.5000,dividend,,1.5
 526159,NIKHILAD,Nikhil Adhesives Ltd,2023-09-14,Final Dividend - Rs. - 0.2000,dividend,,0.2
 526315,DIVSHKT,Divyashakti Ltd,2023-09-14,Final Dividend - Rs. - 2.0000,dividend,,2.0
 526582,TPLPLASTEH,TPL Plastech Ltd,2023-09-14,Final Dividend - Rs. - 0.6000,dividend,,0.6
@@ -15288,7 +15230,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 519183,ADFFOODS,Adf Foods Ltd,2023-11-10,Special Dividend - Rs. - 4.0000,dividend,,4.0
 523025,SAFARI,Safari Industries India Ltd,2023-11-10,Interim Dividend - Rs. - 2.5000,dividend,,2.5
 532633,ALLDIGI,Alldigi Tech Ltd,2023-11-10,Interim Dividend - Rs. - 30.0000,dividend,,30.0
-532851,INSECTICID,Insecticides (India) Ltd,2023-11-10,Interim Dividend - Rs. - 3.0000,dividend,,3.0
 533047,IMFA,Indian Metals & Ferro Alloys Ltd,2023-11-10,Interim Dividend - Rs. - 7.5000,dividend,,7.5
 538646,QGO,QGO Finance Ltd,2023-11-10,Interim Dividend - Rs. - 0.1500,dividend,,0.15
 543919,MKPL,M. K. Proteins Ltd,2023-11-10,Stock  Split From Rs.10/- to Rs.1/-,split,10.0,
@@ -15685,7 +15626,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 530199,THEMISMED,Themis Medicare Ltd,2024-07-12,Final Dividend - Rs. - 0.5000,dividend,,0.5
 531841,INDUSFINL,Indus Finance Ltd,2024-07-12,Final Dividend - Rs. - 0.3000,dividend,,0.3
 532410,TRANSCOR,Transcorp International Ltd,2024-07-12,Final Dividend - Rs. - 0.3000,dividend,,0.3
-533022,20MICRONS,20 Microns Ltd,2024-07-12,Final Dividend - Rs. - 1.2500,dividend,,1.25
 533146,DLINKINDIA,D-Link (India) Ltd,2024-07-12,Final Dividend - Rs. - 8.0000,dividend,,8.0
 533146,DLINKINDIA,D-Link (India) Ltd,2024-07-12,Special Dividend - Rs. - 5.0000,dividend,,5.0
 533427,VMS,VMS Industries Ltd,2024-07-12,Interim Dividend - Rs. - 0.5000,dividend,,0.5
@@ -16025,7 +15965,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 530803,BHAGERIA,Bhageria Industries Ltd,2024-08-23,Final Dividend - Rs. - 1.0000,dividend,,1.0
 531390,UPSURGE,Upsurge Investment & Finance Ltd,2024-08-23,Interim Dividend - Rs. - 0.5000,dividend,,0.5
 532365,DSSL,Dynacons Systems & Solutions Ltd,2024-08-23,Interim Dividend - Rs. - 0.5000,dividend,,0.5
-532851,INSECTICID,Insecticides (India) Ltd,2024-08-23,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 532937,KUANTUM,Kuantum Papers Ltd,2024-08-23,Final Dividend - Rs. - 3.0000,dividend,,3.0
 539686,KPEL,K.P. Energy Ltd,2024-08-23,Interim Dividend - Rs. - 0.1000,dividend,,0.1
 539956,TAALTECH,TAAL Tech Ltd,2024-08-23,Interim Dividend - Rs. - 25.0000,dividend,,25.0
@@ -16328,7 +16267,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 513097,SBCL,Shivalik Bimetal Controls Ltd,2024-09-19,Final Dividend - Rs. - 1.0000,dividend,,1.0
 514234,SANGAMIND,Sangam India Ltd,2024-09-19,Dividend - Rs. - 2.0000,dividend,,2.0
 519152,VADILENT,Vadilal Enterprises Ltd,2024-09-19,Dividend - Rs. - 1.5000,dividend,,1.5
-519156,VADILALIND,Vadilal Industries Ltd,2024-09-19,Dividend - Rs. - 1.5000,dividend,,1.5
 520059,MUNJALAU,Munjal Auto Industries Ltd,2024-09-19,Final Dividend - Rs. - 2.0000,dividend,,2.0
 520123,ABCINDQ,ABC India Ltd,2024-09-19,Final Dividend - Rs. - 0.5000,dividend,,0.5
 522017,FLUIDOM,Fluidomat Ltd,2024-09-19,Final Dividend - Rs. - 5.5000,dividend,,5.5
@@ -17123,7 +17061,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 531531,HATSUN,Hatsun Agro Product Ltd,2025-07-24,Interim Dividend - Rs. - 6.0000,dividend,,6.0
 532742,PAUSHAKLTD,Paushak Ltd,2025-07-24,Final Dividend - Rs. - 20.0000,dividend,,20.0
 532768,FIEMIND,Fiem Industries Ltd,2025-07-24,Final Dividend - Rs. - 30.0000,dividend,,30.0
-533022,20MICRONS,20 Microns Ltd,2025-07-24,Final Dividend - Rs. - 1.2500,dividend,,1.25
 543238,UTIAMC,UTI Asset Management Company Ltd,2025-07-24,Final Dividend - Rs. - 26.0000,dividend,,26.0
 543238,UTIAMC,UTI Asset Management Company Ltd,2025-07-24,Special Dividend - Rs. - 22.0000,dividend,,22.0
 500241,KIRLOSBROS,Kirloskar Brothers Ltd,2025-07-25,Final Dividend - Rs. - 7.0000,dividend,,7.0
@@ -17574,7 +17511,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 514234,SANGAMIND,Sangam India Ltd,2025-09-12,Final Dividend - Rs. - 2.0000,dividend,,2.0
 514280,SANTETX,Sanrhea Technical Textiles Ltd,2025-09-12,Dividend - Rs. - 1.5000,dividend,,1.5
 517437,DUTRON,Dutron Polymers Ltd,2025-09-12,Final Dividend - Rs. - 1.5000,dividend,,1.5
-519156,VADILALIND,Vadilal Industries Ltd,2025-09-12,Final Dividend - Rs. - 21.0000,dividend,,21.0
 519421,KSE,KSE Ltd,2025-09-12,Final Dividend - Rs. - 50.0000,dividend,,50.0
 520123,ABCINDQ,ABC India Ltd,2025-09-12,Final Dividend - Rs. - 0.5000,dividend,,0.5
 521216,DHANROTO,Dhanalaxmi Roto Spinners Ltd,2025-09-12,Final Dividend - Rs. - 1.5000,dividend,,1.5
@@ -18123,7 +18059,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 522295,CONTROLPR,Control Print Ltd,2026-02-06,Interim Dividend - Rs. - 4.0000,dividend,,4.0
 531268,B2BSOFT,B2B Software Technologies Ltd,2026-02-06,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 532268,ACCELYA,Accelya Solutions India Ltd,2026-02-06,Interim Dividend - Rs. - 45.0000,dividend,,45.0
-532851,INSECTICID,Insecticides (India) Ltd,2026-02-06,Interim Dividend - Rs. - 2.0000,dividend,,2.0
 540212,TCIEXP,TCI Express Ltd,2026-02-06,Interim Dividend - Rs. - 7.0000,dividend,,7.0
 540673,SIS,SIS Ltd,2026-02-06,Interim Dividend - Rs. - 7.0000,dividend,,7.0
 543263,SMCGLOBAL,SMC Global Securities Ltd,2026-02-06,Interim Dividend - Rs. - 0.6000,dividend,,0.6
@@ -18460,7 +18395,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 526479,SKYIND,Sky Industries Ltd,2026-07-17,Final Dividend - Rs. - 1.0000,dividend,,1.0
 531761,APOLLOPIPE,Apollo Pipes Ltd,2026-07-17,Final Dividend - Rs. - 0.7000,dividend,,0.7
 532349,TCI,Transport Corporation of India Ltd,2026-07-17,Final Dividend - Rs. - 1.0000,dividend,,1.0
-533022,20MICRONS,20 Microns Ltd,2026-07-17,Final Dividend - Rs. - 1.2500,dividend,,1.25
 534976,VMART,V-Mart Retail Ltd,2026-07-17,Final Dividend - Rs. - 1.0000,dividend,,1.0
 540649,AVADHSUGAR,Avadh Sugar & Energy Ltd,2026-07-17,Final Dividend - Rs. - 10.0000,dividend,,10.0
 540650,MAGADSUGAR,Magadh Sugar & Energy Ltd,2026-07-17,Final Dividend - Rs. - 12.5000,dividend,,12.5
@@ -18772,7 +18706,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 513509,KALYANIFRG,Kalyani Forge Ltd,2026-08-21,Final Dividend - Rs. - 4.0000,dividend,,4.0
 516072,VISHNU,Vishnu Chemicals Ltd,2026-08-21,Final Dividend - Rs. - 0.3000,dividend,,0.3
 517417,PATELSAI,Patels Airtemp India Ltd,2026-08-21,Dividend - Rs. - 3.0000,dividend,,3.0
-519156,VADILALIND,Vadilal Industries Ltd,2026-08-21,Interim Dividend - Rs. - 17.0000,dividend,,17.0
 519421,KSE,KSE Ltd,2026-08-21,Final Dividend - Rs. - 7.5000,dividend,,7.5
 520021,OMAXAUTO,Omax Autos Ltd,2026-08-21,Final Dividend - Rs. - 2.5000,dividend,,2.5
 521097,AMARJOTHI,Amarjothi Spinning Mills Ltd,2026-08-21,Final Dividend - Rs. - 2.2000,dividend,,2.2
@@ -18867,7 +18800,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 500307,NIRLON,Nirlon Ltd,2026-09-03,Final Dividend - Rs. - 15.0000,dividend,,15.0
 505893,HINDHARD,Hindustan Hardy Ltd,2026-09-03,Dividend - Rs. - 2.8000,dividend,,2.8
 512115,ROSEMER,Rose Merc Ltd,2026-09-03,Final Dividend - Rs. - 0.3500,dividend,,0.35
-519156,VADILALIND,Vadilal Industries Ltd,2026-09-03,Dividend - Rs. - 43.0000,dividend,,43.0
 522105,BIRLAPREC,Birla Precision Technologies Ltd,2026-09-03,Final Dividend - Rs. - 0.0500,dividend,,0.05
 526971,DHOOTIN,Dhoot Industrial Finance Ltd,2026-09-03,Final Dividend - Rs. - 1.5000,dividend,,1.5
 532829,LEHAR,Lehar Footwears Ltd,2026-09-03,Final Dividend - Rs. - 0.5000,dividend,,0.5
@@ -19418,7 +19350,6 @@ scrip_code,bse_symbol,name,ex_date,purpose,kind,ratio,amount
 540935,GALAXYSURF,Galaxy Surfactants Ltd,2026-11-11,Interim Dividend - Rs. - 18.0000,dividend,,18.0
 505685,TAPARIA,Taparia Tools Ltd,2026-11-12,Interim Dividend - Rs. - 40.0000,dividend,,40.0
 523025,SAFARI,Safari Industries India Ltd,2026-11-12,Interim Dividend - Rs. - 2.0000,dividend,,2.0
-532851,INSECTICID,Insecticides (India) Ltd,2026-11-12,Interim Dividend - Rs. - 5.0000,dividend,,5.0
 533047,IMFA,Indian Metals & Ferro Alloys Ltd,2026-11-12,Interim Dividend - Rs. - 5.0000,dividend,,5.0
 544131,GPTHEALTH,GPT Healthcare Ltd,2026-11-12,Interim Dividend - Rs. - 1.0000,dividend,,1.0
 544885,GAJA,Gaja Alternative Asset Management Ltd,2026-11-12,Interim Dividend - Rs. - 0.5000,dividend,,0.5

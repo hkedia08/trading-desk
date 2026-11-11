@@ -1,7 +1,7 @@
 {
-  "generated_utc": "2026-11-11T17:33:18.518065+00:00",
-  "git_head": "b6aded5b0bd4c17e59bc8cb91a5d84f2b16a2e01",
-  "code_sha256": "2a75498ae2c24823dccc19e56a6602d596094e427919bec191e8fae5c8ed61a7",
+  "generated_utc": "2026-11-11T18:00:35.282512+00:00",
+  "git_head": "614adb68f35682b8c41ef53912c90729bf0193d7",
+  "code_sha256": "94ed631d2253335b285f8000e86687fbc8212aeaef3b041427d3c7be2dc17dea",
   "trials": {
     "prior": 101,
     "new": [
@@ -108,20 +108,20 @@
       "beats_fund": true
     },
     "V2": {
-      "after_tax_cagr_minus_fund_pp": 9.2930465810237,
-      "after_tax_calmar": 0.7120570886002993,
+      "after_tax_cagr_minus_fund_pp": 9.324398506518248,
+      "after_tax_calmar": 0.7059731537324194,
       "fund_after_tax_calmar": 0.38501209939444186,
       "beats_fund": true
     },
     "V3": {
-      "after_tax_cagr_minus_fund_pp": 10.677145953510438,
-      "after_tax_calmar": 0.6627710327180607,
+      "after_tax_cagr_minus_fund_pp": 10.67714595351048,
+      "after_tax_calmar": 0.6627710327180628,
       "fund_after_tax_calmar": 0.38501209939444186,
       "beats_fund": true
     },
     "V4": {
-      "after_tax_cagr_minus_fund_pp": 5.56755055589675,
-      "after_tax_calmar": 0.5585633886152911,
+      "after_tax_cagr_minus_fund_pp": 5.5635869142817835,
+      "after_tax_calmar": 0.5530938290831775,
       "fund_after_tax_calmar": 0.38501209939444186,
       "beats_fund": true
     }
@@ -129,11 +129,11 @@
   "lookahead_check": {
     "passed": true,
     "accounts_compared": 12,
-    "max_relative_difference": 3.552713678800501e-15
+    "max_relative_difference": 5.329070518200751e-15
   },
   "data_audit": {
     "cutoff": null,
-    "sessions": 5420,
+    "sessions": 5417,
     "first_session": "2005-01-03",
     "last_session": "2026-11-05",
     "sessions_per_year": {
@@ -141,10 +141,10 @@
       "2006": 250,
       "2007": 249,
       "2008": 246,
-      "2009": 243,
-      "2010": 253,
+      "2009": 242,
+      "2010": 252,
       "2011": 247,
-      "2012": 252,
+      "2012": 251,
       "2013": 250,
       "2014": 244,
       "2015": 248,
@@ -168,12 +168,10 @@
       "2006-10-21",
       "2009-10-17",
       "2010-02-06",
-      "2010-05-16",
       "2012-01-07",
       "2012-03-03",
       "2012-04-28",
       "2012-09-08",
-      "2012-11-11",
       "2013-05-11",
       "2013-11-03",
       "2014-03-22",
@@ -194,15 +192,20 @@
       "udiff": 579
     },
     "securities_seen": 3688,
-    "candidate_union": 1007,
+    "candidate_union": 1013,
+    "partial_sessions_dropped": [
+      "2009-05-18",
+      "2010-05-16",
+      "2012-11-11"
+    ],
     "renamed_series_merged": 483,
     "duplicate_rows_dropped": 0,
     "corporate_actions": {
       "bse_rows": 36930,
       "scrip_master_rows": 10990,
-      "mapped": 13457,
-      "unmapped": 19458,
-      "inferred_splits": 305,
+      "mapped": 13526,
+      "unmapped": 19389,
+      "inferred_splits": 306,
       "inferred_by_year": {
         "2005": 50,
         "2006": 60,
@@ -211,7 +214,7 @@
         "2009": 7,
         "2010": 20,
         "2011": 13,
-        "2012": 4,
+        "2012": 5,
         "2013": 5,
         "2014": 6,
         "2015": 8,
@@ -227,7 +230,7 @@
         "2025": 10,
         "2026": 3
       },
-      "applied_tr": 13335,
+      "applied_tr": 13400,
       "rejected_tr": 81,
       "applied_by_year": {
         "2005": 50,
@@ -237,17 +240,17 @@
         "2009": 23,
         "2010": 83,
         "2011": 31,
-        "2012": 25,
-        "2013": 20,
+        "2012": 26,
+        "2013": 21,
         "2014": 23,
-        "2015": 42,
+        "2015": 43,
         "2016": 35,
         "2017": 44,
         "2018": 32,
         "2019": 23,
         "2020": 11,
         "2021": 21,
-        "2022": 34,
+        "2022": 35,
         "2023": 24,
         "2024": 43,
         "2025": 49,
@@ -275,9 +278,9 @@
       ],
       "benchmark_rejected": []
     },
-    "residual_split_adjusted_jumps_gt50_or_lt_minus45": 32,
+    "residual_split_adjusted_jumps_gt50_or_lt_minus45": 37,
     "residual_jumps_between_minus45_and_minus60_not_caught_by_frozen_filter": 12,
-    "nifty_missing_closes_after_first_fill": 2,
+    "nifty_missing_closes_after_first_fill": 0,
     "cash": {
       "rebases": [
         {
@@ -288,7 +291,7 @@
       "first_nav": "2006-04-02",
       "max_staleness_days_after_first_fill": 3
     },
-    "runtime_seconds": 238.5
+    "runtime_seconds": 252.7
   },
   "regime_crosscheck": {
     "months_compared": 221,
@@ -296,5 +299,5 @@
     "source": "Yahoo ^NSEI price index (from 2007-09-17) vs official-bhavcopy NIFTYBEES"
   },
   "vol_target_shadow_account": "V0 pre-tax full-period account (2006-04 onward), trailing 126 sessions",
-  "runtime_seconds": 609.6
+  "runtime_seconds": 795.0
 }

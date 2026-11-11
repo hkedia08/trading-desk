@@ -231,6 +231,7 @@ CASTEXTECH,2011-11-21,2.0,inferred:open-gap 1.808,True,no_yahoo_history
 PIRPHYTO,2011-12-23,20.0,inferred:open-gap 19.990,True,no_yahoo_history
 ZUARIIND,2012-04-09,3.0,inferred:open-gap 2.795,True,no_yahoo_event_nearby
 VAKRANGEE,2012-04-12,20.0,inferred:open-gap 19.274,True,confirmed ratio 10.000
+ZYLOG,2012-06-29,2.0,inferred:open-gap 1.971,True,no_yahoo_history
 GRUH,2012-07-24,5.0,inferred:open-gap 4.951,True,no_yahoo_history
 CASTROL,2012-09-04,2.0,inferred:open-gap 1.973,True,no_yahoo_history
 ORIENTPPR,2013-03-07,5.0,inferred:open-gap 4.840,True,no_yahoo_event_nearby
