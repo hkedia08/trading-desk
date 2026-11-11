@@ -262,11 +262,12 @@ def test_secrets_cli_set_status_delete_never_echo(keyring: FakeKeyring) -> None:
         code = cmd_secrets(build_parser().parse_args(["secrets", *argv]), out, {}, io.StringIO(stdin))
         return code, out.getvalue()
 
-    code, text = run("set", "tiingo", "--stdin", stdin="super-secret-token\n")
-    assert code == 0 and "super-secret-token" not in text and "stored" in text
-    assert keyring.store[("trading_system", "tiingo")] == "super-secret-token"
+    token = "0123456789abcdef" * 2 + "01234567"  # 40 lower-case hex, like a Tiingo token
+    code, text = run("set", "tiingo", "--stdin", stdin=token + "\n")
+    assert code == 0 and token not in text and "stored" in text
+    assert keyring.store[("trading_system", "tiingo")] == token
     code, text = run("status")
-    assert code == 0 and "super-secret-token" not in text
+    assert code == 0 and token not in text
     assert "tiingo" in text and "configured" in text and "alpaca_key_id" in text and "not configured" in text
     code, text = run("set", "sec_contact", "--stdin", stdin="no email\n")
     assert code == 3 and ("trading_system", "sec_contact") not in keyring.store
@@ -290,25 +291,59 @@ def test_secret_stdin_decoding_strips_bom_nul_and_newlines(data: bytes) -> None:
     assert sec.clean_secret_input(sec.decode_secret_input(data)) == (KEY_ID, 0)
 
 
-def test_secrets_cli_stdin_hardening_and_length_warnings(keyring: FakeKeyring) -> None:
+def _set(name: str, stdin: str | None, *flags: str, prompts: list[str] | None = None,
+         monkeypatch: pytest.MonkeyPatch | None = None) -> tuple[int, str]:
     from trading_system.ops.cli import build_parser, cmd_secrets
 
-    def run(name: str, stdin: str) -> str:
-        out = io.StringIO()
-        assert cmd_secrets(build_parser().parse_args(["secrets", "set", name, "--stdin"]), out, {},
-                           io.StringIO(stdin)) == 0
-        return out.getvalue()
+    if prompts is not None:
+        assert monkeypatch is not None
+        answers = iter(prompts)
+        monkeypatch.setattr("getpass.getpass", lambda _prompt="": next(answers))
+    argv = ["secrets", "set", name, *flags] + (["--stdin"] if stdin is not None else [])
+    out = io.StringIO()
+    code = cmd_secrets(build_parser().parse_args(argv), out, {}, io.StringIO(stdin or ""))
+    return code, out.getvalue()
 
+
+def test_secrets_cli_stdin_cleaning(keyring: FakeKeyring) -> None:
     # BOM mis-decoded as cp1252, NULs, surrounding whitespace and a second line.
-    text = run("alpaca_key_id", "\u00ef\u00bb\u00bf  " + "\x00".join(KEY_ID) + "  \r\nsecond line\r\n")
-    assert keyring.store[("trading_system", "alpaca_key_id")] == KEY_ID
-    assert "1 more line(s) ignored" in text and "is 26 characters" not in text and KEY_ID not in text
-    text = run("alpaca_key_id", KEY_ID * 10 + "\n")  # the 260-character mistake
-    assert "warning: alpaca_key_id is 260 characters; Alpaca key ids are about 20-26" in text
-    assert KEY_ID not in text
-    assert "warning" not in run("alpaca_secret_key", "s" * 44 + "\n")
-    assert "contains whitespace" in run("alpaca_secret_key", "s" * 20 + " " + "s" * 23 + "\n")
-    assert "warning" not in run("sec_contact", "\ufeffJane Doe jane@example.com\n")
+    code, text = _set("alpaca_key_id", "\u00ef\u00bb\u00bf  " + "\x00".join(KEY_ID) + "  \r\nsecond line\r\n")
+    assert code == 0 and keyring.store[("trading_system", "alpaca_key_id")] == KEY_ID
+    assert "1 more line(s) ignored" in text and KEY_ID not in text
+    assert _set("alpaca_secret_key", "aB3" * 14 + "xy\n")[0] == 0
+    assert _set("sec_contact", "\ufeffJane Doe jane@example.com\n")[0] == 0
+
+
+@pytest.mark.parametrize(("name", "bad"), [
+    ("alpaca_key_id", KEY_ID * 10),                 # the 260-character corruption
+    ("alpaca_key_id", KEY_ID.lower()),
+    ("alpaca_key_id", KEY_ID[:12] + " " + KEY_ID[12:]),
+    ("alpaca_secret_key", "s" * 39),
+    ("alpaca_secret_key", "s" * 20 + "/" + "s" * 23),
+    ("tiingo", "0123456789ABCDEF" * 2 + "01234567"),
+    ("sec_contact", "Sam Smith no-email"),
+    ("dhan_client_id", "12345"),
+    ("dhan_access_token", "x" * 99),
+])
+def test_secrets_set_refuses_invalid_values_and_keeps_existing(keyring: FakeKeyring, name: str, bad: str) -> None:
+    keyring.store[("trading_system", name)] = "existing"
+    code, text = _set(name, bad + "\n")
+    assert code == 3 and "Nothing stored (existing value unchanged)" in text and "--force" in text
+    assert keyring.store[("trading_system", name)] == "existing" and bad not in text
+    code, text = _set(name, bad + "\n", "--force")
+    assert code == 0 and keyring.store[("trading_system", name)] == bad
+    assert "stored despite validation failure" in text and bad not in text
+
+
+def test_secrets_set_interactive_requires_matching_confirmation(keyring: FakeKeyring,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    keyring.store[("trading_system", "alpaca_key_id")] = "existing"
+    code, text = _set("alpaca_key_id", None, prompts=[KEY_ID, KEY_ID + "X"], monkeypatch=monkeypatch)
+    assert code == 3 and "entries differ" in text and keyring.store[("trading_system", "alpaca_key_id")] == "existing"
+    code, _ = _set("alpaca_key_id", None, prompts=[KEY_ID * 10, KEY_ID * 10], monkeypatch=monkeypatch)
+    assert code == 3 and keyring.store[("trading_system", "alpaca_key_id")] == "existing"
+    code, _ = _set("alpaca_key_id", None, prompts=[KEY_ID, f" {KEY_ID} "], monkeypatch=monkeypatch)
+    assert code == 0 and keyring.store[("trading_system", "alpaca_key_id")] == KEY_ID
 
 
 def test_secrets_cli_without_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -316,7 +351,7 @@ def test_secrets_cli_without_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sec, "_keyring", lambda: None)
     out = io.StringIO()
-    code = cmd_secrets(build_parser().parse_args(["secrets", "set", "tiingo", "--stdin"]), out, {},
+    code = cmd_secrets(build_parser().parse_args(["secrets", "set", "tiingo", "--stdin", "--force"]), out, {},
                        io.StringIO("x\n"))
     assert code == 1 and "keyring" in out.getvalue() and "x\n" not in out.getvalue()
 
