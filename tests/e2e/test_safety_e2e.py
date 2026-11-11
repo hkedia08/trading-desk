@@ -120,15 +120,74 @@ def test_crash_after_broker_accept_recovers_without_duplicates(tmp_path: Path) -
     # the lock of the dead run goes stale; an operator (or the scheduler after the stale timeout) forces it
     out = h.run(d1, force=True, minutes_late=180)
     assert out.status == "succeeded", out
+    # the approvals of orders the dead run never reached are released, not rejected as duplicates
+    assert out.summary.get("orders_rejected", 0) == 0, out.summary
     final = _open_ids(h)
     store = h.oms_store()
     planned = {o.client_order_id for o in store.orders()}
     store.close()
     assert final == planned, "every planned order is at the broker exactly once (ids are deterministic)"
     assert at_broker <= final
+    assert len(final) > len(at_broker)
     d2 = h.sessions_after(d1)[0]
     nxt = h.run(d2)
     assert nxt.summary["settled_fills"] == len(final) and nxt.summary["reconcile"] == "ok"
+
+
+def test_crash_between_risk_and_execute_does_not_strand_the_session(tmp_path: Path) -> None:
+    """Review finding: approvals recorded by a run that died before sending must not make the
+    recovery run reject every order as a duplicate (and report success with nothing sent)."""
+    from trading_system.ops import pipeline as pl
+
+    h = Harness(tmp_path, Market.IN)
+    d1 = mid_month_session(Market.IN)
+    original = pl.step_risk
+
+    def risk_then_die(ctx):  # type: ignore[no-untyped-def]
+        original(ctx)
+        raise Crash("process died after the risk step")
+
+    pl.step_risk = risk_then_die
+    try:
+        h.at_run_time(d1)
+        first = h.orchestrator()
+        first.steps_factory = pl.default_steps
+        with pytest.raises(Crash):
+            first.run_daily(Market.IN, session_date=d1)
+    finally:
+        pl.step_risk = original
+    assert h.last_components is not None
+    h.last_components.close()
+    h.store = StateStore(h.settings.paths.state_db, clock=h.clock)
+    assert _open_ids(h) == set()
+    out = h.run(d1, force=True, minutes_late=180)
+    assert out.status == "succeeded", out
+    assert out.summary.get("orders_rejected", 0) == 0, out.summary
+    assert out.summary["stale_approvals_released"] == out.summary["orders_sent"] > 0
+    assert len(_open_ids(h)) == out.summary["orders_sent"]
+
+
+def test_kill_switch_cancels_at_the_broker_an_order_whose_send_was_interrupted(tmp_path: Path) -> None:
+    """Review finding: a crash inside broker.submit (accepted, not yet recorded) left the OMS order
+    NEW with attempts=0, so the kill switch cancelled it locally while it stayed live at the broker."""
+    h = Harness(tmp_path, Market.IN, crash_after_submits=1)
+    d1 = mid_month_session(Market.IN)
+    d2 = h.sessions_after(d1)[0]
+    with pytest.raises(Crash):
+        h.run(d1)
+    assert h.last_components is not None
+    h.last_components.close()
+    h.store = StateStore(h.settings.paths.state_db, clock=h.clock)
+    live = _open_ids(h)
+    assert len(live) == 1
+    store = h.oms_store()
+    [record] = [o for o in store.orders() if o.client_order_id in live]
+    store.close()
+    assert record.status is OrderStatus.NEW and record.attempts == 1
+    h.crash_after_submits = None
+    h.kill_switch.engage("operator halt after crash", actor="tester")
+    h.run(d2)
+    assert _open_ids(h) == set(), "the interrupted order must be cancelled at the broker"
 
 
 def test_session_missed_while_asleep_is_replayed_at_its_own_open(tmp_path: Path) -> None:

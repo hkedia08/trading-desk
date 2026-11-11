@@ -584,7 +584,12 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
                 except (ValueError, OSError):  # not main thread / unsupported
                     pass
             log.info("scheduler starting", extra={"markets": [m.value for m in settings.markets]})
-            sched.run_forever(max_ticks=1 if args.once else None)
+            if args.once:
+                # One OS-timer tick: exit with the worst outcome so Task Scheduler's "Last Run Result"
+                # (and run-task.ps1's log) shows failed (1) / blocked (2) runs, not just "0".
+                outcomes = sched.tick()
+                return max([o.exit_code for o in outcomes] + [1 if sched.tick_errors else 0])
+            sched.run_forever()
             return 0
     except ConfigError as exc:
         _print(out, f"configuration error: {exc}")

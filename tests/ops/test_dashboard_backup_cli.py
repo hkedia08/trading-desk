@@ -327,6 +327,17 @@ def test_cli_scheduler_once(tmp_path: Path) -> None:
     assert code == 0 and json.loads(out)["scheduler"]["last_tick"] == clock.now.isoformat()
 
 
+def test_cli_scheduler_once_exit_code_reflects_blocked_run(tmp_path: Path) -> None:
+    """Review finding: the OS timer's tick always exited 0, hiding failed/blocked runs."""
+    env = base_env(tmp_path)
+    clock = Clock(datetime(2026, 11, 6, 14, 0, tzinfo=UTC))  # Fri 19:30 IST: IN Friday due
+    assert run_cli(env, "kill-switch", "on", "--reason", "operator halt for test")[0] == 0
+    code, _ = run_cli(env, "scheduler", "--once", "--demo", clock=clock)
+    store = StateStore(tmp_path / "var/paper/state/ops.sqlite")
+    assert {(r.market, r.status) for r in store.recent_runs()} == {("IN", "blocked")}
+    assert code == 2
+
+
 def test_python_dash_m_entrypoint(tmp_path: Path) -> None:
     import subprocess
     import sys

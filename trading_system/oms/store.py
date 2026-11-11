@@ -168,7 +168,7 @@ class OmsStore:
         location = str(path)
         if location != ":memory:":
             Path(location).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(location, check_same_thread=False, isolation_level=None)
+        self._conn = sqlite3.connect(location, check_same_thread=False, isolation_level=None, timeout=30.0)
         self._conn.executescript(_SCHEMA)
         self._lock = threading.RLock()
         self._clock = clock

@@ -376,6 +376,7 @@ class Scheduler:
         self.maintenance = settings.maintenance_enabled if maintenance is None else maintenance
         self._maintenance_runner = maintenance_runner
         self.last_maintenance: dict[str, Any] = {}
+        self.tick_errors = 0
 
     def stop(self, *_: Any) -> None:
         self.stopped = True
@@ -399,12 +400,14 @@ class Scheduler:
 
     def tick(self) -> list[RunOutcome]:
         outcomes = []
+        self.tick_errors = 0
         if self.orchestrator.heartbeat is not None:
             self.orchestrator.heartbeat.beat("scheduler-tick", tick_started=self.orchestrator.clock().isoformat())
         for market in self.orchestrator.settings.markets:
             try:
                 outcome = self.orchestrator.run_daily(market, if_due=True)
             except Exception as exc:  # keep the loop alive
+                self.tick_errors += 1
                 log.exception("scheduler tick failed for %s", market.value)
                 self.orchestrator.alerts.failure(market=market.value, run_id=None, step="scheduler", error=exc)
                 continue
