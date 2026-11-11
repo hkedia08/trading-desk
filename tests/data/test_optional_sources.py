@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import codecs
 import io
 import json
 from datetime import date
@@ -273,6 +274,41 @@ def test_secrets_cli_set_status_delete_never_echo(keyring: FakeKeyring) -> None:
     assert code == 0 and "removed" in text and ("trading_system", "tiingo") not in keyring.store
     code, text = run("set")
     assert code == 3
+
+
+KEY_ID = "PK" + "A1B2C3D4E5F6G7H8J9K0L1M2"  # 26 characters, like a current Alpaca paper key id
+
+
+@pytest.mark.parametrize("data", [
+    (KEY_ID + "\r\n").encode("utf-8"),
+    codecs.BOM_UTF8 + (KEY_ID + "\r\n").encode("utf-8"),
+    codecs.BOM_UTF16_LE + (KEY_ID + "\r\n").encode("utf-16-le"),  # PowerShell 'Unicode' pipe
+    (KEY_ID + "\r\n").encode("utf-16-le"),                        # same, without a BOM
+    codecs.BOM_UTF16_BE + (KEY_ID + "\n").encode("utf-16-be"),
+])
+def test_secret_stdin_decoding_strips_bom_nul_and_newlines(data: bytes) -> None:
+    assert sec.clean_secret_input(sec.decode_secret_input(data)) == (KEY_ID, 0)
+
+
+def test_secrets_cli_stdin_hardening_and_length_warnings(keyring: FakeKeyring) -> None:
+    from trading_system.ops.cli import build_parser, cmd_secrets
+
+    def run(name: str, stdin: str) -> str:
+        out = io.StringIO()
+        assert cmd_secrets(build_parser().parse_args(["secrets", "set", name, "--stdin"]), out, {},
+                           io.StringIO(stdin)) == 0
+        return out.getvalue()
+
+    # BOM mis-decoded as cp1252, NULs, surrounding whitespace and a second line.
+    text = run("alpaca_key_id", "\u00ef\u00bb\u00bf  " + "\x00".join(KEY_ID) + "  \r\nsecond line\r\n")
+    assert keyring.store[("trading_system", "alpaca_key_id")] == KEY_ID
+    assert "1 more line(s) ignored" in text and "is 26 characters" not in text and KEY_ID not in text
+    text = run("alpaca_key_id", KEY_ID * 10 + "\n")  # the 260-character mistake
+    assert "warning: alpaca_key_id is 260 characters; Alpaca key ids are about 20-26" in text
+    assert KEY_ID not in text
+    assert "warning" not in run("alpaca_secret_key", "s" * 44 + "\n")
+    assert "contains whitespace" in run("alpaca_secret_key", "s" * 20 + " " + "s" * 23 + "\n")
+    assert "warning" not in run("sec_contact", "\ufeffJane Doe jane@example.com\n")
 
 
 def test_secrets_cli_without_keyring(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -371,11 +371,16 @@ def cmd_secrets(args: argparse.Namespace, out: TextIO, environ: dict[str, str] |
     try:
         if args.action == "set":
             if args.stdin:
-                value = (stdin or sys.stdin).readline().rstrip("\r\n")
+                if stdin is not None:
+                    raw = stdin.read()
+                else:
+                    buffer = getattr(sys.stdin, "buffer", None)
+                    raw = sec.decode_secret_input(buffer.read()) if buffer is not None else sys.stdin.read()
             else:
                 import getpass
 
-                value = getpass.getpass(f"Value for {args.name} ({sec.spec(args.name).description}; input hidden): ")
+                raw = getpass.getpass(f"Value for {args.name} ({sec.spec(args.name).description}; input hidden): ")
+            value, ignored_lines = sec.clean_secret_input(raw)
             if args.name == "sec_contact":
                 from trading_system.data.sec_edgar import SecConfigError, sec_contact
 
@@ -387,6 +392,10 @@ def cmd_secrets(args: argparse.Namespace, out: TextIO, environ: dict[str, str] |
             sec.set_secret(args.name, value)
             _print(out, f"{args.name}: stored in the OS keyring (service '{sec.KEYRING_SERVICE}', "
                         f"key '{sec.spec(args.name).keyring_key}'); value not shown")
+            if ignored_lines:
+                _print(out, f"warning: only the first line was used; {ignored_lines} more line(s) ignored")
+            for warning in sec.value_warnings(args.name, value):
+                _print(out, f"warning: {warning}")
             env = sec.spec(args.name).env
             if (environ if environ is not None else os.environ).get(env):
                 _print(out, f"note: {env} is also set in this environment and takes precedence")
