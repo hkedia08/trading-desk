@@ -20,6 +20,7 @@ CLI: ``python -m trading_system secrets set|status|delete <name>``.
 
 from __future__ import annotations
 
+import codecs
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -60,6 +61,58 @@ def spec(name: str) -> SecretSpec:
         return SECRETS[name]
     except KeyError as exc:
         raise SecretsError(f"unknown secret {name!r}; known: {', '.join(sorted(SECRETS))}") from exc
+
+
+# Plausible value lengths per secret (min, max, hint). Only used for warnings; values are never echoed.
+_EXPECTED_LENGTH: dict[str, tuple[int, int, str]] = {
+    "alpaca_key_id": (20, 32, "Alpaca key ids are about 20-26 characters"),
+    "alpaca_secret_key": (40, 50, "Alpaca secret keys are about 40-44 characters"),
+    "tiingo": (40, 40, "Tiingo API tokens are 40 characters"),
+    "dhan_client_id": (6, 16, "Dhan client ids are about 10 digits"),
+    "dhan_access_token": (100, 4096, "Dhan access tokens are JWTs of several hundred characters"),
+}
+# Byte-order marks decoded with the wrong codec (UTF-8 BOM as cp1252, UTF-16 BOMs as latin-1).
+_MOJIBAKE_BOMS = ("\u00ef\u00bb\u00bf", "\u00ff\u00fe", "\u00fe\u00ff")
+
+
+def decode_secret_input(data: bytes) -> str:
+    """Decode piped stdin bytes: honour UTF-8/UTF-16 BOMs (PowerShell may send either), else UTF-8."""
+    for bom, encoding in ((codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"),
+                          (codecs.BOM_UTF16_BE, "utf-16-be")):
+        if data.startswith(bom):
+            return data[len(bom):].decode(encoding, errors="replace")
+    if len(data) >= 2 and data[1:2] == b"\x00" and data[0:1] != b"\x00":
+        return data.decode("utf-16-le", errors="replace")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def clean_secret_input(text: str) -> tuple[str, int]:
+    """``(value, ignored_lines)``: the first non-blank line without BOMs, NULs or surrounding whitespace."""
+    text = text.replace("\x00", "")
+    for bom in _MOJIBAKE_BOMS:
+        if text.startswith(bom):
+            text = text[len(bom):]
+    text = text.replace("\ufeff", "").replace("\u200b", "")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (lines[0], len(lines) - 1) if lines else ("", 0)
+
+
+def value_warnings(name: str, value: str) -> list[str]:
+    """Plausibility warnings for a secret value; they describe the value without revealing it."""
+    warnings: list[str] = []
+    expected = _EXPECTED_LENGTH.get(name)
+    if expected is not None and not expected[0] <= len(value) <= expected[1]:
+        warnings.append(f"{name} is {len(value)} characters; {expected[2]}. Check for a doubled paste or a shell "
+                        "encoding problem, and re-run 'secrets set' if it is wrong")
+    if name != "sec_contact":
+        if any(ch.isspace() for ch in value):
+            warnings.append(f"{name} contains whitespace; API keys normally do not")
+        if not value.isascii() or not value.isprintable():
+            warnings.append(f"{name} contains non-ASCII or control characters; API keys normally do not")
+    return warnings
 
 
 def _keyring() -> Any | None:
