@@ -73,10 +73,26 @@ allow_margin_paper_account = true   # only if `broker check` reports a margin-ty
 fx_mode = "convert_base"            # INR-based paper account: see 2.3
 ```
 
-Order and execution reads are bounded (`read_timeout`, default 8 s). On an empty account the gateway may not
-answer them (typically when **Read-Only API** is ticked); the check then reports `order_reads: session cache
-used …` and still passes. Placing an order is stricter: if the duplicate-order lookup times out, the order is
-not sent.
+Order and execution reads are bounded (`read_timeout`, default 8 s). On an empty account a slow read just
+falls back to the session cache: the check reports `order_reads: session cache used …` and still passes.
+Placing an order is stricter: if the duplicate-order lookup times out, the order is not sent.
+
+**Read-Only API.** With **Read-Only API** ticked, the Gateway rejects completed-order requests (warning 321).
+`broker check` still passes and shows `api_mode: READ-ONLY …` plus a NOTE: reads work, but sandbox orders
+are refused (not sent; retried on the next run) until you untick it. The adapter connects with ib_async's
+`readonly=True` flag either way. That flag only skips ib_async's own startup order sync, which never
+completes in Read-Only mode and used to make the connect fail with an empty `TimeoutError`. Connection errors
+now always name the exception type.
+
+**Data farms.** Gateway warnings 2103/2105/2157 ("market data / HMDS / sec-def data farm connection is
+broken") mean that the network blocks the Gateway's outbound connections to IBKR's data servers. Account,
+cash, position and order reads do not use those farms, so `broker check` passes and reports `data_farms:
+DEGRADED - broken: …`. Quotes and contract lookups may be slow or fail; a timed-out lookup shows
+`us_stock_contract_ok: unknown`, and an order whose contract lookup times out is not sent. Try another
+network or VPN and watch the Gateway's status bar.
+
+**Client id.** The adapter uses API client id 17 (`client_id` in `[US.broker_options]`). Each API session
+needs its own id: a second program using 17 at the same time is refused.
 
 If IBKR is reachable but a read fails, `broker check` says so and the sandbox run fails: it deliberately does
 **not** fall back to Alpaca, because silently switching accounts would mix two accounts in one ledger. To use

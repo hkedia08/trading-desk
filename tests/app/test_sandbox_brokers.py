@@ -330,3 +330,22 @@ def test_check_explains_deliberate_no_fallback(tmp_path: Path) -> None:
     ok, report = check_brokers(s, Market.US, ibkr_client_factory=FakeIB)
     assert not ok and report["would_use"] == "ibkr_paper"
     assert "deliberate" in report["note"] and "never falls back to alpaca_paper" in report["note"]
+
+
+class ReadOnlyApiFakeIB(FakeIB):
+    def set_error_handler(self, handler: Callable[[int, int, str], None]) -> None:
+        self.handler = handler
+
+    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[Any]:
+        self.handler(-1, 321, "Error validating request.-'bZ' : cause - The API interface is currently in "
+                              "Read-Only mode.")
+        return []
+
+
+def test_check_passes_but_notes_read_only_api(tmp_path: Path) -> None:
+    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\n[US.broker_options]\n'
+                                'allow_margin_paper_account = true\nfx_mode = "convert_base"\n')
+    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
+    ok, report = check_brokers(s, Market.US, ibkr_client_factory=ReadOnlyApiFakeIB)
+    assert ok and report["results"][0]["detail"]["api_mode"].startswith("READ-ONLY")
+    assert "orders are refused" in report["note"]

@@ -63,13 +63,21 @@ class FakeIB:
         self.find_calls: list[tuple[str, bool]] = []
         self.find_timeout = False
         self.read_notes: list[str] = []
+        self.connect_error: Exception | None = None
+        self.qualify_result: bool | None = True
+        self.connect_messages: list[tuple[int, int, str]] = []
 
     def connect(self, host: str, port: int, client_id: int, timeout: float) -> None:
         self.connect_calls.append((host, port, client_id))
+        if self.connect_error is not None:
+            raise self.connect_error
         if self.fail_connects > 0:
             self.fail_connects -= 1
             raise ConnectionRefusedError("refused")
         self.connected = True
+        for message in self.connect_messages:
+            assert self.handler is not None
+            self.handler(*message)
 
     def disconnect(self) -> None:
         self.connected = False
@@ -112,8 +120,8 @@ class FakeIB:
     def executions(self) -> list[IBExecution]:
         return list(self.execs)
 
-    def qualify_stock(self, symbol: str) -> bool:
-        return True
+    def qualify_stock(self, symbol: str) -> bool | None:
+        return self.qualify_result
 
     def set_status(self, order_ref: str, status: str, filled: str = "0") -> None:
         self.orders = [replace(o, status=status, filled=Decimal(filled)) if o.order_ref == order_ref else o
@@ -237,6 +245,49 @@ def test_connectivity_codes_trigger_reconnect(tmp_path: Path) -> None:
     assert len(fake.connect_calls) == 3
     assert audit.read(event="ibkr_connectivity_lost") and audit.read(event="ibkr_connectivity_restored")
 
+
+def test_connect_error_names_the_exception_type() -> None:
+    fake = FakeIB()
+    fake.connect_error = TimeoutError()  # what ib_async raises when the API handshake/startup sync stalls
+    b, _ = make(fake, max_reconnect_attempts=1)
+    with pytest.raises(TransientBrokerError, match=r"\(TimeoutError\)\. If IB Gateway is running.*client id 17"):
+        b.get_account()
+
+
+def test_broken_data_farms_degrade_check_but_reads_work(tmp_path: Path) -> None:
+    audit = AuditLog(tmp_path / "a.jsonl")
+    fake = FakeIB()
+    fake.connect_messages = [(-1, 2103, "Market data farm connection is broken:hfarm"),
+                             (-1, 2105, "HMDS data farm connection is broken:apachmds"),
+                             (-1, 2157, "Sec-def data farm connection is broken:secdefhk"),
+                             (-1, 2104, "Market data farm connection is OK:usfarm")]
+    fake.qualify_result = None  # contract lookup timed out
+    b, _ = make(fake, audit=audit)
+    report = b.check()
+    assert report["data_farms"].startswith("DEGRADED - broken: apachmds (historical data), hfarm (market data), "
+                                           "secdefhk (sec-def). Account, cash, position and order reads")
+    assert report["us_stock_contract_ok"].startswith("unknown") and report["positions"] == 0
+    assert b.get_account().cash == Decimal(25000)
+    assert len(audit.read(event="ibkr_data_farm_broken")) == 3
+    assert fake.handler is not None
+    fake.handler(-1, 2158, "Sec-def data farm connection is OK:secdefhk")
+    assert b.data_farms["secdefhk"] == ("sec-def", "ok")
+
+
+def test_read_only_api_reported_and_orders_refused_before_any_lookup(tmp_path: Path) -> None:
+    audit = AuditLog(tmp_path / "a.jsonl")
+    b, fake = make(audit=audit)
+    assert b.check()["api_mode"].startswith("read-write")
+    assert fake.handler is not None
+    fake.handler(-1, 321, "Error validating request.-'bZ' : cause - The API interface is currently in Read-Only mode.")
+    assert b.check()["api_mode"].startswith("READ-ONLY") and audit.read(event="ibkr_api_read_only")
+    fake.find_calls.clear()
+    with pytest.raises(TransientBrokerError, match="Read-Only API"):
+        b.submit(order())
+    assert fake.placed == [] and fake.find_calls == []
+    fake.connected = False  # a fresh session re-learns the API mode
+    b.get_account()
+    assert not b.api_read_only
 
 # ---------------------------------------------------------------- orders
 
@@ -524,7 +575,7 @@ def test_order_lookup_timeout_blocks_send_but_not_reads() -> None:
     assert fake.placed == [] and fake.find_calls[-1] == (order().client_order_id, True)
     detail = b.check()  # empty account: non-strict reads fall back to the session cache
     assert detail["order_reads"].startswith("session cache used: open-orders read timed out")
-    assert "Read-Only API" in detail["order_reads"]
+    assert detail["api_mode"].startswith("read-write")
 
 
 def test_ib_async_client_bounds_reads_and_falls_back_to_cache() -> None:
@@ -555,4 +606,35 @@ def test_ib_async_client_bounds_reads_and_falls_back_to_cache() -> None:
     assert client.find_orders("x") == [] and client.executions() == []
     assert any("open-orders read timed out after 3s" in n for n in client.read_notes)
     with pytest.raises(TransientBrokerError, match="not sent"):
+        client.find_orders("x", strict=True)
+
+
+def test_ib_async_client_read_only_api_skips_completed_orders() -> None:
+    pytest.importorskip("ib_async")
+    from trading_system.broker.ibkr import IbAsyncClient
+
+    class ReadOnlyIB:
+        completed_calls = 0
+
+        def trades(self) -> list[Any]:
+            return []
+
+        def reqAllOpenOrders(self) -> list[Any]:
+            return []
+
+        def reqCompletedOrders(self, apiOnly: bool) -> list[Any]:
+            self.completed_calls += 1
+            raise TimeoutError
+
+    client = IbAsyncClient(read_timeout=3)
+    stub = ReadOnlyIB()
+    client.ib = stub  # type: ignore[assignment]
+    seen: list[int] = []
+    client.set_error_handler(lambda _r, code, _m: seen.append(code))
+    client._on_error(-1, 321, "Error validating request.-'bZ' : cause - The API interface is currently in "
+                              "Read-Only mode.")
+    assert client.api_read_only and seen == [321]
+    assert client.find_orders("x") == [] and stub.completed_calls == 0
+    assert any("Read-Only" in n for n in client.read_notes)
+    with pytest.raises(TransientBrokerError, match="Read-Only API"):
         client.find_orders("x", strict=True)

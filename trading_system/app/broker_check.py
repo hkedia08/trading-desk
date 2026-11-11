@@ -84,6 +84,7 @@ def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, s
     chosen = next((r for r in results if r["available"]), None)
     report.update(would_use=chosen["broker"] if chosen else None, results=results,
                   configured_any=any(r["configured"] for r in results))
+    detail = chosen.get("detail") if chosen is not None else None
     if chosen is not None and not chosen["ok"]:
         others = [r["broker"] for r in results if r["broker"] != chosen["broker"]]
         report["note"] = (
@@ -93,6 +94,11 @@ def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, s
             + ", because switching broker accounts silently would mix two accounts in one OMS ledger. Fix the "
             f"error above, or stop {chosen['broker']} (e.g. log out of IB Gateway) / remove it from the config to "
             "use the fallback.")
+    elif chosen is not None and isinstance(detail, dict) and str(detail.get("api_mode", "")).startswith("READ-ONLY"):
+        report["note"] = (
+            f"reads pass, but {chosen['broker']}'s API is Read-Only: the next sandbox run uses it and its orders are "
+            "refused (not sent, retried later; no fallback). Untick 'Read-Only API' in IB Gateway before a run that "
+            "should place paper orders.")
     return bool(chosen and chosen["ok"]), report
 
 
