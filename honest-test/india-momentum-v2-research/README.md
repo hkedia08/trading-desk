@@ -128,6 +128,11 @@ Window returns, calendar-year returns, per-year tax, monthly decisions and daily
   decisions. It cannot detect retrospective identity data (ISINs, renames, BSE scrip master, ETF list are
   taken from the full history by design) or nearby-event repair rules that look a few days ahead.
 * `run_log.json` records every run's time, Git HEAD and code hash.
+* **Commit hashes:** the branch was rebased onto `main` before landing, so hashes recorded during the work
+  map as follows (author timestamps preserved): pre-registration b6aded5 -> **69e3c8b** (2026-11-11
+  22:52:43 IST; the first run started at 22:53:09 IST per `run_log.json`); run-1 outputs 41d6da0 ->
+  0cebfc3; session-drop fix 614adb6 -> 64dfd33; run-2 outputs ded5c6d -> bfe8ce0; review fixes 471dc29 ->
+  35053d5.
 
 ## Independent review (GPT-6.1 Sol)
 
