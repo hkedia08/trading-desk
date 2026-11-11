@@ -349,3 +349,25 @@ def test_build_data_stack_with_keys_adds_us_fallbacks_and_cross_checks(tmp_path:
     assert set(stack.configured.values()) == {"configured"}
     assert [p.name for p in stack.scan.provider.providers] == ["nse_official", "yahoo"]  # keyed sources not scanned
     assert TOKEN not in repr(stack.optional) and SECRET not in repr(stack.optional)
+
+
+def test_components_factory_honours_use_keyring_false(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """secrets.use_keyring = false must keep the data layer away from the OS keyring (env only)."""
+    from trading_system.app import factory
+    from trading_system.ops.config import load_settings
+
+    class Stop(Exception):
+        pass
+
+    seen: dict[str, Any] = {}
+
+    def fake_stack(path: Any, now_fn: Any = None, *, environ: Any = None) -> Any:
+        seen["environ"] = environ
+        raise Stop
+
+    monkeypatch.setattr(factory, "build_data_stack", fake_stack)
+    monkeypatch.setenv("TS_TIINGO_API_KEY", TOKEN)
+    settings = load_settings("paper", environ={"TS_HOME": str(tmp_path), "TS__SECRETS__USE_KEYRING": "false"})
+    with pytest.raises(Stop):
+        factory.components_factory(settings, Market.US)
+    assert seen["environ"] is not None and seen["environ"].get("TS_TIINGO_API_KEY") == TOKEN

@@ -543,7 +543,7 @@ def test_build_data_stack_uses_synced_calendars(tmp_path):
 
     sync_nse_holidays(tmp_path, fake_http(nse_session(FakeResponse(200, nse_payload(H2027)))),
                       now=ist(2026, 12, 1, 9))
-    stack = build_data_stack(tmp_path / "market_data.sqlite")
+    stack = build_data_stack(tmp_path / "market_data.sqlite", environ={})  # hermetic: no real env/keyring
     try:
         assert not stack.calendars[Market.IN].is_session(date(2027, 1, 26))
         assert stack.calendars[Market.IN].is_session(date(2027, 1, 4))

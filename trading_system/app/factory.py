@@ -567,7 +567,10 @@ def components_factory(settings: Settings, market: Market, session_date: date | 
     app = load_app_config(settings.environment, market, user_file=_user_app_config(settings))
     if settings.mode is TradingMode.LIVE:
         raise LiveNotWiredError("LIVE trading is intentionally not wired in this build")
-    stack = build_data_stack(settings.paths.state_dir / "market_data.sqlite")
+    # secrets.use_keyring = false must keep the data layer's optional keys (Tiingo/Alpaca) out of the
+    # OS keyring too: environment variables only.
+    stack = build_data_stack(settings.paths.state_dir / "market_data.sqlite",
+                             environ=None if settings.use_keyring else dict(os.environ))
     # Official NSE symbol changes, refreshed at most daily (cached with provenance; a failed refresh
     # keeps the cached copy). Own HTTP client: a refusal there must not block the bhavcopy reference.
     # The U.S. has no free official rename feed.
