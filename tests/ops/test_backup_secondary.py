@@ -197,7 +197,7 @@ def test_default_secondary_is_in_the_user_profile_outside_the_repo(tmp_path: Pat
     assert settings.backup_secondary_dir == Path.home() / "TradingSystemBackups"
     assert not settings.backup_secondary_dir.is_relative_to(tmp_path)
     assert [p.as_posix().split("/")[-2:] for p in settings.paths.backup_extra] == [
-        ["honest-test", "india-forward"], ["honest-test", "us-forward"]]
+        ["honest-test", "india-forward"], ["honest-test", "india-forward-v4"], ["honest-test", "us-forward"]]
 
 
 def test_missing_home_directory_disables_the_copy_instead_of_failing(tmp_path: Path,
