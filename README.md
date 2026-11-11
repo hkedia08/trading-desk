@@ -111,10 +111,11 @@ Each tick (`python -m trading_system scheduler --once`) decides from the exchang
 * **Self-health:** heartbeat each tick and a daily summary, missed-run alerts, daily verified backups
   with rotation, low-disk alerts, data-source fallbacks.
 * **Backups, two local copies (no cloud):** the daily verified zip (paper state and ledgers, logs, the
-  `honest-test` forward ledgers, `.env` if present; caches excluded) is written to `var\backups` and
-  copied + re-verified to `%USERPROFILE%\TradingSystemBackups\<env>\<installation>` with the same retention. Better:
-  point `[backup] secondary_dir` (or `TS__BACKUP__SECONDARY_DIR`) at a second physical drive, e.g.
-  `D:\TradingSystemBackups`. **Backups may contain secrets** (`.env`): keep both folders private.
+  `honest-test` forward ledgers; caches and `.env` excluded) is written to `var\backups` and
+  copied + re-verified to `%USERPROFILE%\TradingSystemBackups\<env>\<installation>` with the same retention
+  (at most 30 archives per location). That default copy is on the **same drive**; better (planned):
+  point `[backup] secondary_dir` (or `TS__BACKUP__SECONDARY_DIR`) at a USB/second physical drive, e.g.
+  `D:\TradingSystemBackups`. Keep both folders private (logs/state contain account ids).
   Restore: `python -m trading_system restore <zip> --target <empty dir>` ([docs/ops.md](docs/ops.md#backups)).
 * **Pinned dependencies:** installs use `requirements.lock` (exact tested versions) as pip constraints:
   `pip install -c requirements.lock -e ".[dev]"`; `pyproject.toml` keeps `>=` ranges and CI checks that

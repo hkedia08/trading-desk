@@ -213,7 +213,9 @@ class Settings:
     maintenance_skip_jobs: tuple[str, ...] = ()
     # Second backup location (another folder/drive outside the repo); None disables the copy.
     backup_secondary_dir: Path | None = None
-    backup_include_env_file: bool = True
+    backup_include_env_file: bool = False
+    # Hard cap on archives kept per location (primary and secondary), regardless of keep_last/age.
+    backup_max_archives: int = 30
     sources: tuple[str, ...] = ()
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -572,7 +574,8 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             maintenance_enabled=bool(data.get("maintenance", {}).get("enabled", True)),
             maintenance_skip_jobs=tuple(str(j) for j in data.get("maintenance", {}).get("skip_jobs", [])),
             backup_secondary_dir=_secondary_dir(data["backup"].get("secondary_dir", ""), home),
-            backup_include_env_file=bool(data["backup"].get("include_env_file", True)),
+            backup_include_env_file=bool(data["backup"].get("include_env_file", False)),
+            backup_max_archives=_positive(data["backup"].get("max_archives", 30), "backup.max_archives"),
             sources=sources,
             raw=copy.deepcopy(dict(data)),
         )

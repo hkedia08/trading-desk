@@ -397,8 +397,15 @@ SIZING_RULES: tuple[SizingRule, ...] = (
 )
 
 
+def is_full_exit(ctx: CheckContext, qty: Quantity) -> bool:
+    """A sell that (with sells already pending) closes the whole account position in the instrument."""
+    return not ctx.is_buy and qty > 0 and ctx.held_qty > 0 and qty + ctx.pending_sell_qty >= ctx.held_qty
+
+
 def min_notional_violation(ctx: CheckContext, qty: Quantity) -> str | None:
     if ctx.market is None or ctx.fx is None:
+        return None
+    if is_full_exit(ctx, qty):  # never strand a small residual position that could not be sold
         return None
     floor = ctx.market.min_order_notional * ctx.fx
     if floor > 0 and ctx.notional(qty) < floor:

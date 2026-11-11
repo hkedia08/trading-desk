@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable, Mapping
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -14,6 +14,7 @@ from trading_system.core.models import Market, OrderType
 from .config import FeeConfig, MarketConfig
 
 TradingDayFn = Callable[[Market, date], bool]
+SessionHoursFn = Callable[[Market, date], "tuple[time, time] | None"]
 MAX_CALENDAR_SCAN_DAYS = 15
 
 
@@ -27,15 +28,47 @@ def calendar_from_provider(provider: Any) -> TradingDayFn:
     return _is_trading_day
 
 
+def session_hours_from_calendars(calendars: Any) -> SessionHoursFn:
+    """Adapt exchange calendars (``{Market: ExchangeCalendar}``) to a session-hours hook.
+
+    Special sessions (Muhurat, weekend Budget sessions) and early closes get their real hours; ``None``
+    (closed, unknown market or calendar error) makes the clock fall back to the configured hours.
+    """
+
+    def _hours(market: Market, d: date) -> tuple[time, time] | None:
+        cal = calendars.get(market) if isinstance(calendars, Mapping) else None
+        if cal is None:
+            return None
+        try:
+            hours = cal.session_hours(d)
+        except Exception:
+            return None
+        return None if hours is None else (hours.open, hours.close)
+
+    return _hours
+
+
 class MarketClock:
-    def __init__(self, market: Market, config: MarketConfig, trading_day: TradingDayFn | None = None) -> None:
+    """Session clock of one market.
+
+    With an exchange-calendar hook (``trading_day``) the calendar is authoritative for weekends too, so a
+    weekend special session (e.g. a Budget-day Saturday/Sunday) is a trading day exactly as the scheduler
+    and the paper replay see it; configured ``holidays`` still close a day. ``session_hours`` supplies the
+    real hours of special sessions and early closes.
+    """
+
+    def __init__(self, market: Market, config: MarketConfig, trading_day: TradingDayFn | None = None,
+                 session_hours: SessionHoursFn | None = None) -> None:
         self.market = market
         self.config = config
         self.tz = ZoneInfo(config.timezone)
         self._trading_day = trading_day
+        self._session_hours = session_hours
 
     def is_trading_day(self, d: date) -> bool:
-        if d.weekday() not in self.config.weekdays or d in self.config.holidays:
+        if d in self.config.holidays:
+            return False
+        if d.weekday() not in self.config.weekdays and (self._trading_day is None or d.weekday() < 5):
             return False
         if self._trading_day is not None:
             return bool(self._trading_day(self.market, d))
@@ -46,8 +79,9 @@ class MarketClock:
         return self._trading_day is not None or any(h.year == d.year for h in self.config.holidays)
 
     def session(self, d: date) -> tuple[datetime, datetime]:
-        return (datetime.combine(d, self.config.session_open, self.tz),
-                datetime.combine(d, self.config.session_close, self.tz))
+        hours = self._session_hours(self.market, d) if self._session_hours is not None else None
+        open_, close = hours if hours is not None else (self.config.session_open, self.config.session_close)
+        return datetime.combine(d, open_, self.tz), datetime.combine(d, close, self.tz)
 
     def in_session(self, now: datetime) -> bool:
         local = now.astimezone(self.tz)

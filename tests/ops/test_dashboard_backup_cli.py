@@ -178,6 +178,23 @@ def test_prune_retention(tmp_path: Path) -> None:
     assert list_backups(tmp_path / "none") == []
 
 
+def test_prune_hard_cap_wins_over_keep_last(tmp_path: Path) -> None:
+    import os
+    dest = tmp_path / "bk"
+    dest.mkdir()
+    now = datetime(2026, 11, 7, tzinfo=UTC)
+    for i in range(5):
+        p = dest / f"trading-backup-{i}.zip"
+        p.write_bytes(b"x")
+        ts = (now - timedelta(hours=i)).timestamp()
+        os.utime(p, (ts, ts))
+    removed = prune_backups(dest, keep_last=14, max_age_days=90, now=now, max_archives=2)
+    assert sorted(p.name for p in removed) == ["trading-backup-2.zip", "trading-backup-3.zip",
+                                               "trading-backup-4.zip"]
+    with pytest.raises(ValueError):
+        prune_backups(dest, keep_last=1, max_age_days=1, max_archives=0)
+
+
 def test_run_backup(tmp_path: Path) -> None:
     state = _make_state(tmp_path)
     res = run_backup([state], tmp_path / "bk", keep_last=3, max_age_days=1, home=tmp_path)

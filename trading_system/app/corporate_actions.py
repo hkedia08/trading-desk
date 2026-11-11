@@ -386,11 +386,12 @@ class CorporateActionProcessor:
                 log.warning("could not cancel %s: %s", record.client_order_id, exc)
         return cancelled
 
-    def process(self, session_date: date) -> dict[str, Any]:
+    def process(self, session_date: date, *, latest: date | None = None) -> dict[str, Any]:
+        """``latest``: the session being settled when ``session_date`` is an earlier, replayed one."""
         out: dict[str, Any] = {"renames": [], "actions": [], "cancelled": []}
         if self.paper:
             self._renames(session_date, out)
-            self._corporate_actions(session_date, out)
+            self._corporate_actions(session_date, out, latest or session_date)
         else:
             self._report_only(session_date, out)
         return {k: v for k, v in out.items() if v}
@@ -447,7 +448,36 @@ class CorporateActionProcessor:
                 return Decimal(str(round(close, 6)))
         return None
 
-    def _corporate_actions(self, session_date: date, out: dict[str, Any]) -> None:
+    def _dividend_factor(self, inst: Instrument, dividend: CorporateAction, actions: list[CorporateAction],
+                         session_date: date, latest: date,
+                         applied: Callable[[CorporateAction], bool]) -> Decimal | None:
+        """Shares-per-current-share multiplier for a dividend amount stated per post-split share.
+
+        Yahoo restates past dividends for every split known when fetched (up to ``latest``). The paper
+        broker credits the *current* quantity, so the amount is scaled by each later split not yet applied
+        to the position. A replay of an earlier session only sees events up to that session, so later ones
+        come from a fetch up to ``latest``; ``None`` (deferred) if those cannot be known.
+        """
+        splits = {a.ex_date: a for a in actions if a.kind == SPLIT and dividend.ex_date < a.ex_date <= session_date}
+        if latest > session_date:
+            try:
+                ref = frame_actions(self.provider.get_daily_bars(inst, dividend.ex_date, latest))
+            except Exception as exc:
+                log.info("no later events for the dividend of %s: %s", inst.symbol, exc)
+                ref = None
+            if ref is None:
+                return None
+            splits.update({a.ex_date: a for a in ref
+                           if a.kind == SPLIT and dividend.ex_date < a.ex_date <= latest and a.ex_date not in splits})
+        factor = Decimal(1)
+        for split in splits.values():
+            ratio = _dec(split.value)
+            if ratio > 0 and ratio != 1 and not applied(split):
+                factor *= ratio
+        return factor
+
+    def _corporate_actions(self, session_date: date, out: dict[str, Any], latest: date | None = None) -> None:
+        latest = max(latest or session_date, session_date)
         broker = self.oms.broker
         unknown: list[str] = []
         frozen = self.guard.frozen()
@@ -497,10 +527,25 @@ class CorporateActionProcessor:
                     self.guard.invalidate()
                     position = self.guard.positions().get(symbol, position)
                 else:
-                    later = [a for a in actions if a.kind == SPLIT and action.ex_date < a.ex_date <= session_date]
-                    amount = _dec(action.value)
-                    for split in later:  # Yahoo states past dividends in post-split shares
-                        amount *= _dec(split.value)
+                    credited = broker.adjustment(key)
+                    if credited is None:
+                        def is_applied(split: CorporateAction, symbol: str = symbol,
+                                       olds: Any = predecessors) -> bool:
+                            return any(broker.adjustment(action_key(self.market, split, s)) is not None
+                                       for s in (symbol, *olds))
+
+                        factor = self._dividend_factor(inst, action, actions, session_date, latest, is_applied)
+                        if factor is None:
+                            # Fail closed (retried next run): crediting later would use a later day's quantity.
+                            raise CorporateActionsUnknownError(
+                                f"dividend {key} replayed for {session_date}: splits up to {latest} cannot be "
+                                "known (event source unavailable), so the as-traded amount is unknown; not "
+                                "settling (retried)")
+                        amount = _dec(action.value) * factor
+                    else:
+                        # Already credited at the broker: the OMS ledger (retry after a partial failure) must use
+                        # exactly the broker's per-share amount.
+                        amount = _dec(credited.get("amount_per_share", action.value))
                     applied = broker.apply_cash_dividend(key, symbol, amount, effective=action.ex_date)
                     self.oms.apply_cash_dividend(key, inst, amount)
                     if applied is not None:

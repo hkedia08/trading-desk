@@ -279,12 +279,12 @@ class Settler:
             return 1.0
         return None
 
-    def _maintain(self, day: date, out: dict[str, Any]) -> None:
+    def _maintain(self, day: date, out: dict[str, Any], latest: date | None = None) -> None:
         if self.holdings is None:
             return
         # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run); this
         # includes CorporateActionsUnknownError for a holding whose source has no corporate-action feed.
-        maintained = dict(self.holdings.process(day))
+        maintained = dict(self.holdings.process(day, latest=latest))
         out["cancelled"] += len(maintained.get("cancelled", []))
         for key in ("renames", "actions", "reported"):
             if maintained.get(key):
@@ -343,7 +343,7 @@ class Settler:
                 # A real broker fills MOO orders at the open whether or not this machine was awake, so
                 # sessions missed while asleep are replayed in order with their real bars.
                 if self.holdings is not None:
-                    self._maintain(day, out)
+                    self._maintain(day, out, session_date)
                 open_at = self._session_open(day)
                 symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
                 symbols |= {p.instrument.symbol for p in broker.get_account().positions}

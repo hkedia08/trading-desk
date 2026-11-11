@@ -41,7 +41,7 @@ from ._io import ProcessLock
 from .audit import RiskAuditLog, iter_audit_log, verify_records
 from .config import RiskConfig
 from .kill_switch import KillSwitch, KillSwitchStatus
-from .market_hours import MarketClock, TradingDayFn
+from .market_hours import MarketClock, SessionHoursFn, TradingDayFn
 from .portfolio import PortfolioRiskStatus, evaluate_controls
 from .rules import GATE_RULES, SIZING_RULES, CheckContext, min_notional_violation
 from .state import AccountState, OrderRecord, RiskState, RiskStateError, RiskStateStore
@@ -101,6 +101,7 @@ class DefaultRiskEngine:
                  state_store: RiskStateStore | None = None,
                  clock: Callable[[], datetime] | None = None,
                  trading_day: TradingDayFn | None = None,
+                 session_hours: SessionHoursFn | None = None,
                  fx_rate: FxRateFn | None = None) -> None:
         self.config = config or RiskConfig()
         paths = self.config.paths
@@ -112,7 +113,7 @@ class DefaultRiskEngine:
         self._fx_rate = fx_rate
         self._lock = threading.RLock()
         self._portfolio_tz = ZoneInfo(self.config.portfolio.timezone)
-        self._clocks = {m: MarketClock(m, c, trading_day) for m, c in self.config.markets.items()}
+        self._clocks = {m: MarketClock(m, c, trading_day, session_hours) for m, c in self.config.markets.items()}
         self._config_fp = self.config.fingerprint()
         self._fatal: str | None = None
         self._process_lock: ProcessLock | None = None
