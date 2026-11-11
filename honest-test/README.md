@@ -1250,3 +1250,32 @@ weights, V4 = V1 + V2. Pre-tax and after Indian capital-gains tax (current rates
   approximation.
 
 Details, tables, crash windows, run history and the review: [`india-momentum-v2-research/README.md`](india-momentum-v2-research/README.md).
+
+## Frozen India V4 forward paper test (12 November 2026; no new backtest trials)
+
+`india_forward_v4_paper.py` forward-tests the pre-registered **V4** (Nifty SMA200 regime filter to
+LIQUIDBEES + 20% vol target) from the momentum v2 round, alongside production, which is unchanged. One
+ledger in `india-forward-v4/` holds three INR10 lakh paper accounts: `v4_regime_voltarget`, a
+`v0_control` (unchanged production rules) and `NIFTYBEES_buy_hold`. V4 holds the V0 control's 30 names.
+The `india-forward` V1/V2 ledgers, production code and `var\paper` are not touched. This is a forward
+observation of an already-counted trial, so the DSR count stays at 106.
+
+* Frozen config + code SHA-256 in `versions/<v4-...>/manifest.json`; a code or config change refuses the
+  ledger. The regime/vol functions are verbatim copies of `india_momentum_v2.regime_off`/`vol_exposure`
+  (a unit test checks they match).
+* Vol target σ: the research run-3 V0 pre-tax daily returns (seed, SHA-256 in the manifest) then the
+  `v0_control` forward returns, last 126 sessions, at least 63. Sessions between the seed end
+  (2026-11-05) and the first forward mark are missing from the window. Returns spanning a missed run are
+  not added.
+* Differences from the backtest (disclosed, not corrected): live Yahoo top-200 universe (survivor/free-data
+  bias), LIQUIDBEES ETF as the cash sleeve instead of a liquid-fund NAV, Yahoo NIFTYBEES close for the
+  regime. The ledger is pre-tax: no capital-gains tax is deducted.
+* Each run processes only the **latest completed official session** and records at most one row per session.
+  Orders fill at the first open after they were saved. A missed run never backfills trades. If the
+  bhavcopy is not published yet, the run returns `waiting_for_data` and writes nothing.
+
+```powershell
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py           # daily / every 6 h, idempotent
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py --freeze  # one-time; refuses if active
+.\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_india_forward_v4_paper.py
+```

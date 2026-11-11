@@ -1,7 +1,7 @@
 """Read-only view models of the research artefacts in ``honest-test/``.
 
-* Forward paper tests (``india-forward``, ``us-forward``): the active (V2) version is shown live;
-  superseded versions are listed as archived. Ledgers are only read.
+* Forward paper tests (``india-forward``, ``india-forward-v4``, ``us-forward``): the active version is shown
+  live; superseded versions are listed as archived. Ledgers are only read.
 * Backtests (``india-momentum``, ``momentum-improvements``, ``survivorship-bias``,
   ``us-strategy-research``): summary tables and equity curves, always labelled as BACKTEST.
 """
@@ -33,6 +33,8 @@ class ForwardSpec:
 
 FORWARD = (
     ForwardSpec("india-forward", "India forward paper test", "IN", "INR", "NIFTYBEES_buy_hold", "equity_inr"),
+    ForwardSpec("india-forward-v4", "India V4 forward paper test (regime filter + vol target)", "IN", "INR",
+                "NIFTYBEES_buy_hold", "equity_inr"),
     ForwardSpec("us-forward", "U.S. forward paper test", "US", "USD", "SPY_buy_hold", "equity_usd"),
 )
 
@@ -40,6 +42,8 @@ ACCOUNT_LABELS = {
     "stock_momentum": "Stock momentum (top-30)",
     "etf_dual_momentum": "ETF dual momentum",
     "NIFTYBEES_buy_hold": "NIFTYBEES buy & hold (benchmark)",
+    "v4_regime_voltarget": "V4 momentum + regime filter + vol target",
+    "v0_control": "V0 control (current momentum rules)",
     "core80_satellite20": "80% SPY + 20% momentum satellite",
     "SPY_buy_hold": "SPY buy & hold (benchmark)",
     "liquid_stock_momentum": "Liquid stock momentum",
