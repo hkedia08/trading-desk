@@ -92,17 +92,36 @@ if (-not [System.IO.Path]::IsPathRooted($home_)) { $home_ = Join-Path $RepoRoot 
 $logDir = Join-Path $home_ "var\$Environment\logs"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $logFile = Join-Path $logDir "task-$TaskName.log"
-Invoke-LogRotation -Path $logFile -MaxBytes ([long]$MaxLogSizeMB * 1MB)
+# A log held open by another process (editor, Get-Content -Wait, antivirus) must never skip the tick:
+# rotation and even the log file itself are best effort.
+$logWarnings = @()
+try {
+    Invoke-LogRotation -Path $logFile -MaxBytes ([long]$MaxLogSizeMB * 1MB)
+}
+catch {
+    $logWarnings += "WARNING: log rotation skipped (file in use?): $($_.Exception.Message)"
+}
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-$writer = New-Object System.IO.StreamWriter($logFile, $true, $utf8)
-$writer.AutoFlush = $true
+$writer = $null
+try {
+    $writer = New-Object System.IO.StreamWriter($logFile, $true, $utf8)
+    $writer.AutoFlush = $true
+}
+catch {
+    $writer = $null
+    $logWarnings += "WARNING: cannot open $logFile ($($_.Exception.Message)); output goes to the console only"
+}
 
 function Write-TaskLog {
     param([string]$Message)
-    $writer.WriteLine($Message)
+    if ($null -ne $writer) {
+        try { $writer.WriteLine($Message) } catch { Write-Host "WARNING: task log write failed: $($_.Exception.Message)" }
+    }
     Write-Host $Message
 }
+
+foreach ($warning in $logWarnings) { Write-TaskLog $warning }
 
 $exitCode = 1
 try {
@@ -135,7 +154,7 @@ catch {
 finally {
     $stamp = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
     Write-TaskLog "===== $stamp END task=$TaskName exit=$exitCode"
-    $writer.Dispose()
+    if ($null -ne $writer) { $writer.Dispose() }
 }
 
 exit $exitCode

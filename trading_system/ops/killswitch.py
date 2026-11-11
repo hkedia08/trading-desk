@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.fsutil import replace_with_retry
 from trading_system.risk.audit import RiskAuditLog
 from trading_system.risk.kill_switch import KillSwitch, KillSwitchError
 
@@ -34,7 +35,7 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
             json.dump(payload, fh, indent=2, default=str)
             fh.flush()
             os.fsync(fh.fileno())
-        Path(tmp).replace(path)
+        replace_with_retry(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

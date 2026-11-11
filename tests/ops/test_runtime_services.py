@@ -317,3 +317,39 @@ def test_redaction_and_configure_logging(tmp_path: Path) -> None:
     configure_logging(json_format=False, console=True, stream=stream)
     logging.getLogger("trading_system.ops.test").warning("plain")
     assert "WARNING  trading_system.ops.test: plain" in stream.getvalue()
+
+
+def test_secret_lookups_are_redacted_from_logs_tracebacks_and_alerts() -> None:
+    from trading_system import secrets as ts_secrets
+    from trading_system.broker.credentials import get_secret
+    from trading_system.ops.logging_setup import redactor
+
+    fake = "FAKE-tiingo-0123456789abcdef"
+    fake_broker = "FAKE-kite-token-ABCDEFGHIJ"
+    assert ts_secrets.lookup("tiingo", environ={"TS_TIINGO_API_KEY": fake}, use_keyring=False) == fake
+    assert get_secret("KITE_ACCESS_TOKEN", env={"KITE_ACCESS_TOKEN": fake_broker}, use_keyring=False) == fake_broker
+    ts_secrets.note_secret_value("12345")  # too short: would mask common substrings
+    assert fake in redactor().secrets and fake_broker in redactor().secrets and "12345" not in redactor().secrets
+
+    stream = io.StringIO()
+    configure_logging(level="DEBUG", stream=stream)
+    log = logging.getLogger("trading_system.ops.test")
+    log.info("token %s and %s", fake, fake_broker, extra={"url": f"https://x/?k={fake}"})
+    try:
+        raise RuntimeError(f"HTTP 401 for https://api.example/?token={fake}")
+    except RuntimeError:
+        log.exception("fetch failed")
+    for h in logging.getLogger("trading_system").handlers:
+        h.flush()
+    text = stream.getvalue()
+    assert fake not in text and fake_broker not in text and "HTTP 401" in text and text.count("***") >= 4
+
+    notifier = MemoryNotifier()
+    AlertManager(CompositeNotifier([notifier]), environment="paper").info(f"key {fake}", f"body {fake_broker}")
+    assert notifier.messages == [("INFO", "[PAPER] key ***", "body ***")]
+
+
+def test_redacting_filter_never_raises_on_bad_format_args() -> None:
+    f = RedactingFilter(["FAKE-secret-value"])
+    rec = logging.LogRecord("trading_system.x", logging.INFO, __file__, 1, "%d items", ("FAKE-secret-value",), None)
+    assert f.filter(rec) and "FAKE-secret-value" not in rec.getMessage()

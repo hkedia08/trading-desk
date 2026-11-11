@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
+from trading_system.secrets import note_secret_value
+
 from .errors import CredentialError
 
 KEYRING_SERVICE = "trading_system"
@@ -34,10 +36,12 @@ def get_secret(
     source = os.environ if env is None else env
     value = source.get(name)
     if value:
+        note_secret_value(value)
         return value
     if use_keyring:
         value = _keyring_lookup(keyring_service, name)
         if value:
+            note_secret_value(value)
             return value
     if required:
         raise CredentialError(

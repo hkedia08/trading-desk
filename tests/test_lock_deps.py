@@ -77,3 +77,13 @@ def test_committed_lock_pins_are_mutually_compatible() -> None:
     assert problems == []
     pins = lock_deps.read_lock()
     assert pins["ib-async"][1] != "2.1.0" and pins["tzdata"][1] == "2026.2"
+
+
+def test_check_installed_reports_pins_that_are_not_installed(capsys: pytest.CaptureFixture[str],
+                                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    pins = {"pytest": ("pytest", "0.0.1"), "no-such-dist-xyz": ("no-such-dist-xyz", "1.0")}
+    assert lock_deps.not_installed(pins) == ["no-such-dist-xyz==1.0"]
+    monkeypatch.setattr(lock_deps, "read_lock", lambda path=None: pins)
+    monkeypatch.setattr(lock_deps, "check_lock", lambda **_: [])
+    assert lock_deps.main(["--check-installed"]) == 0  # informational: the exit code is unchanged
+    assert "not installed (informational" in capsys.readouterr().out

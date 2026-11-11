@@ -23,6 +23,7 @@ from typing import Any, TextIO
 from trading_system.core.interfaces import Notifier
 
 from .config import ConfigError, SecretProvider, Settings
+from .logging_setup import redactor
 
 log = logging.getLogger("trading_system.ops.notify")
 
@@ -168,6 +169,7 @@ class CompositeNotifier:
         self.failures: list[tuple[str, str]] = []
 
     def send(self, level: str, title: str, body: str) -> None:
+        title, body = redactor().redact(title), redactor().redact(body)  # never send/store a known secret
         delivered = 0
         for n in self.notifiers:
             name = type(getattr(n, "inner", n)).__name__
@@ -246,6 +248,9 @@ class AlertManager:
 
     def _emit(self, category: str, level: str, market: str | None, title: str, body: str,
               run_id: str | None = None, details: Mapping[str, Any] | None = None) -> None:
+        red = redactor()
+        title, body = red.redact(title), red.redact(body)
+        details = {k: red.redact(v) if isinstance(v, str) else v for k, v in (details or {}).items()}
         if self.store is not None:
             try:
                 self.store.record_event(category, level, title, market=market, run_id=run_id,

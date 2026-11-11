@@ -185,3 +185,47 @@ def test_cli_maintenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     code, out = run_cli(env, "status", clock=clock)
     assert "Last tick:   none completed yet" in out
     assert "[job] disk_space: last ok 2026-11-07 08:30 IST; FAILING (1x)" in out
+
+
+def test_state_save_failure_does_not_stop_remaining_jobs(settings: Settings, alerts: AlertManager,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    real_save = mt.save_state
+    calls = {"n": 0}
+
+    def flaky_save(state_dir: Path, state: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError(32, "file in use by another process")
+        real_save(state_dir, state)
+
+    monkeypatch.setattr(mt, "save_state", flaky_save)
+    jobs = {n: MaintenanceJob(n, timedelta(hours=1), lambda c, n=n: ran.append(n) or {}) for n in ("a", "b")}
+    res = run_due_jobs(ctx(settings, alerts), jobs)
+    assert ran == ["a", "b"] and res["a"]["ok"] and res["b"]["ok"]
+    assert set(load_state(settings.paths.state_dir)) >= {"a", "b"}
+
+
+def test_replace_with_retry_survives_a_briefly_locked_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    from trading_system.core import fsutil
+    from trading_system.ops.killswitch import atomic_write_json
+
+    real_replace, attempts = os.replace, {"n": 0}
+
+    def locked_twice(src: Any, dst: Any) -> None:
+        attempts["n"] += 1
+        if attempts["n"] <= 2:
+            raise PermissionError(13, "Access is denied")  # WinError 5: a reader holds the target
+        real_replace(src, dst)
+
+    monkeypatch.setattr(fsutil.os, "replace", locked_twice)
+    monkeypatch.setattr(fsutil.time, "sleep", lambda _: None)
+    target = tmp_path / "maintenance.json"
+    atomic_write_json(target, {"ok": True})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"ok": True} and attempts["n"] == 3
+    attempts["n"] = -100  # locked for good: the last error surfaces and no temp file is left behind
+    with pytest.raises(PermissionError):
+        atomic_write_json(target, {"ok": False})
+    assert [p.name for p in tmp_path.iterdir()] == ["maintenance.json"]

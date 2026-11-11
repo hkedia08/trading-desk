@@ -240,3 +240,130 @@ def test_installations_sharing_a_secondary_folder_are_kept_apart(tmp_path: Path)
     assert p.secondary is not None and p.secondary.exists()  # untouched by the dev checkout's retention
     assert p.secondary.parent != secondary_dir(_settings(dev, shared))
     assert installation_id(prod) != installation_id(dev)
+
+# --------------------------------------------------------------------------- production-readiness fixes
+
+
+def _simple_tree(tmp_path: Path) -> Path:
+    src = tmp_path / "src"
+    src.mkdir()
+    con = sqlite3.connect(src / "ops.sqlite")
+    con.execute("CREATE TABLE runs (run_id TEXT, status TEXT, heartbeat_at TEXT)")
+    con.execute("INSERT INTO runs VALUES ('r-old', 'succeeded', ?)", (NOW.isoformat(),))
+    con.commit()
+    con.close()
+    (src / "log.jsonl").write_bytes(b'{"n": 1}\n')
+    return src
+
+
+def test_failed_backup_leaves_no_tmp_archive_and_stale_tmp_is_pruned(tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    from trading_system.ops import backup as backup_mod
+
+    src, dest = _simple_tree(tmp_path), tmp_path / "backups"
+    dest.mkdir()
+    stale = dest / "trading-backup-paper-20200101T000000Z.zip.tmp"
+    stale.write_bytes(b"partial")
+    os.utime(stale, (0, 0))
+    fresh = dest / "trading-backup-paper-20990101T000000Z.zip.tmp"  # e.g. a concurrent copy in progress
+    fresh.write_bytes(b"partial")
+
+    def boom(_: Path) -> dict[str, object]:
+        raise BackupError("disk full")
+
+    monkeypatch.setattr(backup_mod, "verify_backup", boom)
+    for _ in range(2):
+        with pytest.raises(BackupError):
+            backup_mod.create_backup([src], dest, label="paper", now=NOW)
+    assert sorted(p.name for p in dest.iterdir()) == [fresh.name]  # stale pruned, failed attempts removed
+    assert list_backups(dest) == []
+
+
+def test_live_appended_file_does_not_break_verification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bytes hashed are the bytes archived even if the file grows while being backed up."""
+    import shutil
+
+    from trading_system.ops import backup as backup_mod
+
+    src, dest = _simple_tree(tmp_path), tmp_path / "backups"
+    log_file = src / "log.jsonl"
+    real_copyfile = shutil.copyfile
+
+    def copy_then_append(a: Path, b: Path) -> object:
+        out = real_copyfile(a, b)
+        if Path(a) == log_file:
+            with log_file.open("ab") as fh:
+                fh.write(b'{"n": 2}\n')
+        return out
+
+    monkeypatch.setattr(backup_mod.shutil, "copyfile", copy_then_append)
+    archive = backup_mod.create_backup([src], dest, label="paper", now=NOW)
+    assert verify_backup(archive)["files"]
+    with zipfile.ZipFile(archive) as zf:
+        assert zf.read("src/log.jsonl") == b'{"n": 1}\n'
+
+
+def test_restore_replaces_stale_wal_and_checks_integrity(tmp_path: Path) -> None:
+    from trading_system.ops.backup import create_backup
+
+    src = _simple_tree(tmp_path)
+    archive = create_backup([src], tmp_path / "backups", label="paper", now=NOW)
+    target = tmp_path / "live"
+    (target / "src").mkdir(parents=True)
+    db = target / "src" / "ops.sqlite"
+    db.write_bytes((src / "ops.sqlite").read_bytes())
+    for suffix in ("-wal", "-shm", "-journal"):
+        Path(f"{db}{suffix}").write_bytes(b"stale side file")
+    written = restore_backup(archive, target, overwrite=True, now=NOW)
+    assert db in written
+    assert not any(Path(f"{db}{s}").exists() for s in ("-wal", "-shm", "-journal"))
+    assert not list(target.rglob("*.pre-restore")) and not list(target.rglob("*.restore.tmp"))
+    con = sqlite3.connect(db)
+    assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    con.close()
+
+
+def test_restore_rejects_corrupt_database_and_keeps_target(tmp_path: Path) -> None:
+    from trading_system.ops.backup import create_backup
+
+    src = _simple_tree(tmp_path)
+    (src / "ops.sqlite").write_bytes(b"SQLite format 3\x00" + b"\xff" * 2000)  # header ok, pages garbage
+    (src / "ops.sqlite").rename(src / "ops.bin")  # not snapshotted via the SQLite API, archived as-is
+    archive = create_backup([src], tmp_path / "backups", label="paper", now=NOW)
+    target = tmp_path / "live"
+    (target / "src").mkdir(parents=True)
+    (target / "src" / "ops.bin").write_bytes(b"current")
+    with pytest.raises(BackupError, match=r"ops\.bin"):
+        restore_backup(archive, target, overwrite=True, now=NOW)
+    assert (target / "src" / "ops.bin").read_bytes() == b"current"
+    assert not list(target.rglob("*.restore.tmp"))
+
+
+def test_restore_refuses_to_overwrite_state_with_a_run_in_progress(tmp_path: Path) -> None:
+    from trading_system.ops.backup import create_backup
+
+    src = _simple_tree(tmp_path)
+    archive = create_backup([src], tmp_path / "backups", label="paper", now=NOW)
+    target = tmp_path / "live"
+    (target / "src").mkdir(parents=True)
+    db = target / "src" / "ops.sqlite"
+    db.write_bytes((src / "ops.sqlite").read_bytes())
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO runs VALUES ('r-live', 'running', ?)", ((NOW - timedelta(minutes=5)).isoformat(),))
+    con.commit()
+    con.close()
+    with pytest.raises(BackupError, match=r"r-live.*stop/disable the Tick"):
+        restore_backup(archive, target, overwrite=True, now=NOW)
+    # a dead run (heartbeat long stale) does not block the restore
+    assert restore_backup(archive, target, overwrite=True, now=NOW + timedelta(hours=3))
+
+
+def test_corrupt_pending_archive_does_not_block_the_secondary_copy(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    settings = _settings(home, tmp_path / "second")
+    primary = settings.paths.backup_dir
+    primary.mkdir(parents=True)
+    bad = primary / f"trading-backup-paper-{NOW - timedelta(hours=1):%Y%m%dT%H%M%SZ}.zip"
+    bad.write_bytes(b"PK not a zip")
+    result = backup_settings(settings, now=NOW, reuse_within=timedelta(hours=24))
+    assert result.archive != bad and result.secondary is not None and result.secondary.is_file()
