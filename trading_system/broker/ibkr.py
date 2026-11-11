@@ -50,6 +50,16 @@ Order reads
 (``read_timeout``, default 8 s). Status/fills/check fall back to the session cache filled at connect time (an empty
 paper account is fine). The duplicate check before placing an order is strict: if the order lookup times out the
 order is NOT sent (:class:`TransientBrokerError`), because an incomplete cache could hide an earlier order.
+
+Connection, Read-Only API and data farms
+----------------------------------------
+:class:`IbAsyncClient` connects with ``ib_async``'s ``readonly=True``, which only skips ib_async's own startup
+open/completed-order sync; the adapter does those reads itself, bounded. (With the Gateway's "Read-Only API" setting
+ticked, that startup sync is rejected with warning 321 and never completes, so a read-write connect would time out.)
+A Read-Only API is detected from warning 321 and reported by ``check()``; order placement then refuses up front.
+Data-farm warnings 2103/2105/2157 (market data / historical / sec-def farm broken) only degrade quotes and contract
+lookups; account, cash, position and order reads do not use them, so they are reported, not fatal. Connection
+errors always name the exception type (a bare ``TimeoutError`` has an empty message).
 """
 
 from __future__ import annotations
@@ -104,6 +114,25 @@ FX_MODES: Final = ("usd_cash_only", "convert_base")
 CONNECTIVITY_LOST: Final = 1100
 RESTORED_DATA_LOST: Final = 1101
 RESTORED_DATA_KEPT: Final = 1102
+API_VALIDATION_WARNING: Final = 321  # incl. "The API interface is currently in Read-Only mode"
+# TWS data-farm status codes -> (farm kind, state).
+DATA_FARM_CODES: Final[Mapping[int, tuple[str, str]]] = {
+    2103: ("market data", "broken"), 2104: ("market data", "ok"), 2108: ("market data", "inactive"),
+    2105: ("historical data", "broken"), 2106: ("historical data", "ok"), 2107: ("historical data", "inactive"),
+    2157: ("sec-def", "broken"), 2158: ("sec-def", "ok"),
+}
+READ_ONLY_API_HINT: Final = ("IB Gateway's API is in Read-Only mode, so orders cannot be placed: in IB Gateway open "
+                             "Configure > Settings > API > Settings and untick 'Read-Only API'")
+
+
+def is_read_only_api_message(code: int, message: str) -> bool:
+    return code == API_VALIDATION_WARNING and "read-only" in message.lower()
+
+
+def describe_exception(exc: BaseException) -> str:
+    """``TypeName: message`` (just ``TypeName`` when the message is empty, e.g. a bare ``TimeoutError``)."""
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 _STATUS_MAP: Final[Mapping[str, OrderStatus]] = {
     "pendingsubmit": OrderStatus.SUBMITTED,
@@ -218,7 +247,8 @@ class IBClient(Protocol):
 
     def executions(self) -> list[IBExecution]: ...
 
-    def qualify_stock(self, symbol: str) -> bool: ...
+    # True/False, or None when the contract lookup timed out (e.g. a broken sec-def data farm).
+    def qualify_stock(self, symbol: str) -> bool | None: ...
 
 
 # ---------------------------------------------------------------------------- account classification
@@ -346,6 +376,8 @@ class IBKRBroker:
         self.read_timeout = read_timeout
         self.last_fx: FxQuote | None = None
         self._audited_fx: tuple[str, str, str] | None = None
+        self.data_farms: dict[str, tuple[str, str]] = {}  # farm name -> (kind, state)
+        self.api_read_only = False
 
     def __repr__(self) -> str:
         return (f"IBKRBroker(mode={self.mode.value}, host={self.host!r}, port={self.port}, "
@@ -366,6 +398,16 @@ class IBKRBroker:
             self._connectivity_lost = False
             self._needs_resubscribe = self._needs_resubscribe or code == RESTORED_DATA_LOST
             self._audit("ibkr_connectivity_restored", None, code=code, message=message)
+        elif code in DATA_FARM_CODES:
+            kind, state = DATA_FARM_CODES[code]
+            name = message.rsplit(":", 1)[-1].strip() if ":" in message else kind
+            if self.data_farms.get(name) != (kind, state) and state == "broken":
+                self._audit("ibkr_data_farm_broken", None, code=code, farm=name, kind=kind)
+            self.data_farms[name] = (kind, state)
+        elif is_read_only_api_message(code, message):
+            if not self.api_read_only:
+                self._audit("ibkr_api_read_only", None, code=code, message=message[:300])
+            self.api_read_only = True
         elif req_id and req_id > 0:
             self._order_errors.setdefault(req_id, []).append(f"{code}: {message}")
 
@@ -379,6 +421,8 @@ class IBKRBroker:
             self._client = self._new_client()
         client = self._client
         client.set_error_handler(self._on_error)
+        self.api_read_only = False
+        self.data_farms = {}
         client.connect(self.host, self.port, self.client_id, self.connect_timeout)
         self._connectivity_lost = False
         self._needs_resubscribe = False
@@ -397,13 +441,23 @@ class IBKRBroker:
                     break
                 except Exception as exc:  # connection refused, timeouts, API errors
                     last = exc
-                    self._audit("ibkr_connect_error", None, attempt=attempt, error=str(exc)[:300])
+                    self._audit("ibkr_connect_error", None, attempt=attempt, error_type=type(exc).__name__,
+                                error=str(exc)[:300])
                     if attempt < self.max_reconnect_attempts:
                         self._sleep(self.reconnect_backoff * attempt)
             if last is not None:
+                start = ("start IB Gateway, log into the PAPER account (re-login is required at least weekly) and "
+                         "enable the API socket.")
+                if isinstance(last, ConnectionRefusedError):
+                    hint = "Nothing is accepting connections: " + start
+                else:
+                    hint = (f"If IB Gateway is running and logged in, the API handshake or session start failed: "
+                            f"check that client id {self.client_id} is not used by another API session, that "
+                            "127.0.0.1 is a trusted IP in Gateway's API settings, and the Gateway log. Otherwise "
+                            + start)
                 raise TransientBrokerError(
-                    f"IB Gateway/TWS not reachable at {self.host}:{self.port} ({last}). Start IB Gateway, log into "
-                    "the PAPER account (re-login is required at least weekly) and enable the API socket.") from last
+                    f"IB Gateway/TWS not reachable at {self.host}:{self.port} ({describe_exception(last)}). "
+                    + hint) from last
             self._verified = False
         client = self._client
         if client is None:  # pragma: no cover - _connect_once always sets it
@@ -493,6 +547,9 @@ class IBKRBroker:
             return record.broker_order_id
         client = self._ensure_connected()
         request = self.build_order_request(order)
+        if self.api_read_only:
+            self._audit("ibkr_submit_blocked_read_only_api", cid)
+            raise TransientBrokerError(f"IBKR order {cid} not sent: {READ_ONLY_API_HINT}")
         existing = self._latest(client, cid, strict=True)
         if existing is not None:
             broker_id = self._broker_id(existing)
@@ -657,10 +714,25 @@ class IBKRBroker:
         notes = list(getattr(client, "read_notes", []) or [])
         if notes:
             out["order_reads"] = ("session cache used: " + "; ".join(sorted(set(notes)))
-                                  + " - fine for an empty account; placing orders needs these reads (check that "
-                                  "the Gateway's 'Read-Only API' is unticked)")
-        out["us_stock_contract_ok"] = client.qualify_stock("SPY")
+                                  + " - fine for an empty account")
+        qualified = client.qualify_stock("SPY")
+        out["us_stock_contract_ok"] = (qualified if qualified is not None
+                                       else "unknown (contract lookup timed out; see data_farms)")
+        out["api_mode"] = (f"READ-ONLY - {READ_ONLY_API_HINT}. Reads work." if self.api_read_only
+                           else "read-write (no Read-Only API rejection seen)")
+        out["data_farms"] = self._data_farm_summary()
         return out
+
+    def _data_farm_summary(self) -> str:
+        if not self.data_farms:
+            return "no farm status reported"
+        broken = sorted(f"{name} ({kind})" for name, (kind, state) in self.data_farms.items() if state == "broken")
+        if not broken:
+            return "ok: " + ", ".join(sorted(f"{n} {s}" for n, (_, s) in self.data_farms.items()))
+        return ("DEGRADED - broken: " + ", ".join(broken) + ". Account, cash, position and order reads do not use "
+                "data farms; quotes and contract lookups may be slow or fail. Usually this network blocks IB "
+                "Gateway's outbound connections to IBKR's data servers; try another network/VPN and watch the "
+                "Gateway status bar")
 
 
 # ---------------------------------------------------------------------------- ib_async implementation
@@ -679,10 +751,13 @@ class IbAsyncClient:
         self.read_timeout = read_timeout
         self.ib.RequestTimeout = read_timeout
         self.read_notes: list[str] = []
+        self.api_read_only = False
         self._handler: Callable[[int, int, str], None] | None = None
         self.ib.errorEvent += self._on_error
 
     def _on_error(self, req_id: int, code: int, message: str, *_: Any) -> None:  # pragma: no cover
+        if is_read_only_api_message(int(code), str(message)):
+            self.api_read_only = True
         if self._handler is not None:
             self._handler(int(req_id or 0), int(code), str(message))
 
@@ -690,7 +765,17 @@ class IbAsyncClient:
         self._handler = handler
 
     def connect(self, host: str, port: int, client_id: int, timeout: float) -> None:  # pragma: no cover
-        self.ib.connect(host, port, clientId=client_id, timeout=timeout, readonly=False)
+        # readonly=True skips ib_async's unbounded startup open/completed-order sync (rejected with warning 321 when
+        # the Gateway's 'Read-Only API' is ticked); this client reads orders itself, bounded. It does not stop
+        # order placement. connectAsync bounds the handshake and each startup step with ``timeout`` (up to 3
+        # steps), so lift RequestTimeout meanwhile: otherwise it cuts connect() short with a bare TimeoutError.
+        self.api_read_only = False
+        self.read_notes.clear()
+        self.ib.RequestTimeout = 3 * timeout + 5
+        try:
+            self.ib.connect(host, port, clientId=client_id, timeout=timeout, readonly=True)
+        finally:
+            self.ib.RequestTimeout = self.read_timeout
 
     def disconnect(self) -> None:  # pragma: no cover
         self.ib.disconnect()
@@ -733,6 +818,8 @@ class IbAsyncClient:
             return list(call())
         except TimeoutError as exc:  # asyncio.TimeoutError is TimeoutError on Python >= 3.11
             message = f"{what} timed out after {self.read_timeout:g}s"
+            if self.api_read_only:
+                message = f"{what} rejected (Gateway API is in Read-Only mode)"
             if strict:
                 raise TransientBrokerError(f"IBKR {message}; cannot confirm whether this order already exists, "
                                            "so it is not sent") from exc
@@ -740,12 +827,18 @@ class IbAsyncClient:
             return None
 
     def _trades(self, *, strict: bool = False) -> list[Any]:
-        # Live refresh of open + completed orders; on timeout fall back to ib.trades(), the session cache filled
-        # at connect time and kept current by order events.
+        # Live refresh of open + completed orders; on timeout fall back to ib.trades(), the session cache kept
+        # current by order events.
         trades = list(self.ib.trades())
         trades += self._bounded("open-orders read", self.ib.reqAllOpenOrders, strict=strict) or []
-        trades += self._bounded("completed-orders read", lambda: self.ib.reqCompletedOrders(apiOnly=False),
-                                strict=strict) or []
+        if self.api_read_only:
+            # The Gateway rejects completed-order requests in Read-Only API mode; don't wait for the timeout again.
+            if strict:
+                raise TransientBrokerError(f"IBKR completed-orders read unavailable; {READ_ONLY_API_HINT}")
+            self.read_notes.append("completed-orders read skipped (Gateway API is in Read-Only mode)")
+        else:
+            trades += self._bounded("completed-orders read", lambda: self.ib.reqCompletedOrders(apiOnly=False),
+                                    strict=strict) or []
         seen: dict[tuple[int, int, str], Any] = {}
         for trade in trades:
             key = (int(trade.order.permId or 0), int(trade.order.orderId), trade.order.orderRef or "")
@@ -756,7 +849,11 @@ class IbAsyncClient:
         return [self._info(t) for t in self._trades(strict=strict) if (t.order.orderRef or "") == order_ref]
 
     def place_order(self, request: IBOrderRequest) -> IBOrderInfo:  # pragma: no cover
-        qualified = self.ib.qualifyContracts(self._mod.Stock(request.symbol, "SMART", "USD"))
+        stock = self._mod.Stock(request.symbol, "SMART", "USD")
+        qualified = self._bounded("contract lookup", lambda: self.ib.qualifyContracts(stock), strict=False)
+        if qualified is None:
+            raise TransientBrokerError(f"IBKR contract lookup for {request.symbol} timed out (sec-def data farm "
+                                       "down?); order not sent")
         # ib_async returns one slot per input; an unknown/ambiguous contract leaves ``None`` in its slot.
         if not qualified or qualified[0] is None:
             raise OrderRejectedError(f"IBKR: cannot qualify U.S. stock {request.symbol} (unknown or ambiguous)")
@@ -790,8 +887,11 @@ class IbAsyncClient:
                                    Decimal(str(commission)) if commission is not None else None))
         return out
 
-    def qualify_stock(self, symbol: str) -> bool:  # pragma: no cover
-        qualified = self.ib.qualifyContracts(self._mod.Stock(ib_symbol(symbol), "SMART", "USD"))
+    def qualify_stock(self, symbol: str) -> bool | None:  # pragma: no cover
+        stock = self._mod.Stock(ib_symbol(symbol), "SMART", "USD")
+        qualified = self._bounded("contract lookup", lambda: self.ib.qualifyContracts(stock), strict=False)
+        if qualified is None:
+            return None
         return bool(qualified and qualified[0] is not None)
 
 
