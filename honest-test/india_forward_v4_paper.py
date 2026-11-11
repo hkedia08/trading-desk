@@ -37,6 +37,7 @@ SEED_COLUMN = "F_full|V0|pre_tax"
 V4, V0, BENCH, CASH = "v4_regime_voltarget", "v0_control", "NIFTYBEES_buy_hold", "LIQUIDBEES"
 # Pre-registered V4 constants (india_momentum_v2.py: VOL_TARGET, VOL_LOOKBACK, VOL_MIN_OBS, SMA_SESSIONS, ANNUAL).
 VOL_TARGET, VOL_LOOKBACK, VOL_MIN_OBS, SMA_SESSIONS, ANNUAL, MAX_STALE = 0.20, 126, 63, 200, 252, 5
+MAX_MISSING_CLOSE_SHARE = 0.10
 
 DESIGNS = {
     "schema_version": 1,
@@ -94,7 +95,9 @@ DESIGNS = {
     "liquidity_source": "Median official NSE EQ/BE turnover across the latest 63 completed bhavcopies.",
     "failure_policy": "Required: the official top-200, current holdings/targets, NIFTYBEES and LIQUIDBEES. Required "
                       "Yahoo failures attempt the (infeasible, raw-only) NSE fallback and then fail closed; other "
-                      "ETFs are not fetched.",
+                      "ETFs are not fetched. Histories without a decision-session close are re-fetched once; if more "
+                      "than 10% of the official top-200 still lack it, the run writes nothing and returns "
+                      "waiting_for_data (provider data incomplete).",
 }
 
 
@@ -256,7 +259,11 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
     stock_symbols = list(dict.fromkeys([*top_symbols, *sorted(held)]))
     required = set(stock_symbols) | etfs | set(required_symbols)
     histories, failures, sources = scan.fetch_many([{"symbol": s} for s in sorted(required)], refresh=False)
-    stale = [{"symbol": s} for s, frame in sorted(histories.items()) if decision_date not in frame.index]
+
+    def lacks_close(frame):
+        return decision_date not in frame.index or not np.isfinite(frame.at[decision_date, "Close"])
+
+    stale = [{"symbol": s} for s, frame in sorted(histories.items()) if lacks_close(frame)]
     refreshed = []
     if stale:
         fresh, fresh_failures, fresh_sources = scan.fetch_many(stale, refresh=True)
@@ -264,6 +271,11 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
         sources.update(fresh_sources)
         refreshed = sorted(fresh)
         failures.extend(row for row in fresh_failures if row["symbol"] not in histories)
+    missing = [s for s in top_symbols if s not in histories or lacks_close(histories[s])]
+    if len(missing) > MAX_MISSING_CLOSE_SHARE * len(top_symbols):
+        raise DataNotReady(f"Yahoo has no {decision_date.date()} close for {len(missing)}/{len(top_symbols)} of the "
+                           f"official top-{len(top_symbols)} (e.g. {', '.join(missing[:5])}); provider data "
+                           "incomplete, retry later.")
     optional_failures, fallback_attempts = base.resolve_fetch_failures(
         histories, failures, required, base.nse_adjusted_history_fallback)
     calendar = histories["NIFTYBEES"].dropna(subset=["Open", "Close"]).index
