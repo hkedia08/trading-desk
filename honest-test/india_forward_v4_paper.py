@@ -3,9 +3,10 @@
 V4 is exactly the variant pre-registered in ``india-momentum-v2-research/PREREGISTRATION.md``. It runs
 alongside, and never touches, production or the ``india-forward`` V1/V2 ledgers. No broker, no real orders.
 
-Daily command (idempotent; at most one mark per completed session):
+Daily command (idempotent; at most one mark per completed session). While no version is active it attempts the
+one-time freeze from the latest completed close instead, and waits (writing nothing) if provider data are incomplete:
     python -B honest-test/india_forward_v4_paper.py
-One-time freeze (refuses if a version is already active):
+Explicit one-time freeze (refuses if a version is already active):
     python -B honest-test/india_forward_v4_paper.py --freeze
 """
 
@@ -75,7 +76,8 @@ DESIGNS = {
     },
     "rebalance": "Last official trading-session close of each calendar month; fill at the next session open.",
     "initial": "Freeze uses the latest completed official close; all three accounts first fill at the open of the "
-               "first session after that close whose open is after the freeze time.",
+               "first session after that close whose open is after the freeze time. While no version is active, "
+               "the daily command attempts this freeze and writes nothing if provider data are incomplete.",
     "sessions": "Each run processes only the latest completed official session (one ledger row per session). "
                 "Orders are timestamped after data download and fill only at the open of a session that starts "
                 "after that time; later opens if a run is late. Missed sessions are never backfilled; marks chain "
@@ -531,15 +533,31 @@ def export(db, directory, manifest):
 
 
 def freeze(now):
-    active_path = OUTPUT / "active.json"
+    """Create the single V4 version; returns ``waiting_for_data`` (writing no ledger) if data are incomplete."""
+    active_path, lock = OUTPUT / "active.json", OUTPUT / "freeze.lock"
     if active_path.exists():
         raise ValueError("An active V4 version already exists; never overwrite or reset a forward ledger.")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    try:
+        lock.open("x").close()
+    except FileExistsError as exc:
+        raise ValueError(f"Another freeze is in progress ({lock}); remove it only if no run is active.") from exc
+    try:
+        return _freeze(now, active_path)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _freeze(now, active_path):
     holidays, calendar = official_calendar(now)
     session = latest_completed_session(now, holidays)
     try:
         bundle = data_bundle(now, session, holidays=holidays)
     except DataNotReady as exc:
-        raise ValueError(f"Cannot freeze yet: {exc}") from exc
+        return {"status": "waiting_for_data", "action": "freeze", "date": str(session), "reason": str(exc),
+                "note": "No ledger written; the next run retries the freeze."}
+    if active_path.exists():
+        raise ValueError("An active V4 version appeared during the freeze; never overwrite a forward ledger.")
     seed, seed_info = load_seed(bundle["date"])
     now = datetime.now(UTC)
     config = {**DESIGNS, "freeze_at_ist": now.astimezone(scan.IST).isoformat(),
@@ -581,8 +599,8 @@ def freeze(now):
     return {"status": "frozen", "version": version, "sha256": digest, "decision_close": bundle["date"],
             "first_fill": state["pending"]["fill_date"], "v4_decision": decision,
             "v0_control_names": sorted(state["pending"]["weights"][V0]),
-            "data_issues": {"non_required_fetch_failures": len(bundle["data_issues"]["non_required_fetch_failures"]),
-                            "refreshed_stale_histories": len(bundle["data_issues"]["refreshed_stale_histories"])}}
+            "data_issues": {key: len(bundle.get("data_issues", {}).get(key, []))
+                            for key in ("non_required_fetch_failures", "refreshed_stale_histories")}}
 
 
 def connect(directory):
@@ -591,6 +609,8 @@ def connect(directory):
 
 def run(now=None):
     now = now or datetime.now(UTC)
+    if not (OUTPUT / "active.json").exists():
+        return freeze(now)
     active = json.loads((OUTPUT / "active.json").read_text())
     directory = OUTPUT / "versions" / active["version"]
     manifest = json.loads((directory / "manifest.json").read_text())

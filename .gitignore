@@ -16,6 +16,7 @@ __pycache__/
 /honest-test/india-forward/errors/
 /honest-test/india-forward-v4/calendars/
 /honest-test/india-forward-v4/errors/
+/honest-test/india-forward-v4/freeze.lock
 /honest-test/us-forward/calendars/
 /honest-test/us-forward/errors/
 .coverage

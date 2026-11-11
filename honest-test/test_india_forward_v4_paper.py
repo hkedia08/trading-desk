@@ -249,3 +249,31 @@ def test_missing_provider_closes_on_decision_session_wait_instead_of_failing(mon
         broken[s] = good[s]
     result = v4.data_bundle(ist("2026-11-12T02:30:00"), day.date(), holidays=HOLIDAYS)
     assert result["date"] == "2026-11-11" and len(result["data_issues"]["refreshed_stale_histories"]) == 4
+
+def test_daily_command_freezes_once_and_waits_without_writing_when_data_incomplete(tmp_path, monkeypatch):
+    monkeypatch.setattr(v4, "OUTPUT", tmp_path)
+    monkeypatch.setattr(v4, "official_calendar", lambda now: (HOLIDAYS, {}))
+    ready = {"ok": False}
+
+    def fake_bundle(now, session, required=(), holidays=None):
+        if not ready["ok"]:
+            raise v4.DataNotReady("Yahoo has no close")
+        return bundle(str(session))
+
+    monkeypatch.setattr(v4, "data_bundle", fake_bundle)
+    waiting = v4.run(ist("2026-11-12T03:00:00"))
+    assert waiting["status"] == "waiting_for_data" and waiting["action"] == "freeze"
+    assert not (tmp_path / "active.json").exists() and not (tmp_path / "versions").exists()
+    assert not (tmp_path / "freeze.lock").exists()
+    ready["ok"] = True
+    (tmp_path / "freeze.lock").touch()
+    with pytest.raises(ValueError, match="Another freeze"):
+        v4.run(ist("2026-11-12T04:00:00"))
+    (tmp_path / "freeze.lock").unlink()
+    frozen = v4.run(ist("2026-11-12T05:00:00"))
+    assert frozen["status"] == "frozen" and frozen["decision_close"] == "2026-11-11"
+    assert len(frozen["v0_control_names"]) == 30 and not (tmp_path / "freeze.lock").exists()
+    assert v4.run(ist("2026-11-12T06:00:00"))["status"] == "skip"
+    with pytest.raises(ValueError, match="already exists"):
+        v4.freeze(ist("2026-11-12T06:00:00"))
+    assert len(list((tmp_path / "versions").iterdir())) == 1

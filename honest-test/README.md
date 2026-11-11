@@ -1272,10 +1272,12 @@ observation of an already-counted trial, so the DSR count stays at 106.
   regime. The ledger is pre-tax: no capital-gains tax is deducted.
 * Each run processes only the **latest completed official session** and records at most one row per session.
   Orders fill at the first open after they were saved. A missed run never backfills trades. If the
-  bhavcopy is not published yet, the run returns `waiting_for_data` and writes nothing.
+  bhavcopy is not published yet, or Yahoo lacks the session close for more than 10% of the top-200, the
+  run returns `waiting_for_data` and writes nothing. While no version is active, the same command attempts
+  the one-time freeze (from the latest completed close) and likewise waits if data are incomplete.
 
 ```powershell
-.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py           # daily / every 6 h, idempotent
-.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py --freeze  # one-time; refuses if active
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py           # every 6 h, idempotent; auto-freezes once
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py --freeze  # explicit freeze; refuses if active
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_india_forward_v4_paper.py
 ```
