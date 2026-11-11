@@ -554,9 +554,34 @@ def step_reconcile(ctx: RunContext) -> dict[str, Any]:
     ctx.summary["reconcile"] = "ok" if result.ok else f"{len(result.breaks)} breaks"
     if not result.ok:
         ctx.alerts.reconcile_break(market=ctx.market.value, run_id=ctx.run_id, breaks=result.breaks)
+        halt_on_reconcile_break(ctx, result.breaks)
         if ctx.artifacts.get("abort_on_reconcile_break", True):
             raise ReconcileBreakError("; ".join(result.breaks) or "reconciliation failed")
     return {"ok": result.ok, "breaks": list(result.breaks)}
+
+
+def halt_on_reconcile_break(ctx: RunContext, breaks: Sequence[str]) -> None:
+    """Engage the (latching) kill switch on any reconciliation break; releasing it stays manual.
+
+    Our records and the broker disagree, so no further orders may be planned on top of them: the switch
+    blocks every later session and the always-run enforcement step cancels open orders.
+    """
+    detail = "; ".join(breaks) or "reconciliation failed"
+    reason = (f"reconciliation break {ctx.market.value} session {ctx.session_date} (run {ctx.run_id}): "
+              f"{detail[:400]}. Reconcile with the broker, then release the kill switch manually")
+    try:
+        if ctx.kill_switch.is_active():
+            ctx.summary["kill_switch"] = "already engaged"
+            return
+        ctx.kill_switch.engage(reason, actor="reconciliation")
+    except Exception as exc:
+        log.exception("could not engage the kill switch after a reconciliation break")
+        ctx.alerts.failure(market=ctx.market.value, run_id=ctx.run_id, step="reconcile (engage kill switch)",
+                           error=exc, session_date=ctx.session_date)
+        return
+    ctx.summary["kill_switch"] = "engaged by reconciliation break"
+    ctx.alerts.kill_switch(active=True, reason=reason, actor="reconciliation", market=ctx.market.value,
+                           run_id=ctx.run_id)
 
 
 def step_report(ctx: RunContext) -> dict[str, Any]:

@@ -282,7 +282,7 @@ recovery. Inspect with `maintenance --list` or `status`; run one now with
 | Job | Cadence | What it does |
 |---|---|---|
 | `missed_runs` | hourly | For each market, any session (since the first check) whose whole run window passed with no recorded run -> one WARNING "missed run for <market> <session> (machine asleep/off?) - not traded; next session will rebalance per schedule". Never trades. |
-| `backup` | daily | Verified backup of state/logs/`paths.backup_extra`/`.env` with retention (`[backup] keep_last`, `max_age_days`), copied and re-verified in `[backup] secondary_dir`; failure alerts. |
+| `backup` | daily | Verified backup of state/logs/`paths.backup_extra` (`.env` only if `include_env_file`) with retention (`[backup] keep_last`, `max_age_days`, hard cap `max_archives`), copied and re-verified in `[backup] secondary_dir`; failure alerts. |
 | `disk_space` | daily | WARNING when the `var/` volume has less than `[health] min_free_gb` (2) free. |
 | `daily_heartbeat` | daily | INFO "still alive" summary: last/next run per market, kill switch, free disk. |
 | calendar / rate jobs | per module | Calendar sync and rate-staleness checks owned by the data/reference packages. |
@@ -409,7 +409,7 @@ to the other read-only commands (`status`, `schedule`, `health`, `report`,
 | "after order submission" alert | Orders went out but a later step failed. Do **not** blindly re-run: `reconcile --market M`, compare with the broker, then `run-daily --market M --force` only if a rebalance is still needed. |
 | `blocked` by data quality | Inspect issues in alert/dashboard; refresh data; re-run. Do not `--force` past bad data. |
 | `in_progress` but the process died | Wait for `locks.stale_after_minutes` or confirm the PID is gone; the next trigger marks it `abandoned`. |
-| Reconciliation breaks | Engage kill switch; compare broker statement with positions; fix ledger via OMS tools; `reconcile --market M` until clean; release. |
+| Reconciliation breaks | The run engages the kill switch automatically (reason lists the breaks; CRITICAL alert) and every later session is blocked. Compare broker statement with positions; fix ledger via OMS tools; `reconcile --market M` until clean; then release the kill switch manually. |
 | Missed run (machine off) | Within the catch-up window the next tick runs it automatically. After the window you get one "missed run" alert and nothing is traded; usually do nothing (the next session rebalances). To trade it anyway: `run-daily --market M --date YYYY-MM-DD --force` (consider `--dry-run` first). |
 | Maintenance job failing | `maintenance --list` / `status` show the error; fix, then `maintenance --job NAME`. |
 | Corrupted/lost state | Stop and disable the `Tick` and `Dashboard` scheduled tasks, engage kill switch, `restore <archive> --target <staging dir>`, inspect, then copy into `var/<env>/state` (or restore there with `--overwrite`); `reconcile`; re-enable the tasks; release. |
@@ -434,15 +434,16 @@ run reports `blocked` instead of failing mid-way.
 
 `backup` writes `var/backups/trading-backup-<env>-<UTC>.zip` with SQLite files
 copied via the online backup API, a SHA-256 manifest verified on creation, and
-retention (`backup.keep_last` newest always kept; older than
-`backup.max_age_days` pruned). Runs daily as the `backup` maintenance job of the
+retention (`backup.keep_last` newest kept unless over the cap; older than
+`backup.max_age_days` pruned; **hard cap** `backup.max_archives = 30` per
+location, primary and secondary, whatever their age). Runs daily as the `backup` maintenance job of the
 tick (no separate task/timer); `backup` / `maintenance --job backup` run it now.
 
 **Contents:** `var/<env>/state` (OMS/broker/risk/ops ledgers, calendars,
-universes, reference data), `var/<env>/logs`, the alert log,
+universes, reference data), `var/<env>/logs`, the alert log and
 `paths.backup_extra` (default: the frozen research forward ledgers
-`honest-test/india-forward` and `honest-test/us-forward`) and `<home>/.env` if
-present (`[backup] include_env_file`). Re-creatable caches (`__pycache__`,
+`honest-test/india-forward` and `honest-test/us-forward`). `<home>/.env` is
+**not** included unless `[backup] include_env_file = true`. Re-creatable caches (`__pycache__`,
 `.pytest_cache`, `*-cache`/`*_cache` directories, `*.pyc`, SQLite WAL/SHM,
 lock and temp files) are excluded.
 
@@ -459,7 +460,8 @@ the drive is back. `backup --no-secondary` skips
 the copy for one run; `secondary_dir = ""` disables it.
 
 A folder in your profile protects against a deleted/corrupted repo, not against a
-failed disk. If a second physical drive (or a USB disk that stays plugged in) is
+failed disk. **Current setup: the secondary copy is on the same drive (C:) as the
+repo**; moving it to a USB disk or a cloud-synced folder is a planned follow-up. If a second physical drive (or a USB disk that stays plugged in) is
 available, point the copy there, e.g. in your user config file (`TS_CONFIG_FILE` / `--config`):
 
 ```toml
@@ -473,10 +475,10 @@ assign a fixed letter to a USB disk). Docker and the systemd units disable the
 copy by default (container HOME is temporary; `ProtectHome=true`): mount/allow a
 path and set `TS__BACKUP__SECONDARY_DIR` to enable it there.
 
-> **Backups may contain secrets.** `.env` (API keys, SMTP passwords, webhook
-> URLs) is included when present, and logs/state can contain account ids. Keep
+> **Backups may contain secrets.** `.env` is excluded by default (secrets live in
+> the OS keyring); `include_env_file = true` adds it. Logs/state can contain account ids. Keep
 > `var/backups` and the secondary folder private (not in a synced/shared folder
-> unless you trust it); set `include_env_file = false` to leave `.env` out.
+> unless you trust it).
 
 **Restore** into an empty directory, then copy back what you need:
 `python -m trading_system restore <archive.zip> --target <dir>` (checksums are

@@ -43,7 +43,7 @@ from trading_system.oms import OmsStore, OrderManager
 from trading_system.oms.statement import plan_date_of
 from trading_system.ops.components import Components, ComponentsUnavailableError
 from trading_system.ops.config import Settings
-from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_config
+from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_config, session_hours_from_calendars
 from trading_system.risk.config import RiskConfig
 
 from .completion import FractionalCompletion, latest_plan_skips
@@ -151,8 +151,11 @@ class MarketPaths:
 
 
 def build_risk_engine(app: MarketAppConfig, settings: Settings, paths: MarketPaths, *, provider: Any,
-                      clock: Callable[[], datetime]) -> DefaultRiskEngine:
-    """Risk engine whose kill switch IS the system kill switch (``settings.paths.kill_switch_file``)."""
+                      clock: Callable[[], datetime], calendars: Any = None) -> DefaultRiskEngine:
+    """Risk engine whose kill switch IS the system kill switch (``settings.paths.kill_switch_file``).
+
+    ``calendars`` (``{Market: ExchangeCalendar}``): the same exchange calendars the scheduler and the paper
+    replay use, so special sessions (weekend Budget days, Muhurat) and early closes agree everywhere."""
     base = load_config(app.risk_config)
     if TradingMode.LIVE in base.allowed_modes:
         raise ValueError(f"{app.risk_config}: LIVE must not be an allowed mode in packaged/paper risk configs")
@@ -165,7 +168,9 @@ def build_risk_engine(app: MarketAppConfig, settings: Settings, paths: MarketPat
     )
     paths.risk_dir.mkdir(parents=True, exist_ok=True)
     config = RiskConfig.model_validate(data)
-    return DefaultRiskEngine(config, trading_day=calendar_from_provider(provider), clock=clock)
+    return DefaultRiskEngine(config, trading_day=calendar_from_provider(provider),
+                             session_hours=session_hours_from_calendars(calendars) if calendars else None,
+                             clock=clock)
 
 
 def _user_app_config(settings: Settings) -> str | None:
@@ -454,7 +459,8 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
 
     gated = RunCachedProvider(reconciled)
     provider: Any = TieredProvider(gated, scan, important) if scan is not None else gated
-    risk = build_risk_engine(app, settings, paths, provider=gated, clock=clock)
+    risk = build_risk_engine(app, settings, paths, provider=gated, clock=clock,
+                             calendars=calendars if isinstance(calendars, Mapping) else None)
     oms = OrderManager(broker, risk, OmsStore(paths.oms_db, clock=clock), audit, planner_config=app.planner,
                        cash_tolerance=app.cash_tolerance, clock=clock, tag=app.strategy_id)
     prices = SafePriceSource(gated)

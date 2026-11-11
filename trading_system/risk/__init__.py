@@ -14,7 +14,7 @@ from .config import ConfigError, RiskConfig, config_json_schema, load_config, pa
 from .engine import DefaultRiskEngine, instrument_key, lookup_price
 from .kill_switch import KillSwitch, KillSwitchError, KillSwitchStatus
 from .lrs import LRSCheck, LRSConfig, LRSLedger, LRSLedgerError, LRSLimitError, LRSSummary, Remittance
-from .market_hours import MarketClock, calendar_from_provider
+from .market_hours import MarketClock, calendar_from_provider, session_hours_from_calendars
 from .portfolio import PortfolioRiskStatus, vol_target_scale
 from .state import RiskStateError, RiskStateStore
 
@@ -23,6 +23,6 @@ __all__ = [
     "KillSwitchStatus", "LRSCheck", "LRSConfig", "LRSLedger", "LRSLedgerError", "LRSLimitError",
     "LRSSummary", "MarketClock", "PortfolioRiskStatus", "Remittance", "RiskAuditLog", "RiskConfig",
     "RiskStateError", "RiskStateStore", "calendar_from_provider", "config_json_schema",
-    "instrument_key", "load_config", "lookup_price", "parse_config", "verify_audit_log",
-    "vol_target_scale",
+    "instrument_key", "load_config", "lookup_price", "parse_config", "session_hours_from_calendars",
+    "verify_audit_log", "vol_target_scale",
 ]

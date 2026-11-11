@@ -109,13 +109,16 @@ url_secret = "TS_WEBHOOK_URL"
 [backup]
 keep_last = 14
 max_age_days = 90
+# Hard cap: never more than this many archives per location (primary and secondary), whatever their age.
+max_archives = 30
 # Second local copy of every verified archive (no cloud): a folder outside the repo, ideally on another
 # physical drive (e.g. "D:/TradingSystemBackups" or "E:/TradingSystemBackups"). "~" and %VARS% expand;
 # archives go to <secondary_dir>/<environment>/<repo folder>-<path hash>/ with the same retention.
-# "" disables the copy.
+# "" disables the copy. NOTE: the default is on the same drive as the repo (protects against a deleted
+# or corrupted checkout, not a failed disk); move it to a USB/second drive or cloud-synced folder later.
 secondary_dir = "~/TradingSystemBackups"
-# Include <home>/.env when present. Backups may then contain secrets: keep the folders private.
-include_env_file = true
+# Include <home>/.env (secrets) in archives. Off by default: secrets live in the OS keyring.
+include_env_file = false
 
 [secrets]
 use_keyring = true

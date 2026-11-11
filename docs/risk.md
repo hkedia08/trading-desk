@@ -166,7 +166,7 @@ allowed and anything beyond it is rejected; each boundary has a test.
 | Cash (sizing) | buys | `cash_buffer_pct`, `markets.<M>.fees` | `notional + est. fees ≤ cash − reserved − buffer × equity` |
 | Strategy allocation (sizing) | buys | `strategies.allocations` | `(strategy book value + pending + order) ≤ allocation × equity` |
 | Sector (sizing) | buys | `portfolio.sectors` | `(sector value + pending + order) / equity ≤ max_sector_weight` (or `max_unclassified_weight` for unmapped symbols) |
-| Min notional | final qty | `markets.<M>.min_order_notional` | `notional ≥ floor` |
+| Min notional | final qty | `markets.<M>.min_order_notional` | `notional ≥ floor`, except a sell that (with pending sells) closes the whole position |
 
 Sizing price: the limit price for LIMIT orders; for MARKET/MOO buys the
 reference price × (1 + `market_order_price_buffer_pct`); for MARKET/MOO sells
@@ -347,9 +347,12 @@ LRS behaviour are tested separately.
   deposits/withdrawals — pin start-of-day equity and expect HWM to rise after
   a deposit.
 - Exchange holidays come from `markets.<M>.holidays` and/or the injected
-  `trading_day` hook (e.g. the data package's calendar). Special sessions
-  (muhurat trading, half days) need the hook; session times are fixed per
-  market in config.
+  `trading_day` hook (e.g. the data package's calendar). With the hook, the
+  calendar also decides weekends, so a weekend special session (Budget-day
+  Saturday/Sunday, Muhurat) is a trading day for the MOO window and for
+  per-session order/turnover counts, as in the scheduler and the paper replay.
+  Session times come from the optional `session_hours` hook (the app passes the
+  exchange calendars: special-session hours, early closes), else from config.
 - Account-level controls (daily loss, drawdown) use risk days
   (`portfolio.day_boundary`); order-count and turnover limits use each
   exchange's local session day.

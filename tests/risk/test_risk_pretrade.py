@@ -188,6 +188,35 @@ def test_trading_day_hook_is_consulted():
     assert not d.approved and calls and calls[0] == (Market.IN, date(2026, 11, 9))
 
 
+def test_weekend_special_session_follows_the_exchange_calendar():
+    from datetime import time
+
+    from trading_system.risk import MarketClock
+
+    saturday = date(2026, 11, 7)
+    cfg = Env().config.markets[Market.IN]
+
+    def calendar(market: Market, d: date) -> bool:
+        return d.weekday() < 5 or d == saturday  # e.g. a Budget-day Saturday session
+
+    def hours(market: Market, d: date) -> tuple[time, time] | None:
+        return (time(14, 20), time(16, 15)) if d == saturday else None
+
+    friday_evening = _at(2026, 11, 6, 13, 30)  # 19:00 IST
+    plain = MarketClock(Market.IN, cfg)
+    assert not plain.is_trading_day(saturday)  # no calendar: configured weekdays only
+    assert plain.next_open(friday_evening).date() == date(2026, 11, 9)
+    clock = MarketClock(Market.IN, cfg, calendar, hours)
+    assert clock.is_trading_day(saturday) and not clock.is_trading_day(date(2026, 11, 8))
+    # MOO orders now book against the session the paper replay will fill them in, at its real hours
+    assert clock.next_open(friday_evening) == datetime(2026, 11, 7, 14, 20, tzinfo=clock.tz)
+    assert clock.in_session(_at(2026, 11, 7, 9, 0)) and not clock.in_session(_at(2026, 11, 7, 4, 0))
+    assert MarketClock(Market.IN, cfg, calendar).session(saturday)[0].time() == cfg.session_open
+    # a configured holiday still closes the day whatever the calendar says
+    closed = cfg.model_copy(update={"holidays": [saturday]})
+    assert not MarketClock(Market.IN, closed, calendar, hours).is_trading_day(saturday)
+
+
 def test_enforce_hours_disabled():
     late = _at(2026, 11, 9, 16, 30)
     env = Env({"markets": {"IN": {"enforce_hours": False}}}, now=late)
@@ -703,6 +732,31 @@ def test_max_positions_counts_pending_new_buys():
 def test_min_order_notional(qty, ok):
     env = Env({"markets": {"IN": {"min_order_notional": "1000"}}})
     assert env.check(env.order(qty=qty)).approved is ok
+
+
+@pytest.mark.parametrize("held,qty,ok", [(5, 5, True), (5, 4, False), (1, 1, True)])
+def test_min_order_notional_exempts_full_exit_sells(held, qty, ok):
+    # approved rule change: selling the entire position is never stranded by the minimum order size
+    env = Env({"markets": {"IN": {"min_order_notional": "1000"}}})
+    acct = env.account(cash=1_000_000 - 100 * held, positions=(position(INFY, held),))
+    d = env.check(env.order(qty=qty, side=Side.SELL), acct)
+    assert d.approved is ok
+    if not ok:
+        assert "min notional" in reasons_text(d)
+
+
+def test_min_order_notional_full_exit_counts_pending_sells():
+    env = Env({"markets": {"IN": {"min_order_notional": "300"}}})
+    acct = env.account(cash=999_500, positions=(position(INFY, 5),))
+    assert env.check(env.order(qty=3, side=Side.SELL), acct).approved          # 300: meets the minimum
+    assert env.check(env.order(qty=2, side=Side.SELL), acct).approved          # 200: closes the rest
+
+
+def test_min_order_notional_still_applies_to_small_buys_and_partial_sells():
+    env = Env({"markets": {"IN": {"min_order_notional": "1000"}}})
+    acct = env.account(cash=999_000, positions=(position(INFY, 10),))
+    assert "min notional" in reasons_text(env.check(env.order(qty=9, side=Side.SELL), acct))
+    assert "min notional" in reasons_text(env.check(env.order(qty=1), acct))
 
 
 US_OPEN = _at(2026, 11, 9, 15, 0)

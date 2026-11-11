@@ -80,7 +80,8 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     files = set(manifest["files"])  # type: ignore[arg-type]
     assert {"var/paper/state/markets/IN/oms.sqlite", "var/paper/state/markets/IN/oms_audit.jsonl",
             "var/paper/logs/trading-system.jsonl", "honest-test/india-forward/ledger.csv",
-            "honest-test/us-forward/reports/summary.md", ".env"} <= files
+            "honest-test/us-forward/reports/summary.md"} <= files
+    assert ".env" not in files  # secrets are never archived by default
     assert not [f for f in files if "cache" in f.lower() or f.endswith(".pyc")], files
 
     target = tmp_path / "restore"
@@ -89,7 +90,7 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     restored = sqlite3.connect(target / "var/paper/state/markets/IN/oms.sqlite")
     assert restored.execute("SELECT id FROM runs").fetchall() == [("daily-IN-1",)]
     restored.close()
-    for rel in ("honest-test/us-forward/ledger.csv", ".env", "var/paper/state/markets/IN/oms_audit.jsonl"):
+    for rel in ("honest-test/us-forward/ledger.csv", "var/paper/state/markets/IN/oms_audit.jsonl"):
         assert hashlib.sha256((target / rel).read_bytes()).digest() == \
             hashlib.sha256((home / rel).read_bytes()).digest()
 
@@ -113,12 +114,29 @@ def test_secondary_retention_and_disable(tmp_path: Path) -> None:
     assert backup_settings(off, now=datetime.now(UTC) + timedelta(minutes=1)).secondary is None
 
 
-def test_env_file_can_be_excluded_and_is_optional(tmp_path: Path) -> None:
+def test_archive_count_is_hard_capped_in_both_locations(tmp_path: Path) -> None:
     home = _home(tmp_path)
-    settings = _settings(home, tmp_path / "s", TS__BACKUP__INCLUDE_ENV_FILE="false")
-    assert home / ".env" not in backup_sources(settings)
-    (home / ".env").unlink()
+    settings = _settings(home, tmp_path / "second", TS__BACKUP__MAX_ARCHIVES="3")
+    assert settings.backup_max_archives == 3 and settings.backup_keep_last == 14
+    base = datetime.now(UTC) - timedelta(hours=5)
+    for i in range(5):  # all young and within keep_last: only the cap prunes them
+        when = base + timedelta(hours=i)
+        res = backup_settings(settings, now=when)
+        ts = when.timestamp()
+        os.utime(res.archive, (ts, ts))
+        os.utime(res.secondary, (ts, ts))  # type: ignore[arg-type]
+    for where in (settings.paths.backup_dir, secondary_dir(settings)):
+        kept = list_backups(where)  # type: ignore[arg-type]
+        assert len(kept) == 3 and kept[0].name == res.archive.name
+    assert load_settings("paper", environ=base_env(home)).backup_max_archives == 30
+
+
+def test_env_file_is_excluded_by_default_and_optional(tmp_path: Path) -> None:
+    home = _home(tmp_path)
     assert home / ".env" not in backup_sources(_settings(home, tmp_path / "s"))
+    assert home / ".env" in backup_sources(_settings(home, tmp_path / "s", TS__BACKUP__INCLUDE_ENV_FILE="true"))
+    (home / ".env").unlink()
+    assert home / ".env" not in backup_sources(_settings(home, tmp_path / "s", TS__BACKUP__INCLUDE_ENV_FILE="true"))
 
 
 def test_secondary_inside_a_backed_up_folder_is_not_backed_up_recursively(tmp_path: Path) -> None:

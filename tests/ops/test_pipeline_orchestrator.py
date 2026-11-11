@@ -191,7 +191,7 @@ def test_dry_run_sends_nothing(make_orchestrator: Any, store: StateStore) -> Non
     assert execute["status"] == "skipped" and "dry run" in execute["output"]
 
 
-def test_reconcile_break_fails_and_alerts(make_orchestrator: Any, notifier: MemoryNotifier) -> None:
+def test_reconcile_break_fails_and_alerts(make_orchestrator: Any, notifier: MemoryNotifier, kill_switch: Any) -> None:
     def factory(s: Settings, m: Market) -> Components:
         c = make_components(m)
         c.reconciler = BrokerReconciler(c.broker, breaks=["SPY qty 10 vs broker 9"])  # type: ignore[arg-type]
@@ -201,6 +201,14 @@ def test_reconcile_break_fails_and_alerts(make_orchestrator: Any, notifier: Memo
     assert out.status == FAILED and out.summary["failed_step"] == "reconcile"
     assert any("Reconciliation breaks" in t for t in titles(notifier))
     assert any("Run failed at step 'reconcile'" in t for t in titles(notifier))
+    # approved policy: a break latches the kill switch (reason recorded, alerted); release stays manual
+    state = kill_switch.state()
+    assert state.active and "reconciliation break IN" in (state.reason or "") and "SPY qty 10" in state.reason
+    assert out.summary["kill_switch"] == "engaged by reconciliation break"
+    assert any("Kill switch ENGAGED" in t for t in titles(notifier))
+    # the next session is blocked until an operator releases it
+    nxt = make_orchestrator(factory).run_daily(Market.IN, session_date=SESSION, force=True)
+    assert nxt.summary.get("orders_sent", 0) == 0 and nxt.summary["kill_switch"] == "already engaged"
 
 
 def test_broker_rejections_recorded(make_orchestrator: Any, store: StateStore) -> None:

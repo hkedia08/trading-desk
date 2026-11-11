@@ -257,6 +257,99 @@ def test_actions_applied_before_a_rename_are_not_applied_again_under_the_new_sym
     assert processor.process(D1) == {}
 
 
+class TruncatingBars(Bars):
+    """Like a real provider: a frame only carries events in ``[start - 7 days, end]``."""
+
+    def get_daily_bars(self, inst: Instrument, start: date, end: date) -> pd.DataFrame:
+        frame = super().get_daily_bars(inst, start, end)
+        frame.attrs["corporate_actions"] = [a for a in self.frames[inst.symbol].attrs["corporate_actions"]
+                                            if start - timedelta(days=7) <= a.ex_date <= end]
+        return frame
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_dividend_before_a_later_split_credits_the_as_traded_amount(tmp_path: Path, replay: bool) -> None:
+    broker = _paper(tmp_path)  # holds 10 STK since D0
+    oms = _oms(tmp_path, broker)
+    div_ex = date(2026, 3, 11)
+    frame = _frame([D0, div_ex, D1], 50.0)
+    # Fetched after the 2:1 split ex D1: Yahoo states the dividend per post-split share (2.0 per old share).
+    frame.attrs["corporate_actions"] = [CorporateAction("STK", div_ex, DIVIDEND, 1.0, "yahoo"),
+                                        CorporateAction("STK", D1, SPLIT, 2.0, "yahoo")]
+    guard, _ = _guard(tmp_path, broker)
+    processor = CorporateActionProcessor(oms, TruncatingBars({"STK": frame, "NIFTYBEES": _frame([D0, D1], 250.0)}),
+                                         market=Market.IN, guard=guard)
+    cash = broker.get_account().cash
+    if replay:  # catch-up: the missed div_ex session is replayed first, the split day settled after it
+        first = processor.process(div_ex, latest=D1)
+        assert [a["kind"] for a in first["actions"]] == ["dividend"]
+    processor.process(D1)
+    assert broker.get_account().cash - cash == Decimal("20")  # 10 old shares x 2.0, not 10 x 1.0
+    assert {p.instrument.symbol: p.quantity for p in broker.get_account().positions}["STK"] == 20
+    assert oms.reconcile().ok
+    assert "actions" not in processor.process(D1)
+
+
+def _oms(tmp_path: Path, broker: PaperBroker) -> Any:
+    from trading_system.broker.audit import AuditLog
+    from trading_system.oms import OmsStore, OrderManager
+
+    class Risk:
+        def kill_switch_active(self) -> bool:
+            return False
+
+    oms = OrderManager(cast(Any, broker), cast(Any, Risk()), OmsStore(tmp_path / "oms.sqlite"),
+                       AuditLog(tmp_path / "audit.jsonl"))
+    oms.initialize_ledger()
+    return oms
+
+
+def test_replayed_dividend_fails_closed_when_later_events_are_unknown(tmp_path: Path) -> None:
+    broker = _paper(tmp_path)
+    div_ex = date(2026, 3, 11)
+    frame = _frame([D0, div_ex], 50.0)
+    frame.attrs["corporate_actions"] = [CorporateAction("STK", div_ex, DIVIDEND, 1.0, "yahoo")]
+
+    class NoLaterEvents(TruncatingBars):
+        def get_daily_bars(self, inst: Instrument, start: date, end: date) -> pd.DataFrame:
+            if end > div_ex:
+                raise DataUnavailableError("down")
+            return super().get_daily_bars(inst, start, end)
+
+    guard, _ = _guard(tmp_path, broker)
+    processor = CorporateActionProcessor(_oms(tmp_path, broker),
+                                         NoLaterEvents({"STK": frame, "NIFTYBEES": _frame([D0], 250.0)}),
+                                         market=Market.IN, guard=guard)
+    cash = broker.get_account().cash
+    with pytest.raises(CorporateActionsUnknownError, match="dividend"):
+        processor.process(div_ex, latest=D1)  # fail closed: the settle is retried, never credited late
+    assert broker.get_account().cash == cash and broker.adjustments() == []
+
+
+def test_dividend_retry_after_a_partial_failure_books_the_broker_amount_in_the_oms(tmp_path: Path) -> None:
+    broker = _paper(tmp_path)
+    oms = _oms(tmp_path, broker)
+    div_ex = date(2026, 3, 11)
+    frame = _frame([D0, div_ex, D1], 50.0)
+    frame.attrs["corporate_actions"] = [CorporateAction("STK", div_ex, DIVIDEND, 1.0, "yahoo"),
+                                        CorporateAction("STK", D1, SPLIT, 2.0, "yahoo")]
+    guard, _ = _guard(tmp_path, broker)
+    processor = CorporateActionProcessor(oms, TruncatingBars({"STK": frame, "NIFTYBEES": _frame([D0, D1], 250.0)}),
+                                         market=Market.IN, guard=guard)
+    real = oms.apply_cash_dividend
+
+    def crash(*_: Any) -> None:
+        raise RuntimeError("database is locked")
+
+    oms.apply_cash_dividend = crash  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        processor.process(div_ex, latest=D1)  # broker credited, OMS ledger not
+    oms.apply_cash_dividend = real  # type: ignore[method-assign]
+    processor.process(div_ex, latest=D1)  # the retried replay
+    processor.process(D1)
+    assert oms.reconcile().ok  # the OMS ledger booked 2.0/share, exactly like the broker
+
+
 def test_settle_fails_closed_when_a_holdings_source_has_no_corporate_action_feed(tmp_path: Path) -> None:
     broker = _paper(tmp_path)
 

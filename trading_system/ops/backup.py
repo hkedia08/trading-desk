@@ -192,18 +192,21 @@ def list_backups(dest_dir: Path) -> list[Path]:
     return sorted(dest_dir.glob(f"{PREFIX}-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
 
 
-def prune_backups(dest_dir: Path, *, keep_last: int, max_age_days: int, now: datetime | None = None) -> list[Path]:
-    """Delete archives beyond ``keep_last`` that are also older than ``max_age_days``.
-
-    The newest ``keep_last`` archives are always kept regardless of age.
+def prune_backups(dest_dir: Path, *, keep_last: int, max_age_days: int, now: datetime | None = None,
+                  max_archives: int | None = None) -> list[Path]:
+    """Delete archives beyond ``keep_last`` that are also older than ``max_age_days``, then every archive
+    beyond the newest ``max_archives`` regardless of age (a hard cap that wins over ``keep_last``).
     """
     if keep_last < 1:
         raise ValueError("keep_last must be >= 1")
+    if max_archives is not None and max_archives < 1:
+        raise ValueError("max_archives must be >= 1")
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=max_age_days)
     removed = []
-    for p in list_backups(dest_dir)[keep_last:]:
-        if datetime.fromtimestamp(p.stat().st_mtime, UTC) < cutoff:
+    for i, p in enumerate(list_backups(dest_dir)):
+        over_cap = max_archives is not None and i >= max_archives
+        if over_cap or (i >= keep_last and datetime.fromtimestamp(p.stat().st_mtime, UTC) < cutoff):
             p.unlink()
             removed.append(p)
     return removed
@@ -331,28 +334,29 @@ def restore_backup(archive: Path, target: Path, *, overwrite: bool = False, now:
 
 def run_backup(sources: Sequence[Path], dest_dir: Path, *, keep_last: int, max_age_days: int,
                home: Path | None = None, label: str = "", now: datetime | None = None,
-               exclude: Sequence[Path] = ()) -> BackupResult:
+               exclude: Sequence[Path] = (), max_archives: int | None = None) -> BackupResult:
     archive = create_backup(sources, dest_dir, home=home, now=now, label=label, exclude=exclude)
     manifest = verify_backup(archive)
-    pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
+    pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now,
+                           max_archives=max_archives)
     return BackupResult(archive, len(dict(manifest["files"])), archive.stat().st_size,  # type: ignore[call-overload]
                         tuple(pruned))
 
 
 def backup_sources(settings: Any) -> list[Path]:
     """What a configured backup contains: state, logs, ``paths.backup_extra`` (default: the research forward
-    ledgers), the alert log and ``<home>/.env`` if present (``[backup] include_env_file``)."""
+    ledgers), the alert log and, only if ``[backup] include_env_file = true``, ``<home>/.env``."""
     sources = [settings.paths.state_dir, settings.paths.log_dir, *settings.paths.backup_extra]
     if settings.notifications.file_path.exists():
         sources.append(settings.notifications.file_path)
     env_file = settings.paths.home / ".env"
-    if getattr(settings, "backup_include_env_file", True) and env_file.is_file():
+    if getattr(settings, "backup_include_env_file", False) and env_file.is_file():
         sources.append(env_file)
     return sources
 
 
 def copy_to_secondary(archive: Path, dest_dir: Path, *, keep_last: int, max_age_days: int,
-                      now: datetime | None = None) -> tuple[Path, tuple[Path, ...]]:
+                      now: datetime | None = None, max_archives: int | None = None) -> tuple[Path, tuple[Path, ...]]:
     """Copy a verified archive to a second location, verify the copy, apply retention there."""
     dest_dir.mkdir(parents=True, exist_ok=True)
     prune_stale_tmp(dest_dir)
@@ -365,7 +369,8 @@ def copy_to_secondary(archive: Path, dest_dir: Path, *, keep_last: int, max_age_
     except BaseException:
         tmp.unlink(missing_ok=True)  # never leave a partial/bad copy behind (e.g. disk full)
         raise
-    pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now)
+    pruned = prune_backups(dest_dir, keep_last=keep_last, max_age_days=max_age_days, now=now,
+                           max_archives=max_archives)
     log.info("backup copied to secondary location", extra={"archive": str(target)})
     return target, tuple(pruned)
 
@@ -411,6 +416,7 @@ def backup_settings(settings: Any, *, dest: Path | None = None, keep_last: int |
     """
     keep = keep_last or settings.backup_keep_last
     age = max_age_days or settings.backup_max_age_days
+    cap = getattr(settings, "backup_max_archives", None)
     second = secondary_dir(settings) if secondary else None
     primary_dir = dest or settings.paths.backup_dir
     label = label or settings.environment
@@ -429,11 +435,12 @@ def backup_settings(settings: Any, *, dest: Path | None = None, keep_last: int |
     else:
         result = run_backup(backup_sources(settings), primary_dir, keep_last=keep, max_age_days=age,
                             home=settings.paths.home, label=label, now=now,
-                            exclude=[second] if second is not None else ())
+                            exclude=[second] if second is not None else (), max_archives=cap)
     if second is None:
         return result
     try:
-        copied, pruned = copy_to_secondary(result.archive, second, keep_last=keep, max_age_days=age, now=now)
+        copied, pruned = copy_to_secondary(result.archive, second, keep_last=keep, max_age_days=age, now=now,
+                                           max_archives=cap)
     except Exception as exc:
         raise BackupError(f"primary backup {result.archive} OK, but the copy to the secondary location {second} "
                           f"failed: {type(exc).__name__}: {exc}") from exc

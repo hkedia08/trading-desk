@@ -142,7 +142,7 @@ def check_disk_space(ctx: JobContext) -> Mapping[str, Any]:
         ctx.alerts.maintenance(
             "WARNING", f"Low disk space: {free_gb:.1f} GB free (threshold {threshold:g} GB)",
             f"Volume holding {settings.paths.state_dir} is nearly full. Old backups are pruned automatically "
-            f"([backup] keep_last/max_age_days); free space or lower the retention.",
+            f"([backup] keep_last/max_age_days, at most max_archives); free space or lower the retention.",
             details={"free_gb": round(free_gb, 2), "threshold_gb": threshold})
     return {"free_gb": round(free_gb, 2), "threshold_gb": threshold, "low": free_gb < threshold}
 
