@@ -2,7 +2,7 @@
 
 * SQLite: ``file:<path>?mode=ro`` URI, ``PRAGMA query_only = ON``, short busy timeout. A missing file is
   reported as missing (never created); a locked or corrupt database is reported, never retried in a loop.
-* JSON / JSONL / CSV / text: plain reads with size caps.
+* JSON / JSONL / CSV / text: plain reads with size caps (oversized JSONL keeps its newest rows).
 
 Every problem is recorded on an :class:`Issues` collector so pages can render partial data plus a
 clear banner instead of failing.
@@ -145,8 +145,31 @@ def read_json(path: Path, *, issues: Issues | None = None) -> Any:
         return None
 
 
+def _read_tail(path: Path, *, issues: Issues | None, limit: int) -> str | None:
+    """The last ``limit`` bytes (whole lines only): append-only logs keep their newest rows."""
+    try:
+        with path.open("rb") as fh:
+            size = fh.seek(0, 2)
+            if size <= limit:
+                fh.seek(0)
+                return fh.read().decode("utf-8", errors="replace")
+            fh.seek(size - limit - 1)
+            raw = fh.read(limit + 1)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        if issues is not None:
+            issues.add(path.name, f"cannot read: {exc}")
+        return None
+    cut = raw.find(b"\n")
+    raw = raw[cut + 1:] if cut >= 0 else b""  # the byte before the window tells whether line 1 is whole
+    if issues is not None:
+        issues.add(path.name, f"file larger than {limit // 1024} KiB; showing the newest rows only")
+    return raw.decode("utf-8", errors="replace")
+
+
 def read_jsonl(path: Path, *, issues: Issues | None = None, limit: int = MAX_TEXT_BYTES) -> list[dict[str, Any]]:
-    text = read_text(path, issues=issues, limit=limit)
+    text = _read_tail(path, issues=issues, limit=limit)
     if not text:
         return []
     out: list[dict[str, Any]] = []

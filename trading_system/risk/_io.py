@@ -16,6 +16,8 @@ from enum import Enum
 from pathlib import Path
 from typing import IO, Any
 
+from trading_system.core.fsutil import replace_with_retry
+
 
 def to_jsonable(value: Any) -> Any:
     if isinstance(value, Decimal):
@@ -49,7 +51,7 @@ def atomic_write_json(path: str | os.PathLike[str], payload: Any) -> None:
             json.dump(to_jsonable(payload), handle, indent=2, sort_keys=True, ensure_ascii=False)
             handle.flush()
             os.fsync(handle.fileno())
-        Path(tmp).replace(target)
+        replace_with_retry(tmp, target)
     except BaseException:
         try:
             Path(tmp).unlink()

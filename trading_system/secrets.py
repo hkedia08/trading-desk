@@ -1,7 +1,8 @@
 """Optional data-source secrets: environment first, then the OS keyring (Windows Credential Manager).
 
 Every value is optional: a missing secret only disables the source that needs it ("not configured").
-Values are never logged, printed, returned by :func:`status` or written to files by this module.
+Values are never logged, printed, returned by :func:`status` or written to files by this module; every
+value :func:`lookup` returns is registered with the log/alert redactor (:func:`note_secret_value`).
 
 | Name | Environment variable | Keyring (service ``trading_system``) | Used by |
 |---|---|---|---|
@@ -22,11 +23,33 @@ from __future__ import annotations
 
 import codecs
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 KEYRING_SERVICE = "trading_system"
+
+
+# Values shorter than this are not registered for redaction (they would mask common substrings).
+MIN_REDACT_LENGTH = 6
+_seen_values: set[str] = set()
+_listeners: list[Callable[[str], None]] = []
+
+
+def note_secret_value(value: str | None) -> None:
+    """Register a resolved secret value with the log/alert redactor (see :func:`on_secret_value`)."""
+    if not value or len(value) < MIN_REDACT_LENGTH or value in _seen_values:
+        return
+    _seen_values.add(value)
+    for callback in list(_listeners):
+        callback(value)
+
+
+def on_secret_value(callback: Callable[[str], None]) -> None:
+    """Call ``callback`` with every secret value resolved so far and from now on (used by logging_setup)."""
+    _listeners.append(callback)
+    for value in list(_seen_values):
+        callback(value)
 
 
 class SecretsError(RuntimeError):
@@ -138,12 +161,12 @@ def lookup(name: str, *, environ: Mapping[str, str] | None = None, use_keyring: 
     """The secret's value (environment variable first, then keyring), or ``None`` when not configured."""
     s = spec(name)
     value = (os.environ if environ is None else environ).get(s.env, "").strip()
-    if value:
-        return value
-    if use_keyring:
-        found = _from_keyring(s.keyring_key)
-        return found.strip() if found else None
-    return None
+    if not value and use_keyring:
+        value = (_from_keyring(s.keyring_key) or "").strip()
+    if not value:
+        return None
+    note_secret_value(value)
+    return value
 
 
 def status(name: str, *, environ: Mapping[str, str] | None = None, use_keyring: bool = True) -> dict[str, Any]:

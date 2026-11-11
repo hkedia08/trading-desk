@@ -385,3 +385,18 @@ def test_indian_and_usd_formatting() -> None:
     assert fmt.ist("2026-11-08T13:30:00+00:00") == "08 Nov 2026, 19:00 IST"
     assert fmt.fmt_day_iso("2026-11-08T20:00:00+00:00") == "2026-11-09"
     assert fmt.money(None) == "—" and fmt.money(1, None) == "1.00"
+
+
+@pytest.mark.parametrize("boundary", [False, True])
+def test_oversized_jsonl_shows_the_newest_rows(tmp_path: Path, boundary: bool) -> None:
+    path = tmp_path / "kill_switch_audit.jsonl"
+    rows = [json.dumps({"n": i, "pad": "x" * 40}) + "\n" for i in range(200)]
+    path.write_text("".join(rows), encoding="utf-8", newline="\n")
+    data = path.read_bytes()
+    limit = len("".join(rows[-50:]).encode()) + (0 if boundary else 7)  # window starts on / inside a line
+    issues = readonly.Issues()
+    out = readonly.read_jsonl(path, issues=issues, limit=limit)
+    assert len(data) > limit
+    assert [r["n"] for r in out] == list(range(150, 200))
+    assert any("newest rows" in i["message"] for i in issues.items) and not any(
+        "unparsable" in i["message"] for i in issues.items)

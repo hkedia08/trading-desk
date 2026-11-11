@@ -99,6 +99,7 @@ def run_due_jobs(ctx: JobContext, jobs: Mapping[str, MaintenanceJob] | None = No
     jobs = JOBS if jobs is None else jobs
     state = load_state(ctx.state_dir)
     results: dict[str, Any] = {}
+    dirty = False
     for name, job in jobs.items():
         if not force and not is_due(job, state, ctx.now):
             continue
@@ -121,8 +122,20 @@ def run_due_jobs(ctx: JobContext, jobs: Mapping[str, MaintenanceJob] | None = No
                 _alert(ctx, "ERROR", f"Maintenance job {name} failed",
                        f"{entry['last_error']}\n(attempt {entry['failures']}; retried on every scheduler tick)")
         state[name] = entry
-        save_state(ctx.state_dir, state)
+        dirty = not _save_state_safely(ctx.state_dir, state)
+    if dirty:
+        _save_state_safely(ctx.state_dir, state)  # one more attempt so the last results are not lost
     return results
+
+
+def _save_state_safely(state_dir: Path, state: Mapping[str, Any]) -> bool:
+    """Persist job state; a failure (file briefly locked, disk full) is logged, never stops the other jobs."""
+    try:
+        save_state(state_dir, state)
+        return True
+    except Exception:
+        log.exception("could not persist maintenance state to %s", _state_path(state_dir))
+        return False
 
 
 def _should_alert(entry: Mapping[str, Any], now: datetime) -> bool:

@@ -21,7 +21,8 @@ Check (CI, no network, does not depend on what is installed)::
 verifies that every pyproject dependency of the locked groups is pinned in the lock, that each pin
 satisfies the pyproject range, and that the pins are mutually compatible (each pinned package's declared
 requirements accept the other pins; metadata read from installed distributions whose version equals the pin,
-others reported as unverified). ``--check-installed`` also reports installed versions that differ.
+others reported as unverified). ``--check-installed`` also reports installed versions that differ (a
+failure) and pinned packages that are not installed (informational).
 """
 
 from __future__ import annotations
@@ -160,6 +161,17 @@ def check_lock(path: Path = LOCK, pyproject: Path = PYPROJECT, *, installed: boo
     return problems
 
 
+def not_installed(pins: dict[str, tuple[str, str]]) -> list[str]:
+    """Pinned packages absent from this interpreter (``--check-installed`` reports them, informational)."""
+    missing = []
+    for _, (display, version) in sorted(pins.items()):
+        try:
+            metadata.version(display)
+        except metadata.PackageNotFoundError:
+            missing.append(f"{display}=={version}")
+    return missing
+
+
 def installed_requires(name: str, version: str) -> list[str] | None:
     """Declared requirements of ``name`` if the *installed* distribution is exactly the pinned version, else None."""
     try:
@@ -209,6 +221,10 @@ def main(argv: list[str] | None = None) -> int:
         if LOCK.exists():
             conflicts, unverified = check_pins_compatible(read_lock())
             problems += [f"incompatible pins: {c}" for c in conflicts]
+            missing = not_installed(read_lock()) if args.check_installed else []
+            if missing:
+                print(f"lock: not installed (informational; install the locked groups to test them): "
+                      f"{len(missing)} pin(s): {', '.join(missing)}")
             if unverified:
                 print(f"lock: pin compatibility unverified for {len(unverified)} pin(s) not installed at the "
                       f"pinned version: {', '.join(unverified[:8])}{' ...' if len(unverified) > 8 else ''}")

@@ -107,7 +107,10 @@ python -m trading_system secrets status
 python -m trading_system secrets delete tiingo
 ```
 
-Resolved secret values are redacted from all log output. `.env.example` lists
+Resolved secret values are redacted (`***`) from log output (messages, extra
+fields and tracebacks) and from alert titles/bodies: the email/webhook secrets plus
+every value returned by the data-source/broker secret lookups (values shorter than
+6 characters are not registered). `.env.example` lists
 names only; `.env` is git-ignored.
 
 ### Going live (checklist)
@@ -204,6 +207,10 @@ elevated), a systemd timer (`*:0/15`, `OnBootSec`, `Persistent=true`), or the
 long-running `scheduler` loop in Docker. Each tick asks the exchange calendars
 what is due, runs those market sessions, then runs the due maintenance jobs.
 Trigger times therefore do not matter and the machine may be in any time zone.
+`scheduler --once` exits with the worst outcome of the tick (0 ok/skipped/not due,
+1 failed, 2 blocked e.g. kill switch or official data still pending), so the
+task's "Last Run Result" and `task-Tick.log` show problems even if every alert
+channel fails.
 
 Each session runs at the first `run_time` (wall clock in `run_timezone`) at or
 after the session's close (the configured `session_close` in the exchange zone,
@@ -311,6 +318,10 @@ runs); `health` fails when it is older than `[health] stale_after_minutes` (30).
 * `heartbeat.json` is updated at each step and by every scheduler tick (`last_tick`).
 * Logs: JSON lines in `var/<env>/logs/trading-system.jsonl` (rotating) with
   `run_id`, `market`, `step`, `session_date`, `mode` on every record.
+* Windows scheduled tasks also append console output to `var/<env>/logs/task-<TaskName>.log`
+  (rotated at 10 MB, 5 generations). If that file is held open (editor,
+  `Get-Content -Wait`, antivirus) rotation is skipped with a `WARNING` line and the
+  tick still runs; if it cannot be opened at all, output goes to the console only.
 
 ## Alerts
 
@@ -342,8 +353,11 @@ performance vs benchmark, risk & data quality, runs & alerts, and the research
 forward tests/backtests. Auto-refresh 60 s, IST times, lakh/crore INR. It opens
 every database read-only, has GET routes only and binds 127.0.0.1, so it can never
 trade or touch the kill switch. Needs the `[ui]` extra
-(`pip install -c requirements.lock -e ".[ui]"`). Optional logon start:
-`deploy\windows\register-dashboard-task.ps1` (not registered by the installer).
+(`pip install -c requirements.lock -e ".[ui]"`). Keep it running with
+`deploy\windows\register-dashboard-task.ps1` (not registered by the installer): the
+`\TradingSystem\Dashboard` task starts it at logon, on resume from sleep and every
+5 minutes as a watchdog that restarts it if `/healthz` fails (a hung dashboard of this
+system is stopped first; other programs on the port are never touched).
 Details and screenshots: [ui.md](ui.md).
 
 `report` (and every finished run) writes `var/<env>/reports/dashboard.html`:
@@ -398,7 +412,7 @@ to the other read-only commands (`status`, `schedule`, `health`, `report`,
 | Reconciliation breaks | Engage kill switch; compare broker statement with positions; fix ledger via OMS tools; `reconcile --market M` until clean; release. |
 | Missed run (machine off) | Within the catch-up window the next tick runs it automatically. After the window you get one "missed run" alert and nothing is traded; usually do nothing (the next session rebalances). To trade it anyway: `run-daily --market M --date YYYY-MM-DD --force` (consider `--dry-run` first). |
 | Maintenance job failing | `maintenance --list` / `status` show the error; fix, then `maintenance --job NAME`. |
-| Corrupted/lost state | Stop schedulers, engage kill switch, `restore <archive> --target <staging dir>`, inspect, then copy into `var/<env>/state`; `reconcile`; release. |
+| Corrupted/lost state | Stop and disable the `Tick` and `Dashboard` scheduled tasks, engage kill switch, `restore <archive> --target <staging dir>`, inspect, then copy into `var/<env>/state` (or restore there with `--overwrite`); `reconcile`; re-enable the tasks; release. |
 | Alerts not arriving | `config validate`; check `alerts.jsonl` (always written when `file` channel is on) and stderr for `ALL NOTIFIERS FAILED`. |
 
 ### Broker token refresh
@@ -467,7 +481,20 @@ path and set `TS__BACKUP__SECONDARY_DIR` to enable it there.
 **Restore** into an empty directory, then copy back what you need:
 `python -m trading_system restore <archive.zip> --target <dir>` (checksums are
 verified first; existing files are never overwritten without `--overwrite`).
-Stop the scheduler task before restoring over live state.
+Each file is written to a temporary name and then moved into place; restored
+SQLite databases must pass `PRAGMA integrity_check`, and the target's stale
+`-wal`/`-shm`/`-journal` files are removed so SQLite cannot replay them onto the
+restored database. Before restoring over live state, stop and disable the `Tick`
+and `Dashboard` scheduled tasks (`Disable-ScheduledTask -TaskPath \TradingSystem\ -TaskName Tick`,
+same for `Dashboard`, and close any open dashboard/CLI), then re-enable them afterwards.
+`restore --overwrite` refuses to replace a state database that has a run in
+progress (heartbeat younger than 2 h) and fails if another process still has a
+target file open.
+
+Backup archives are written as `*.zip.tmp`, verified and only then renamed to
+`*.zip`; a failed attempt leaves nothing behind and leftovers of a killed process
+older than a day are deleted by the next backup. Files are snapshotted before
+hashing, so logs or ledgers appended to during a backup cannot fail verification.
 
 ## Development
 
