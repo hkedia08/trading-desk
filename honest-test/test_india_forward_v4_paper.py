@@ -224,3 +224,28 @@ def test_calendar_merges_verified_earlier_year_snapshot(tmp_path, monkeypatch):
     (folder / "2026-12-29.json").write_text(json.dumps(broken))
     with pytest.raises(ValueError, match="checksum"):
         v4.official_calendar(ist("2027-01-02T10:00:00"))
+
+
+def test_missing_provider_closes_on_decision_session_wait_instead_of_failing(monkeypatch):
+    day = pd.Timestamp("2026-11-11")
+    sessions = {day: {}}
+    monkeypatch.setattr(v4.scan, "load_official", lambda *a, **k: ([], None, None, sessions, {}))
+    monkeypatch.setattr(v4.base, "official_liquidity", lambda u, s: (day, pd.Series(1e9, index=STOCKS), STOCKS))
+    good = bundle()["histories"]
+    broken = {s: f.copy() for s, f in good.items()}
+    for s in STOCKS[:10]:
+        broken[s].loc[day, ["Close", "AdjustedClose"]] = np.nan
+    calls = []
+
+    def fetch(items, refresh=False):
+        calls.append(refresh)
+        return {i["symbol"]: broken[i["symbol"]] for i in items}, [], {}
+
+    monkeypatch.setattr(v4.scan, "fetch_many", fetch)
+    with pytest.raises(v4.DataNotReady, match="10/40"):
+        v4.data_bundle(ist("2026-11-12T02:30:00"), day.date(), holidays=HOLIDAYS)
+    assert calls == [False, True]
+    for s in STOCKS[:6]:
+        broken[s] = good[s]
+    result = v4.data_bundle(ist("2026-11-12T02:30:00"), day.date(), holidays=HOLIDAYS)
+    assert result["date"] == "2026-11-11" and len(result["data_issues"]["refreshed_stale_histories"]) == 4
