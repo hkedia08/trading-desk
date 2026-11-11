@@ -14,6 +14,8 @@ __pycache__/
 *-data-cache/
 /honest-test/india-forward/calendars/
 /honest-test/india-forward/errors/
+/honest-test/india-forward-v4/calendars/
+/honest-test/india-forward-v4/errors/
 /honest-test/us-forward/calendars/
 /honest-test/us-forward/errors/
 .coverage

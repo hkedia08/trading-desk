@@ -169,8 +169,36 @@ def test_research_page_labels_v2_archived_v1_and_backtests(client: Any) -> None:
     assert acct["stock_momentum"]["return"] == pytest.approx(0.02)
     assert acct["stock_momentum"]["excess"] == pytest.approx(0.015)
     assert fw["ledger_days"] == 2 and fw["trade_count"] == 1
-    assert data["forward"][1]["exists"] is False  # us-forward absent in the fixture
+    fws = {f["spec"]["key"]: f for f in data["forward"]}
+    assert fws["us-forward"]["exists"] is False  # absent in the fixture
+    assert fws["india-forward-v4"]["exists"] is False
     assert data["charts"]["bt-india-momentum"]["backtest"] is True
+
+
+def test_research_page_shows_v4_forward_ledger_read_only(env: dict[str, Any], client: Any) -> None:
+    fw = env["research"] / "india-forward-v4"
+    vdir = fw / "versions" / "v4-20261112T020000-abc"
+    vdir.mkdir(parents=True)
+    (fw / "active.json").write_text(json.dumps({"version": vdir.name}), encoding="utf-8")
+    (vdir / "manifest.json").write_text(json.dumps({"version": vdir.name, "sha256_config_and_code": "a" * 64,
+                                                    "config": {"version_label": "v4", "capital_inr_per_account":
+                                                               1000000}}), encoding="utf-8")
+    marks = {"v4_regime_voltarget": 1010000.0, "v0_control": 1020000.0, "NIFTYBEES_buy_hold": 1005000.0}
+    (vdir / "state.json").write_text(json.dumps({"freeze_date": "2026-11-11", "start_date": "2026-11-12",
+                                                 "last_date": "2026-11-12", "pending": None, "accounts": {
+                                                     n: {"cash": 0.0, "equity": v, "high": v, "units": {"X": 1}}
+                                                     for n, v in marks.items()}}), encoding="utf-8")
+    (vdir / "daily.csv").write_text("date,account,equity_inr\n" + "".join(
+        f"2026-11-12,{n},{v}\n" for n, v in marks.items()), encoding="utf-8")
+    before = {p: p.stat().st_mtime_ns for p in fw.rglob("*") if p.is_file()}
+    html = client.get("/research").text
+    assert "India V4 forward paper test" in html and "V4 · current" in html
+    assert "V4 momentum + regime filter + vol target" in html and "V0 control (current momentum rules)" in html
+    fwd = {f["spec"]["key"]: f for f in client.get("/api/research").json()["forward"]}["india-forward-v4"]
+    acct = {a["name"]: a for a in fwd["accounts"]}
+    assert acct["v4_regime_voltarget"]["return"] == pytest.approx(0.01)
+    assert acct["v4_regime_voltarget"]["excess"] == pytest.approx(0.005)
+    assert {p: p.stat().st_mtime_ns for p in fw.rglob("*") if p.is_file()} == before
 
 
 def test_forward_returns_measured_from_starting_capital_not_first_daily_row(env: dict[str, Any], client: Any) -> None:
