@@ -1230,3 +1230,23 @@ Finalists were frozen on 2017–2022: F3 momentum + GP/A, F1 GP/A, F2 quality. O
 
 **Nothing passed; keep SPY.** Filling the survivorship gap slightly lowered the earlier finalists'
 pre-2023 results. See [`us-sec-research/README.md`](us-sec-research/README.md).
+
+## India momentum v2: crash filters, tax and Momentum 30 (11–12 November 2026; 5 new trials, DSR count now 106)
+
+Pre-registered round on the frozen India stock-momentum rule using a new point-in-time NSE panel for
+2005–2026 (official bhavcopies incl. later-delisted names, BSE corporate actions plus a pre-registered
+split-inference rule). Variants: V1 Nifty SMA200 regime -> cash, V2 20% vol target, V3 inverse-vol
+weights, V4 = V1 + V2. Pre-tax and after Indian capital-gains tax (current rates).
+
+* **Holdout 2006-04 – 2022-11 (never evaluated before):** V0 10.9% pre-tax / 9.6% after tax with a -73%
+  drawdown, versus NIFTYBEES 11.2% / 10.5% (-60%). V1 14.5% / 11.9% (-46%), V4 13.3% / 10.9% (-46%).
+  DSRs 0.11–0.29.
+* **No variant passes the decision rule** (DSR < 0.90 for all; V1/V4 also lag V0 by > 3 pp/yr after tax in
+  2022–2026). No production change recommended.
+* **Versus the UTI Nifty200 Momentum 30 index fund (2021-04 – 2026-11, after tax):** V0 22.4%/yr vs 12.1%
+  — it beat the fund, but mostly in the already-inspected period.
+* Independent GPT-6.1 Sol review: "the research supports the conservative statement 'no variant passes the
+  pre-registered rule'"; its fixes were applied (run 3). Statutory bonus-share tax lots remain a disclosed
+  approximation.
+
+Details, tables, crash windows, run history and the review: [`india-momentum-v2-research/README.md`](india-momentum-v2-research/README.md).

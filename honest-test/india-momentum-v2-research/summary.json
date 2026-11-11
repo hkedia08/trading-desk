@@ -1,7 +1,7 @@
 {
-  "generated_utc": "2026-11-11T18:00:35.282512+00:00",
-  "git_head": "614adb68f35682b8c41ef53912c90729bf0193d7",
-  "code_sha256": "94ed631d2253335b285f8000e86687fbc8212aeaef3b041427d3c7be2dc17dea",
+  "generated_utc": "2026-11-11T19:11:22.503885+00:00",
+  "git_head": "471dc2969d1dc543a71d33530a453cd12fe33d3c",
+  "code_sha256": "5f934657592793dc607c2ea15ec06dd21e93f65c8f0a84b515eb29eb6c642820",
   "trials": {
     "prior": 101,
     "new": [
@@ -96,40 +96,56 @@
   },
   "beats_momentum30_fund": {
     "V0": {
-      "after_tax_cagr_minus_fund_pp": 10.221710418131734,
+      "after_tax_cagr_minus_fund_pp": 10.221738037630221,
       "after_tax_calmar": 0.6278951222400997,
-      "fund_after_tax_calmar": 0.38501209939444186,
+      "fund_after_tax_calmar": 0.385011222544865,
       "beats_fund": true
     },
     "V1": {
-      "after_tax_cagr_minus_fund_pp": 6.1165841167861945,
-      "after_tax_calmar": 0.5517197488294788,
-      "fund_after_tax_calmar": 0.38501209939444186,
+      "after_tax_cagr_minus_fund_pp": 6.112402948806949,
+      "after_tax_calmar": 0.5516210487312462,
+      "fund_after_tax_calmar": 0.385011222544865,
       "beats_fund": true
     },
     "V2": {
-      "after_tax_cagr_minus_fund_pp": 9.324398506518248,
-      "after_tax_calmar": 0.7059731537324194,
-      "fund_after_tax_calmar": 0.38501209939444186,
+      "after_tax_cagr_minus_fund_pp": 9.323974775673214,
+      "after_tax_calmar": 0.7058460282391229,
+      "fund_after_tax_calmar": 0.385011222544865,
       "beats_fund": true
     },
     "V3": {
-      "after_tax_cagr_minus_fund_pp": 10.67714595351048,
+      "after_tax_cagr_minus_fund_pp": 10.677173573008968,
       "after_tax_calmar": 0.6627710327180628,
-      "fund_after_tax_calmar": 0.38501209939444186,
+      "fund_after_tax_calmar": 0.385011222544865,
       "beats_fund": true
     },
     "V4": {
-      "after_tax_cagr_minus_fund_pp": 5.5635869142817835,
-      "after_tax_calmar": 0.5530938290831775,
-      "fund_after_tax_calmar": 0.38501209939444186,
+      "after_tax_cagr_minus_fund_pp": 5.560139877214663,
+      "after_tax_calmar": 0.5529555190173147,
+      "fund_after_tax_calmar": 0.385011222544865,
       "beats_fund": true
     }
   },
   "lookahead_check": {
     "passed": true,
-    "accounts_compared": 12,
-    "max_relative_difference": 5.329070518200751e-15
+    "cutoffs": [
+      {
+        "cutoff": "2014-12-31",
+        "passed": true,
+        "accounts_compared": 12,
+        "monthly_decisions_compared": 525,
+        "max_relative_difference": 3.3306690738754696e-15,
+        "problems": []
+      },
+      {
+        "cutoff": "2022-11-30",
+        "passed": true,
+        "accounts_compared": 12,
+        "monthly_decisions_compared": 1000,
+        "max_relative_difference": 4.6629367034256575e-15,
+        "problems": []
+      }
+    ]
   },
   "data_audit": {
     "cutoff": null,
@@ -291,7 +307,7 @@
       "first_nav": "2006-04-02",
       "max_staleness_days_after_first_fill": 3
     },
-    "runtime_seconds": 252.7
+    "runtime_seconds": 210.5
   },
   "regime_crosscheck": {
     "months_compared": 221,
@@ -299,5 +315,5 @@
     "source": "Yahoo ^NSEI price index (from 2007-09-17) vs official-bhavcopy NIFTYBEES"
   },
   "vol_target_shadow_account": "V0 pre-tax full-period account (2006-04 onward), trailing 126 sessions",
-  "runtime_seconds": 795.0
+  "runtime_seconds": 2038.1
 }

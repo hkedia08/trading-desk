@@ -195,16 +195,17 @@
     "first_nav": "2006-04-02",
     "max_staleness_days_after_first_fill": 3
   },
-  "runtime_seconds": 233.8,
+  "runtime_seconds": 314.2,
   "regime_crosscheck": {
     "months_compared": 221,
     "agreement_percent": 96.83257918552036,
     "source": "Yahoo ^NSEI price index (from 2007-09-17) vs official-bhavcopy NIFTYBEES"
   },
   "open_gap_inference_vs_yahoo": {
-    "confirmed": 149,
+    "confirmed": 100,
     "no_yahoo_event_nearby": 65,
-    "no_yahoo_history": 91
+    "no_yahoo_history": 91,
+    "event_nearby_different_ratio": 49
   },
   "niftybees_vwap_fill_vs_close": {
     "median_abs_percent": 0.23905913920212463,
