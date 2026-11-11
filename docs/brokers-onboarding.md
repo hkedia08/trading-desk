@@ -44,8 +44,9 @@ stores your IBKR password.
    * Untick **Read-Only API** if you want sandbox runs to place *paper* orders (`broker check` works either way).
    * *Lock and Exit*: keep the daily **auto-restart** enabled.
 4. Install the optional package into the interpreter that runs the system:
-   `python -m pip install -c requirements.lock -e ".[ibkr]"` (pins `ib_async`, the maintained successor of
-   `ib_insync`).
+   `python -m pip install -c requirements.lock -e ".[ibkr]"` (pins `ib_async` 2.0.1, the maintained successor
+   of `ib_insync`; 2.1.0 is excluded because it requires `tzdata<2026`, which conflicts with the locked
+   tzdata). Then `python -m pip check` should report no broken requirements.
 
 **Weekly re-login.** IB Gateway can auto-restart daily but IBKR requires a full manual login at least once a
 week (typically after the Sunday reset), and after any 2FA prompt. When the Gateway is logged out the IBKR
@@ -71,6 +72,16 @@ account = "DU…"                     # your paper account id
 allow_margin_paper_account = true   # only if `broker check` reports a margin-type paper account
 fx_mode = "convert_base"            # INR-based paper account: see 2.3
 ```
+
+Order and execution reads are bounded (`read_timeout`, default 8 s). On an empty account the gateway may not
+answer them (typically when **Read-Only API** is ticked); the check then reports `order_reads: session cache
+used …` and still passes. Placing an order is stricter: if the duplicate-order lookup times out, the order is
+not sent.
+
+If IBKR is reachable but a read fails, `broker check` says so and the sandbox run fails: it deliberately does
+**not** fall back to Alpaca, because silently switching accounts would mix two accounts in one ledger. To use
+Alpaca instead, stop the Gateway or remove `ibkr_paper` from the config (and archive the US sandbox state if it
+was already bound to IBKR).
 
 Then run `python -m trading_system broker check --market US --env sandbox`. It connects read-only and
 reports the account id, whether it is a paper account, its type (`cash`/`margin`), base currency, cash per
@@ -98,7 +109,13 @@ whole shares only.
 An IBKR India paper account holds INR. U.S. stocks settle in USD, so there are two ways to test:
 
 * **Automatic / negative-USD handling (`fx_mode = "convert_base"`).** The adapter reports the account's total
-  cash converted from INR to USD at IBKR's own `ExchangeRate`, so the planner can size U.S. buys. When an order
+  cash converted from INR to USD, so the planner can size U.S. buys. Rate sources, in order: IBKR's own
+  `ExchangeRate` account value (free-trial sessions often send none), the **ECB daily reference rate**
+  (INR/EUR ÷ USD/EUR), then Yahoo `INR=X`. A rate dated more than 5 days ago is rejected
+  (`[US.broker_options] fx_max_age_days`); the rate is cached in `var/sandbox/state/brokers/fx/USD_INR.json`
+  with its source and date, every rate used is written to the audit log (`ibkr_fx_rate`), and `broker check`
+  prints it (`fx_rate: 93.93 INR/USD from ecb dated …`). With no usable rate the check/run fails with the list
+  of sources tried. When an order
   fills, IBKR either converts automatically (where it offers auto-conversion) or books a **negative USD cash
   balance offset by your INR** (in a margin-type paper account that is effectively a USD loan and may accrue
   simulated interest). Your USD "cash" then moves with USD/INR, so OMS cash reconciliation can show small

@@ -427,6 +427,8 @@ def cmd_broker(settings: Settings, args: argparse.Namespace, out: TextIO, enviro
                 _print(out, f"      {key}: {value}")
         if r.get("error"):
             _print(out, f"      {r['error']}")
+    if report.get("note"):
+        _print(out, f"NOTE: {report['note']}")
     if report.get("results") and not report.get("configured_any", True):
         _print(out, f"no {report.get('market')} broker is configured for {report['environment']}: its runs are skipped "
                     "(the paper environment's built-in PaperBroker is unaffected)")

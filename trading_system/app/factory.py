@@ -85,7 +85,7 @@ LEGACY_BINDING = {Market.IN: "kite_dry_run", Market.US: "alpaca_paper"}
 _ID_MAP_FILES = {"dhan_sandbox": "dhan_ids.sqlite", "dhan_dry_run": "dhan_ids.sqlite", "ibkr_paper": "ibkr_ids.sqlite"}
 _DHAN_OPTIONS = frozenset({"amo_time", "base_url"})
 _IBKR_OPTIONS = frozenset({"host", "port", "client_id", "account", "allow_margin_paper_account", "fx_mode",
-                           "connect_timeout"})
+                           "connect_timeout", "read_timeout", "fx_max_age_days"})
 
 class BrokerUnavailableError(ComponentsUnavailableError):
     """The configured sandbox broker cannot be used (e.g. missing credentials): the run is skipped."""
@@ -257,6 +257,7 @@ def construct_broker(name: str, app: MarketAppConfig, settings: Settings, *, id_
                           amo_time=str(options.get("amo_time", "OPEN")),
                           base_url=str(options.get("base_url", DHAN_SANDBOX_BASE_URL)))
     if name == "ibkr_paper":
+        from trading_system.broker.fx import FxRateProvider
         from trading_system.broker.ibkr import DEFAULT_CLIENT_ID, DEFAULT_HOST, PAPER_PORT, IBKRBroker
 
         options = _options(app, _IBKR_OPTIONS)
@@ -278,6 +279,9 @@ def construct_broker(name: str, app: MarketAppConfig, settings: Settings, *, id_
                           allow_margin_paper_account=bool(options.get("allow_margin_paper_account", False)),
                           fx_mode=str(options.get("fx_mode", "usd_cash_only")),
                           connect_timeout=float(options.get("connect_timeout", 10.0)),
+                          read_timeout=float(options.get("read_timeout", 8.0)),
+                          fx_provider=FxRateProvider(settings.paths.state_dir / "brokers" / "fx",
+                                                     max_age=timedelta(days=int(options.get("fx_max_age_days", 5)))),
                           client_factory=ibkr_client_factory, id_map=id_map(), audit=audit, clock=clock)
     raise BrokerUnavailableError(f"unknown broker {name!r}")
 

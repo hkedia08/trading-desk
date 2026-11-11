@@ -18,8 +18,10 @@ Check (CI, no network, does not depend on what is installed)::
 
     python scripts/lock_deps.py --check
 
-verifies that every pyproject dependency of the locked groups is pinned in the lock and that each pin
-satisfies the pyproject range. ``--check-installed`` also reports installed versions that differ.
+verifies that every pyproject dependency of the locked groups is pinned in the lock, that each pin
+satisfies the pyproject range, and that the pins are mutually compatible (each pinned package's declared
+requirements accept the other pins; metadata read from installed distributions whose version equals the pin,
+others reported as unverified). ``--check-installed`` also reports installed versions that differ.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import argparse
 import re
 import sys
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
@@ -158,6 +160,45 @@ def check_lock(path: Path = LOCK, pyproject: Path = PYPROJECT, *, installed: boo
     return problems
 
 
+def installed_requires(name: str, version: str) -> list[str] | None:
+    """Declared requirements of ``name`` if the *installed* distribution is exactly the pinned version, else None."""
+    try:
+        dist = metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        return None
+    if dist.version != version:
+        return None
+    return list(dist.requires or [])
+
+
+def check_pins_compatible(pins: dict[str, tuple[str, str]],
+                          requires_of: Callable[[str, str], list[str] | None] = installed_requires,
+                          ) -> tuple[list[str], list[str]]:
+    """``(problems, unverified)``: every pinned package's own requirements must accept the other pins.
+
+    Metadata comes from the installed distribution when its version equals the pin (no network); pins whose
+    metadata is unavailable are listed as unverified rather than guessed. Markers are evaluated for this
+    interpreter (extras of the dependent package are not activated, matching a plain install).
+    """
+    problems: list[str] = []
+    unverified: list[str] = []
+    env = dict(default_environment())
+    for _, (name, version) in sorted(pins.items()):
+        requires = requires_of(name, version)
+        if requires is None:
+            unverified.append(f"{name}=={version}")
+            continue
+        for raw in requires:
+            req = Requirement(raw)
+            if req.marker is not None and not req.marker.evaluate({**env, "extra": ""}):
+                continue
+            dep = canonicalize_name(req.name)
+            if dep in pins and req.specifier and not req.specifier.contains(pins[dep][1], prereleases=True):
+                problems.append(f"{name}=={version} requires {req.name}{req.specifier} but the lock pins "
+                                f"{pins[dep][0]}=={pins[dep][1]}")
+    return problems, unverified
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="verify pyproject deps are pinned and within range")
@@ -165,6 +206,12 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.check or args.check_installed:
         problems = check_lock(installed=args.check_installed)
+        if LOCK.exists():
+            conflicts, unverified = check_pins_compatible(read_lock())
+            problems += [f"incompatible pins: {c}" for c in conflicts]
+            if unverified:
+                print(f"lock: pin compatibility unverified for {len(unverified)} pin(s) not installed at the "
+                      f"pinned version: {', '.join(unverified[:8])}{' ...' if len(unverified) > 8 else ''}")
         for p in problems:
             print(f"lock: {p}")
         if not problems:

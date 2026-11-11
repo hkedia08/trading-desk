@@ -84,6 +84,15 @@ def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, s
     chosen = next((r for r in results if r["available"]), None)
     report.update(would_use=chosen["broker"] if chosen else None, results=results,
                   configured_any=any(r["configured"] for r in results))
+    if chosen is not None and not chosen["ok"]:
+        others = [r["broker"] for r in results if r["broker"] != chosen["broker"]]
+        report["note"] = (
+            f"{chosen['broker']} is reachable/configured, so the next sandbox run uses it and FAILS on this read "
+            "error. This is deliberate: a reachable broker that fails a read never falls back"
+            + (f" to {', '.join(others)}" if others else "")
+            + ", because switching broker accounts silently would mix two accounts in one OMS ledger. Fix the "
+            f"error above, or stop {chosen['broker']} (e.g. log out of IB Gateway) / remove it from the config to "
+            "use the fallback.")
     return bool(chosen and chosen["ok"]), report
 
 

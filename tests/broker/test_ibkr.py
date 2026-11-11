@@ -60,6 +60,9 @@ class FakeIB:
         self.pos: list[IBPosition] = []
         self.next_status = "PreSubmitted"
         self.place_error: Exception | None = None
+        self.find_calls: list[tuple[str, bool]] = []
+        self.find_timeout = False
+        self.read_notes: list[str] = []
 
     def connect(self, host: str, port: int, client_id: int, timeout: float) -> None:
         self.connect_calls.append((host, port, client_id))
@@ -86,7 +89,12 @@ class FakeIB:
     def positions(self, account: str) -> list[IBPosition]:
         return list(self.pos)
 
-    def find_orders(self, order_ref: str) -> list[IBOrderInfo]:
+    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[IBOrderInfo]:
+        self.find_calls.append((order_ref, strict))
+        if self.find_timeout:
+            if strict:
+                raise TransientBrokerError("open-orders read timed out; not sent")
+            self.read_notes.append("open-orders read timed out after 8s")
         return [o for o in self.orders if o.order_ref == order_ref]
 
     def place_order(self, request: IBOrderRequest) -> IBOrderInfo:
@@ -445,3 +453,106 @@ def test_ib_async_client_treats_none_slot_as_unqualified() -> None:
         client.place_order(IBOrderRequest("NOPE", "BUY", Decimal(1), "MKT", "DAY", "ref", "DU1"))
     client.ib = Stub([object()])  # type: ignore[assignment]
     assert client.qualify_stock("SPY") is True
+
+
+
+# ---------------------------------------------------------------- FX fallback / bounded reads (free trial)
+
+FREE_TRIAL_VALUES = [IBAccountValue(tag, "1000000", "INR")
+                     for tag in ("BuyingPower", "AvailableFunds", "NetLiquidation", "TotalCashValue")]
+
+
+class StubFx:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[tuple[str, Decimal | None]] = []
+
+    def usd_rate(self, currency: str, *, ibkr_rate: Decimal | None = None, ibkr_as_of: Any = None) -> Any:
+        from trading_system.broker.fx import FxQuote
+
+        self.calls.append((currency, ibkr_rate))
+        if self.error is not None:
+            raise self.error
+        if ibkr_rate:
+            return FxQuote(currency, ibkr_rate, NOW.date(), "ibkr", "IBKR", NOW)
+        return FxQuote(currency, Decimal("93.928393"), NOW.date(), "ecb", "https://ecb", NOW)
+
+
+def test_free_trial_without_fx_rows_uses_fallback_rate_and_audits(tmp_path: Path) -> None:
+    fx = StubFx()
+    b, _ = make(FakeIB(values=FREE_TRIAL_VALUES, accounts=["DUR346129"]), fx_mode="convert_base", fx_provider=fx,
+                audit=AuditLog(tmp_path / "a.jsonl"))
+    account = b.get_account()
+    assert b.account_type == "cash"
+    assert account.cash == (Decimal(1000000) / Decimal("93.928393")).quantize(Decimal("0.01"))
+    assert fx.calls == [("INR", None)]
+    b.get_account()
+    assert b.audit is not None
+    [event] = b.audit.read(event="ibkr_fx_rate")  # audited once per distinct (source, date, rate)
+    assert event["payload"]["source"] == "ecb" and event["payload"]["as_of"] == NOW.date().isoformat()
+    detail = b.check()
+    assert detail["fx_rate"].startswith("93.928393 INR/USD from ecb")
+    assert detail["total_cash_value"] == {"INR": "1000000"} and detail["order_reads"] == "ok"
+
+
+def test_ibkr_exchange_rate_is_passed_first() -> None:
+    fx = StubFx()
+    b, _ = make(FakeIB(values=INR_VALUES, accounts=["DUR346129"]), allow_margin_paper_account=True,
+                fx_mode="convert_base", fx_provider=fx)
+    b.get_account()
+    assert fx.calls == [("INR", Decimal("88.50"))]
+
+
+def test_no_fx_rate_fails_clearly(tmp_path: Path) -> None:
+    from trading_system.broker.errors import BrokerError
+    from trading_system.broker.fx import FxRateUnavailableError
+
+    fx = StubFx(FxRateUnavailableError("no USD/INR rate within 5 days: ecb: OSError"))
+    b, _ = make(FakeIB(values=FREE_TRIAL_VALUES, accounts=["DUR346129"]), fx_mode="convert_base", fx_provider=fx,
+                audit=AuditLog(tmp_path / "a.jsonl"))
+    with pytest.raises(BrokerError, match=r"cannot convert INR cash to USD.*ecb: OSError"):
+        b.get_account()
+    assert b.audit is not None and b.audit.read(event="ibkr_fx_unavailable")
+
+
+def test_order_lookup_timeout_blocks_send_but_not_reads() -> None:
+    fake = FakeIB()
+    b, _ = make(fake)
+    fake.find_timeout = True
+    with pytest.raises(TransientBrokerError, match="not sent"):
+        b.submit(order())
+    assert fake.placed == [] and fake.find_calls[-1] == (order().client_order_id, True)
+    detail = b.check()  # empty account: non-strict reads fall back to the session cache
+    assert detail["order_reads"].startswith("session cache used: open-orders read timed out")
+    assert "Read-Only API" in detail["order_reads"]
+
+
+def test_ib_async_client_bounds_reads_and_falls_back_to_cache() -> None:
+    pytest.importorskip("ib_async")
+    from trading_system.broker.ibkr import IbAsyncClient
+
+    class SlowIB:
+        RequestTimeout = 0.0
+
+        def trades(self) -> list[Any]:
+            return []
+
+        def fills(self) -> list[Any]:
+            return []
+
+        def reqAllOpenOrders(self) -> list[Any]:
+            raise TimeoutError
+
+        def reqCompletedOrders(self, apiOnly: bool) -> list[Any]:
+            raise TimeoutError
+
+        def reqExecutions(self) -> list[Any]:
+            raise TimeoutError
+
+    client = IbAsyncClient(read_timeout=3)
+    assert client.ib.RequestTimeout == 3
+    client.ib = SlowIB()  # type: ignore[assignment]
+    assert client.find_orders("x") == [] and client.executions() == []
+    assert any("open-orders read timed out after 3s" in n for n in client.read_notes)
+    with pytest.raises(TransientBrokerError, match="not sent"):
+        client.find_orders("x", strict=True)
