@@ -135,6 +135,30 @@ def test_gate_freezes_stale_held_stock_but_fails_closed_for_core(tmp_path: Path)
     assert not result.passed and "NIFTYBEES" in result.issues[0] and guard.frozen() == set()
 
 
+def test_gate_freezes_held_stock_without_a_corporate_action_feed_but_fails_closed_for_core(tmp_path: Path) -> None:
+    """Review finding: one holding served only by a source without events (Nasdaq/Alpaca) must not block the
+    whole market's settlement every day; it is frozen at its last mark until events are available again."""
+    broker = _paper(tmp_path)
+    guard, alerts = _guard(tmp_path, broker)
+    no_events = _frame([D0, D1])
+    no_events.attrs["corporate_actions"] = None
+    with_events = _frame([D0, D1])
+    with_events.attrs["corporate_actions"] = []
+    provider = Bars({"STK": no_events, "NIFTYBEES": with_events})
+    result = _gate(provider, broker, guard).evaluate(Market.IN, D1)
+    assert result.passed, result.issues
+    assert "corporate actions unknown" in result.details["frozen"]["STK"] and guard.frozen() == {"STK"}
+
+    provider.frames["STK"] = with_events.copy()
+    result = _gate(provider, broker, guard).evaluate(Market.IN, D1)
+    assert result.passed and result.details["unfrozen"] == ["STK"] and guard.frozen() == set()
+
+    provider.frames["NIFTYBEES"] = no_events.copy()
+    result = _gate(provider, broker, guard).evaluate(Market.IN, D1)
+    assert not result.passed and "NIFTYBEES: corporate actions unknown" in result.issues[0]
+    assert alerts.sent[0] == ("WARNING", "Holding STK frozen")
+
+
 def test_gate_freezes_holdings_removed_from_listings_unless_renamed(tmp_path: Path) -> None:
     broker = _paper(tmp_path)
 

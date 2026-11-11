@@ -150,6 +150,15 @@ class QualityGate:
             if last == self._previous_session(inst.market, session_date):
                 return f"{inst.symbol}: last bar {last} != session {session_date} (stale; not yet published)"
             return f"{inst.symbol}: last bar {last} != session {session_date} (stale)"
+        if self.guard is not None and inst.symbol in self.guard.held():
+            from .corporate_actions import frame_actions
+
+            if frame_actions(frame) is None:
+                # A split cannot be ruled out: a freezable holding is frozen at its last mark (released once a
+                # source with events serves it again); a core holding blocks the run (fail closed).
+                source = (frame.attrs.get("provenance") or {}).get("source", "the serving source")
+                return (f"{inst.symbol}: corporate actions unknown ({source} has no corporate-action feed; "
+                        "a split/dividend cannot be ruled out)")
         return None
 
     def _previous_session(self, market: Market, session_date: date) -> date | None:

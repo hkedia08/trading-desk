@@ -11,8 +11,9 @@ separate manual step:
   strategy books - every store atomically and idempotently on the same key - then alerted (INFO).
   Real brokers (Kite/Alpaca) apply corporate actions themselves: they are only reported. Actions already
   applied under an earlier symbol of a renamed holding are never applied again under the new symbol. A
-  held (non-frozen) symbol whose bars come from a source without an event feed (Nasdaq/Alpaca, e.g. while
-  Yahoo is down) fails settlement closed (``CorporateActionsUnknownError``; retried by the scheduler).
+  held symbol whose bars come from a source without an event feed (Nasdaq/Alpaca, e.g. while Yahoo cannot
+  serve it) is frozen at its last mark by the quality gate (core holdings block the run); if one still
+  reaches settlement unfrozen, settlement fails closed (``CorporateActionsUnknownError``; retried).
 * **Symbol changes (NSE).** Official ``symbolchange.csv``; a held (or open-order) symbol renamed with
   an effective date on/before ``session_date`` is migrated (position, mark, OMS ledger, risk books,
   frozen entry); its open orders are cancelled (reported). The U.S. has no free official rename feed:
