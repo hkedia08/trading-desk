@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import codecs
 import os
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -86,13 +87,16 @@ def spec(name: str) -> SecretSpec:
         raise SecretsError(f"unknown secret {name!r}; known: {', '.join(sorted(SECRETS))}") from exc
 
 
-# Plausible value lengths per secret (min, max, hint). Only used for warnings; values are never echoed.
-_EXPECTED_LENGTH: dict[str, tuple[int, int, str]] = {
-    "alpaca_key_id": (20, 32, "Alpaca key ids are about 20-26 characters"),
-    "alpaca_secret_key": (40, 50, "Alpaca secret keys are about 40-44 characters"),
-    "tiingo": (40, 40, "Tiingo API tokens are 40 characters"),
-    "dhan_client_id": (6, 16, "Dhan client ids are about 10 digits"),
-    "dhan_access_token": (100, 4096, "Dhan access tokens are JWTs of several hundred characters"),
+# Accepted value shapes per secret (pattern, human description). `secrets set` refuses anything else unless
+# --force; the messages describe the value (length, character classes) without revealing it.
+_VALUE_RULES: dict[str, tuple[re.Pattern[str], str]] = {
+    "alpaca_key_id": (re.compile(r"[A-Z0-9]{20,32}"), "20-32 upper-case letters/digits (Alpaca key ids are ~26)"),
+    "alpaca_secret_key": (re.compile(r"[A-Za-z0-9]{40,50}"), "40-50 letters/digits (Alpaca secrets are ~44)"),
+    "tiingo": (re.compile(r"[a-f0-9]{40}"), "exactly 40 lower-case hex characters"),
+    "sec_contact": (re.compile(r".*[^@\s]+@[^@\s]+\.[^@\s]+.*"), "a name and an e-mail, e.g. 'Jane Doe jane@x.com'"),
+    "dhan_client_id": (re.compile(r"[\x21-\x7e]{6,16}"), "6-16 printable characters without spaces (~10 digits)"),
+    "dhan_access_token": (re.compile(r"[\x21-\x7e]{100,4096}"),
+                          "a JWT: 100-4096 printable characters without spaces"),
 }
 # Byte-order marks decoded with the wrong codec (UTF-8 BOM as cp1252, UTF-16 BOMs as latin-1).
 _MOJIBAKE_BOMS = ("\u00ef\u00bb\u00bf", "\u00ff\u00fe", "\u00fe\u00ff")
@@ -123,19 +127,20 @@ def clean_secret_input(text: str) -> tuple[str, int]:
     return (lines[0], len(lines) - 1) if lines else ("", 0)
 
 
-def value_warnings(name: str, value: str) -> list[str]:
-    """Plausibility warnings for a secret value; they describe the value without revealing it."""
-    warnings: list[str] = []
-    expected = _EXPECTED_LENGTH.get(name)
-    if expected is not None and not expected[0] <= len(value) <= expected[1]:
-        warnings.append(f"{name} is {len(value)} characters; {expected[2]}. Check for a doubled paste or a shell "
-                        "encoding problem, and re-run 'secrets set' if it is wrong")
-    if name != "sec_contact":
-        if any(ch.isspace() for ch in value):
-            warnings.append(f"{name} contains whitespace; API keys normally do not")
-        if not value.isascii() or not value.isprintable():
-            warnings.append(f"{name} contains non-ASCII or control characters; API keys normally do not")
-    return warnings
+def validate_secret(name: str, value: str) -> str | None:
+    """``None`` if ``value`` has the expected shape for ``name``, else a reason that never reveals the value."""
+    rule = _VALUE_RULES.get(name)
+    if rule is None or rule[0].fullmatch(value):
+        return None
+    kinds = [label for label, test in (("upper-case", str.isupper), ("lower-case", str.islower),
+                                       ("digits", str.isdigit), ("whitespace", str.isspace))
+             if any(test(ch) for ch in value)]
+    if any(not (ch.isascii() and ch.isprintable()) for ch in value):
+        kinds.append("non-ASCII/control characters")
+    if any(not (ch.isalnum() or ch.isspace()) and ch.isascii() for ch in value):
+        kinds.append("punctuation")
+    return (f"{name} does not look valid: got {len(value)} characters ({', '.join(kinds) or 'empty'}); expected "
+            f"{rule[1]}")
 
 
 def _keyring() -> Any | None:

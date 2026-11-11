@@ -174,6 +174,8 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("name", nargs="?", choices=sorted(SECRETS), help="secret name (status: all when omitted)")
     se.add_argument("--stdin", action="store_true",
                     help="set: read the value from the first line of stdin instead of a hidden prompt")
+    se.add_argument("--force", action="store_true",
+                    help="set: store even if the value fails the known-format check (default: refuse)")
 
     br = sub.add_parser("broker", help="read-only broker connectivity/credential check (never places orders)")
     br.add_argument("action", choices=["check"])
@@ -380,22 +382,30 @@ def cmd_secrets(args: argparse.Namespace, out: TextIO, environ: dict[str, str] |
                 import getpass
 
                 raw = getpass.getpass(f"Value for {args.name} ({sec.spec(args.name).description}; input hidden): ")
+                again = getpass.getpass(f"Re-enter {args.name} to confirm (input hidden): ")
+                if sec.clean_secret_input(raw) != sec.clean_secret_input(again):
+                    _print(out, f"{args.name}: the two entries differ; nothing stored (existing value unchanged)")
+                    return EXIT_CONFIG
             value, ignored_lines = sec.clean_secret_input(raw)
-            if args.name == "sec_contact":
+            problem = sec.validate_secret(args.name, value)
+            if args.name == "sec_contact" and problem is None:
                 from trading_system.data.sec_edgar import SecConfigError, sec_contact
 
                 try:
                     sec_contact(value)
                 except SecConfigError:
-                    _print(out, "sec_contact must look like 'Your Name you@example.com'; nothing stored")
-                    return EXIT_CONFIG
+                    problem = "sec_contact must look like 'Your Name you@example.com'"
+            if problem is not None and not args.force:
+                _print(out, f"{problem}. Nothing stored (existing value unchanged); re-run, or add --force to store "
+                            "it anyway")
+                return EXIT_CONFIG
             sec.set_secret(args.name, value)
             _print(out, f"{args.name}: stored in the OS keyring (service '{sec.KEYRING_SERVICE}', "
                         f"key '{sec.spec(args.name).keyring_key}'); value not shown")
             if ignored_lines:
                 _print(out, f"warning: only the first line was used; {ignored_lines} more line(s) ignored")
-            for warning in sec.value_warnings(args.name, value):
-                _print(out, f"warning: {warning}")
+            if problem is not None:
+                _print(out, f"warning: stored despite validation failure (--force): {problem}")
             env = sec.spec(args.name).env
             if (environ if environ is not None else os.environ).get(env):
                 _print(out, f"note: {env} is also set in this environment and takes precedence")
