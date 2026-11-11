@@ -67,6 +67,7 @@ MIN_TRIAL_SHARPE_STD = 0.0144                    # daily, from the survivorship 
 VOL_TARGET = 0.20
 VOL_LOOKBACK, VOL_MIN_OBS = 126, 63
 SMA_SESSIONS = 200
+PARTIAL_SESSION_SHARE = 0.75
 # Tax (current law, applied to every year; see PREREGISTRATION.md)
 STCG_RATE, LTCG_RATE, LTCG_EXEMPTION, CESS, SLAB_RATE = 0.20, 0.125, 125_000.0, 0.04, 0.30
 LOSS_CARRY_YEARS = 8
@@ -171,7 +172,8 @@ def load_raw(cutoff: pd.Timestamp | None = None):
                 non_company.update(renames.canonical(s, d) if s in renames.by_old else s for s in odd)
                 row = table.loc[(table["symbol"] == BENCH) & (table["series"] == "EQ")]
                 if len(row) == 1:
-                    nifty_rows.append({"date": pd.Timestamp(d), **row.iloc[0][["open", "close", "volume", "traded_value", "isin"]]})
+                    keep = ["open", "close", "volume", "traded_value", "isin"]
+                    nifty_rows.append({"date": pd.Timestamp(d), **row.iloc[0][keep]})
             panel = build_nse_panel(tables, symbol_changes=changes)
             for name in fields:
                 fields[name].append(panel.fields[name])
@@ -184,13 +186,22 @@ def load_raw(cutoff: pd.Timestamp | None = None):
     finally:
         store.close()
     frames = {name: pd.concat(parts, axis=0).sort_index() for name, parts in fields.items()}
+    # Rerun-2 data-alignment fix (disclosed): a session where most securities did not trade (DR-site live
+    # session, an empty Muhurat file, the 2009-05-18 market-wide circuit halt) is not a full session and
+    # would break the frozen 253-complete-closes filter for a year. Causal: compares the session's count of
+    # trading securities with the median of the previous 20 sessions.
+    traded = frames["close"].notna().sum(axis=1)
+    baseline = traded.shift(1).rolling(20, min_periods=5).median()
+    partial = traded.index[(traded < PARTIAL_SESSION_SHARE * baseline).to_numpy()]
+    frames = {name: frame.drop(index=partial) for name, frame in frames.items()}
     calendar = pd.DatetimeIndex(frames["close"].index, name="date")
     if calendar.has_duplicates or not calendar.is_monotonic_increasing:
         raise ValueError("research calendar is not unique/increasing")
     nifty = pd.DataFrame(nifty_rows).set_index("date").reindex(calendar)
     return {"fields": frames, "calendar": calendar, "isins": isins, "non_company": non_company,
             "nifty": nifty, "renamed": {k: sorted(v) for k, v in renamed.items()}, "duplicates": duplicates,
-            "formats": formats, "changes": changes}
+            "formats": formats, "changes": changes,
+            "partial_sessions_dropped": [str(d.date()) for d in partial]}
 
 
 def exclusions(columns, isins, non_company) -> tuple[list[str], dict[str, str]]:
@@ -344,6 +355,7 @@ def build_data(cutoff: pd.Timestamp | None = None, *, verbose: bool = True,
         "weekend_sessions": [str(d.date()) for d in calendar if d.weekday() >= 5],
         "archive_formats": raw["formats"], "securities_seen": int(raw["fields"]["close"].shape[1]),
         "excluded_non_company": excluded, "candidate_union": len(union),
+        "partial_sessions_dropped": raw["partial_sessions_dropped"],
         "renamed_series_merged": len(raw["renamed"]), "duplicate_rows_dropped": raw["duplicates"],
         "corporate_actions": {"bse_rows": len(actions), "scrip_master_rows": len(scrips),
                               "mapped": len(mapped.actions), "unmapped": len(mapped.unmapped),
