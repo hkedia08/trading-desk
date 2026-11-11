@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import pandas as pd
+import pytest
 
 from trading_system.app.corporate_actions import (
     Alerter,
     CorporateActionProcessor,
+    CorporateActionsUnknownError,
     FrozenRegistry,
     HoldingsGuard,
     guard_prices,
@@ -28,7 +30,7 @@ from trading_system.core.models import (
     Side,
     TradingMode,
 )
-from trading_system.data.corporate_actions import SPLIT, CorporateAction
+from trading_system.data.corporate_actions import DIVIDEND, SPLIT, CorporateAction
 from trading_system.data.errors import DataUnavailableError
 from trading_system.data.symbol_changes import StaticSymbolChanges, SymbolChange
 
@@ -192,6 +194,65 @@ def test_settle_processor_renames_then_splits_paper_holdings(tmp_path: Path) -> 
     assert oms.reconcile().ok
     assert [t for _, t in alerts.sent] == ["Symbol change applied: STK -> NEWSTK", "Split/bonus applied: NEWSTK x2"]
     assert processor.process(D1) == {}  # idempotent
+
+
+def test_actions_applied_before_a_rename_are_not_applied_again_under_the_new_symbol(tmp_path: Path) -> None:
+    from trading_system.broker.audit import AuditLog
+    from trading_system.oms import OmsStore, OrderManager
+
+    broker = _paper(tmp_path)
+
+    class Risk:
+        def kill_switch_active(self) -> bool:
+            return False
+
+    oms = OrderManager(cast(Any, broker), cast(Any, Risk()), OmsStore(tmp_path / "oms.sqlite"),
+                       AuditLog(tmp_path / "audit.jsonl"))
+    oms.initialize_ledger()
+    ex = date(2026, 3, 11)
+    guard, _ = _guard(tmp_path, broker, symbol_changes=StaticSymbolChanges([SymbolChange("STK", "NEWSTK", D1)]))
+    old, new = _frame([D0, ex], 50.0), _frame([D0, ex, D1], 50.0)
+    old.attrs["corporate_actions"] = [CorporateAction("STK", ex, SPLIT, 2.0, "yahoo"),
+                                      CorporateAction("STK", ex, DIVIDEND, 1.0, "yahoo")]
+    # Yahoo serves the renamed ticker's full history, including the events booked under the old symbol.
+    new.attrs["corporate_actions"] = [CorporateAction("NEWSTK", ex, SPLIT, 2.0, "yahoo"),
+                                      CorporateAction("NEWSTK", ex, DIVIDEND, 1.0, "yahoo")]
+    processor = CorporateActionProcessor(oms, Bars({"STK": old, "NEWSTK": new}), market=Market.IN, guard=guard)
+    first = processor.process(ex)
+    assert [a["kind"] for a in first["actions"]] == ["split", "dividend"]
+    cash = broker.get_account().cash
+
+    out = processor.process(D1)
+    assert [r["new"] for r in out["renames"]] == ["NEWSTK"] and "actions" not in out
+    assert broker.rename_predecessors("NEWSTK") == ["STK"]
+    assert broker.get_account().cash == cash
+    assert {p.instrument.symbol: p.quantity for p in broker.get_account().positions} == {"NEWSTK": 20,
+                                                                                         "NIFTYBEES": 10}
+    assert [a["kind"] for a in broker.adjustments()] == ["split", "dividend", "rename"]
+    assert oms.reconcile().ok
+    assert processor.process(D1) == {}
+
+
+def test_settle_fails_closed_when_a_holdings_source_has_no_corporate_action_feed(tmp_path: Path) -> None:
+    broker = _paper(tmp_path)
+
+    class Oms:
+        def __init__(self) -> None:
+            self.broker = broker
+            self.store = type("S", (), {"orders": staticmethod(lambda statuses=None: [])})()
+
+    guard, _ = _guard(tmp_path, broker)
+    frame = _frame([D0, D1], 50.0)  # e.g. Nasdaq while Yahoo is down: split-adjusted prices, no events
+    frame.attrs["corporate_actions"] = None
+    processor = CorporateActionProcessor(Oms(), Bars({"STK": frame, "NIFTYBEES": _frame([D0, D1], 250.0)}),
+                                         market=Market.IN, guard=guard)
+    with pytest.raises(CorporateActionsUnknownError, match="held STK") as err:
+        processor.process(D1)
+    assert isinstance(err.value, DataUnavailableError)
+    assert {p.instrument.symbol: p.quantity for p in broker.get_account().positions} == {"STK": 10, "NIFTYBEES": 10}
+
+    guard.registry.freeze("STK", reason="stale", kind="data", since=D1, last_mark=None)
+    assert processor.process(D1) == {}  # a frozen holding is not traded; it catches up once unfrozen
 
 
 def test_real_broker_corporate_actions_are_reported_not_applied(tmp_path: Path) -> None:

@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from math import prod
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -26,16 +27,39 @@ from trading_system.core.models import (
     TargetWeight,
     TradingMode,
 )
+from trading_system.data.corporate_actions import SPLIT
+from trading_system.data.frames import (
+    BASIS_OFFICIAL_ADJUSTED,
+    BASIS_PROVIDER_ADJUSTED,
+    BASIS_TOTAL_RETURN,
+    BASIS_TOTAL_RETURN_NO_EVENTS,
+    BASIS_UNADJUSTED,
+)
 from trading_system.oms import OrderManager, PlannerConfig, plan_rebalance
 from trading_system.ops.components import ExecutionReport, ReconcileResult
 
 from .completion import is_completion
-from .corporate_actions import describe_frozen
+from .corporate_actions import describe_frozen, frame_actions
 
 log = logging.getLogger("trading_system.app.execution")
 OPEN = frozenset({OrderStatus.NEW, OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED})
 SETTLED_META = "paper_settled_through"
 MAX_CATCHUP_SESSIONS = 5  # replay at most a week of missed paper sessions; older orders are cancelled
+# Bar bases whose past sessions are as traded when requested with that session as ``end`` vs. histories that a
+# provider back-adjusts for every split known at fetch time (see trading_system.data.frames).
+AS_TRADED_BASES = frozenset({BASIS_OFFICIAL_ADJUSTED, BASIS_UNADJUSTED})
+SPLIT_ADJUSTED_BASES = frozenset({BASIS_TOTAL_RETURN, BASIS_PROVIDER_ADJUSTED, BASIS_TOTAL_RETURN_NO_EVENTS})
+
+
+def _later_splits(frame: Any, day: date, latest: date) -> dict[date, float] | None:
+    """Split ratios with ex-date in ``(day, latest]`` attached to ``frame``; ``None`` if its events are unknown."""
+    if "corporate_actions" not in getattr(frame, "attrs", {}):
+        return None
+    actions = frame_actions(frame)
+    if actions is None:
+        return None
+    return {a.ex_date: float(a.value) for a in actions
+            if a.kind == SPLIT and day < a.ex_date <= latest and a.value > 0}
 
 
 class PlanningError(RuntimeError):
@@ -155,7 +179,9 @@ class Settler:
     4. Paper only: replay every session since the last settled one (bounded catch-up, e.g. after the
        machine slept) in order: simulate the open with real bars (MOO fill at the open + slippage +
        statutory costs), mark positions at the close and expire anything unfilled (MOO is a day order).
-       Orders older than the catch-up horizon are cancelled as missed, never filled late.
+       Orders older than the catch-up horizon are cancelled as missed, never filled late. Replayed bars
+       from split-adjusted histories are restored to as-traded prices (``_replay_factor``); orders whose
+       replay price cannot be verified are cancelled instead of filled at a wrong price.
     5. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
     """
 
@@ -178,7 +204,13 @@ class Settler:
         self.risk.set_start_of_day_equity(self.account_id, equity, day)
         out["start_of_day"] = {"day": str(day), "equity": str(equity)}
 
-    def _bars(self, symbols: set[str], session_date: date) -> dict[str, PriceBar]:
+    def _bars(self, symbols: set[str], session_date: date, latest: date | None = None,
+              unverified: set[str] | None = None) -> dict[str, PriceBar]:
+        """Bars of ``session_date`` per symbol, restored to as-traded prices when replaying a past session.
+
+        ``latest``: the session being settled (catch-up replays earlier ones). Symbols whose replayed bar
+        cannot be verified as as-traded are left out and added to ``unverified``.
+        """
         bars: dict[str, PriceBar] = {}
         instruments: dict[str, Instrument] = {r.order.instrument.symbol: r.order.instrument
                                               for r in self.oms.store.orders(OPEN)}
@@ -195,11 +227,16 @@ class Settler:
                 continue
             if len(frame) == 0 or frame.index[-1].date() != session_date:
                 continue
+            factor = self._replay_factor(inst, frame, session_date, latest or session_date)
+            if factor is None:
+                if unverified is not None:
+                    unverified.add(symbol)
+                continue
             row = frame.iloc[-1]
 
-            def dec(v: Any) -> Decimal | None:
+            def dec(v: Any, scale: float = factor) -> Decimal | None:
                 try:
-                    f = float(v)
+                    f = float(v) * scale
                 except (TypeError, ValueError):
                     return None
                 return Decimal(str(round(f, 6))) if f == f and f > 0 else None
@@ -209,13 +246,44 @@ class Settler:
                 continue
             vol = row.get("volume")
             bars[symbol] = PriceBar(open_, dec(row["high"]), dec(row["low"]), dec(row["close"]),
-                                    int(vol) if vol == vol and vol is not None else None)
+                                    int(vol / factor) if vol == vol and vol is not None else None)
         return bars
+
+    def _replay_factor(self, inst: Instrument, frame: Any, day: date, latest: date) -> float | None:
+        """Multiplier from ``frame``'s prices of ``day`` to the prices actually traded that day.
+
+        Yahoo/Tiingo/Nasdaq/Alpaca histories are back-adjusted for every split known when they were fetched,
+        so replaying a missed session that precedes a split would fill at a fraction of the real price
+        (and the split would then be applied on top). Official/raw bhavcopy bars of a past session are
+        as-traded (adjusted only for actions up to their own end). ``None``: cannot be verified.
+        """
+        provenance = frame.attrs.get("provenance")
+        if day >= latest or provenance is None:  # no provenance: test doubles serving as-traded bars
+            return 1.0
+        basis = provenance.get("basis")
+        if basis in AS_TRADED_BASES:
+            return 1.0
+        own = _later_splits(frame, day, latest)
+        try:
+            ref = _later_splits(self.provider.get_daily_bars(inst, latest - timedelta(days=10), latest), day, latest)
+        except Exception:
+            ref = None
+        if basis in SPLIT_ADJUSTED_BASES and own is not None:
+            # The source's own event list (store-backed: every stored event) holds the splits it adjusted for.
+            if ref is not None and not set(ref) <= set(own):
+                return None
+            return float(prod(own.values()))
+        if own == {} and not ref:
+            return 1.0
+        if own is None and ref == {}:
+            return 1.0
+        return None
 
     def _maintain(self, day: date, out: dict[str, Any]) -> None:
         if self.holdings is None:
             return
-        # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run).
+        # Not caught: an unapplied split would show up as a fake loss (fail closed, retried next run); this
+        # includes CorporateActionsUnknownError for a holding whose source has no corporate-action feed.
         maintained = dict(self.holdings.process(day))
         out["cancelled"] += len(maintained.get("cancelled", []))
         for key in ("renames", "actions", "reported"):
@@ -279,8 +347,18 @@ class Settler:
                 open_at = self._session_open(day)
                 symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
                 symbols |= {p.instrument.symbol for p in broker.get_account().positions}
-                bars = self._bars(symbols, day)
-                missing_all |= {s for s in symbols if s not in bars}
+                unverified: set[str] = set()
+                bars = self._bars(symbols, day, session_date, unverified)
+                for symbol in sorted(unverified):
+                    reason = (f"replay of the missed {day} session: {symbol}'s bars are adjusted for a later split "
+                              "that cannot be verified, so the as-traded open is unknown; not filled")
+                    for record in self.oms.store.orders(OPEN):
+                        if record.order.instrument.symbol == symbol and record.order.created_at < open_at:
+                            self.oms.cancel(record.client_order_id, reason)
+                            out["cancelled"] += 1
+                    log.warning("%s", reason)
+                    out.setdefault("replay_unverified", []).append(f"{symbol}@{day.isoformat()}")
+                missing_all |= {s for s in symbols if s not in bars and s not in unverified}
                 out["fills"] += len(broker.process_session(open_at, bars))
                 out["expired"] += len(broker.expire_open_orders(f"MOO not filled at the {day} open",
                                                                 created_before=open_at))

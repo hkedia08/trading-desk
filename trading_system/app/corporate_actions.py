@@ -9,7 +9,10 @@ separate manual step:
   ``corporate_actions`` attached to the bars by the data layer (Yahoo chart events, persisted in the
   bar store). Each action is applied to the paper broker, the OMS ledger and the risk engine's
   strategy books - every store atomically and idempotently on the same key - then alerted (INFO).
-  Real brokers (Kite/Alpaca) apply corporate actions themselves: they are only reported.
+  Real brokers (Kite/Alpaca) apply corporate actions themselves: they are only reported. Actions already
+  applied under an earlier symbol of a renamed holding are never applied again under the new symbol. A
+  held (non-frozen) symbol whose bars come from a source without an event feed (Nasdaq/Alpaca, e.g. while
+  Yahoo is down) fails settlement closed (``CorporateActionsUnknownError``; retried by the scheduler).
 * **Symbol changes (NSE).** Official ``symbolchange.csv``; a held (or open-order) symbol renamed with
   an effective date on/before ``session_date`` is migrated (position, mark, OMS ledger, risk books,
   frozen entry); its open orders are cancelled (reported). The U.S. has no free official rename feed:
@@ -39,6 +42,7 @@ from typing import Any
 from trading_system.broker.paper import PaperBroker
 from trading_system.core.models import Instrument, Market, OrderStatus
 from trading_system.data.corporate_actions import DIVIDEND, SPLIT, CorporateAction
+from trading_system.data.errors import DataUnavailableError
 from trading_system.data.symbol_changes import SymbolChange, atomic_write_json, read_json, rename_chain
 
 log = logging.getLogger("trading_system.app.corporate_actions")
@@ -314,6 +318,22 @@ class HoldingsGuard:
 # --------------------------------------------------------------------------- corporate actions in settle
 
 
+class CorporateActionsUnknownError(DataUnavailableError):
+    """A held instrument's bars came from a source without a corporate-action feed.
+
+    Splits cannot be ruled out, and a missed split values the pre-split quantity at post-split prices
+    (a fake loss feeding risk/drawdown), so settlement fails closed and the run is retried.
+    """
+
+
+def frame_actions(frame: Any) -> list[CorporateAction] | None:
+    """Corporate actions attached to a bar frame; ``None`` when the source declares it has no event feed."""
+    attrs = getattr(frame, "attrs", {})
+    if "corporate_actions" in attrs and attrs["corporate_actions"] is None:
+        return None
+    return _actions(frame)
+
+
 def _actions(frame: Any) -> list[CorporateAction]:
     raw = getattr(frame, "attrs", {}).get("corporate_actions") or []
     out: list[CorporateAction] = []
@@ -428,16 +448,27 @@ class CorporateActionProcessor:
 
     def _corporate_actions(self, session_date: date, out: dict[str, Any]) -> None:
         broker = self.oms.broker
+        unknown: list[str] = []
+        frozen = self.guard.frozen()
         for symbol, position in sorted(self.guard.positions().items()):
             opened = self.guard.opened_on(symbol)
             if opened is None:
                 continue
             frame = self._frame(position.instrument, session_date)
-            actions = _actions(frame)
+            known = frame_actions(frame)
+            if known is None:
+                if symbol not in frozen:  # frozen holdings catch up once they have clean data again
+                    unknown.append(symbol)
+                continue
+            actions = known
+            # A renamed holding's new-symbol history repeats the actions already applied under its old symbol.
+            predecessors = broker.rename_predecessors(symbol)
             due = sorted((a for a in actions if opened < a.ex_date <= session_date and a.kind in (SPLIT, DIVIDEND)),
                          key=lambda a: (a.ex_date, 0 if a.kind == SPLIT else 1))
             for action in due:
                 key = action_key(self.market, action, symbol)
+                if any(broker.adjustment(action_key(self.market, action, old)) is not None for old in predecessors):
+                    continue
                 inst = position.instrument
                 if action.kind == SPLIT:
                     ratio = _dec(action.value)
@@ -477,6 +508,11 @@ class CorporateActionProcessor:
                         self.alert("INFO", f"Dividend credited: {symbol}",
                                    f"{symbol} ex {action.ex_date}: {applied['quantity']} x {_fmt(amount)} = "
                                    f"{applied['credit']} credited to paper cash (gross; taxes not modelled).", record)
+        if unknown:
+            raise CorporateActionsUnknownError(
+                f"corporate actions unknown for held {', '.join(unknown)} on {session_date}: the bars came from a "
+                "source without an event feed, so a split/dividend cannot be ruled out; not settling (retried when "
+                "the event source is back)")
 
     # -- real brokers: report only
     def _report_only(self, session_date: date, out: dict[str, Any]) -> None:
