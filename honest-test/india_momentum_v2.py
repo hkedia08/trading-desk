@@ -68,6 +68,7 @@ VOL_TARGET = 0.20
 VOL_LOOKBACK, VOL_MIN_OBS = 126, 63
 SMA_SESSIONS = 200
 PARTIAL_SESSION_SHARE = 0.75
+LOOKAHEAD_CUTOFFS = (pd.Timestamp("2014-12-31"), pd.Timestamp("2022-11-30"))
 # Tax (current law, applied to every year; see PREREGISTRATION.md)
 STCG_RATE, LTCG_RATE, LTCG_EXEMPTION, CESS, SLAB_RATE = 0.20, 0.125, 125_000.0, 0.04, 0.30
 LOSS_CARRY_YEARS = 8
@@ -140,7 +141,7 @@ def research_sessions() -> list[date]:
     return [d for d in data.probe_days() if d.isoformat() not in negatives]
 
 
-def load_raw(cutoff: pd.Timestamp | None = None):
+def load_raw(cutoff: pd.Timestamp | None = None, partial_share: float = 0.75):
     """Per-year PIT panels from cached bhavcopies -> raw fields for company shares + NIFTYBEES series."""
     store = BarStore(data.CACHE / "nse_archive.sqlite")
     archive = NseBhavcopyArchive(_Offline(), documents=store, calendars={Market.IN: data.archive_calendar()})
@@ -192,7 +193,7 @@ def load_raw(cutoff: pd.Timestamp | None = None):
     # trading securities with the median of the previous 20 sessions.
     traded = frames["close"].notna().sum(axis=1)
     baseline = traded.shift(1).rolling(20, min_periods=5).median()
-    partial = traded.index[(traded < PARTIAL_SESSION_SHARE * baseline).to_numpy()]
+    partial = traded.index[(traded < partial_share * baseline).to_numpy()]
     frames = {name: frame.drop(index=partial) for name, frame in frames.items()}
     calendar = pd.DatetimeIndex(frames["close"].index, name="date")
     if calendar.has_duplicates or not calendar.is_monotonic_increasing:
@@ -297,11 +298,12 @@ def yahoo_residual_splits(split_close: pd.DataFrame, *, offline: bool) -> list[C
 
 
 def build_data(cutoff: pd.Timestamp | None = None, *, verbose: bool = True,
-               identity: dict | None = None, offline: bool = True) -> ResearchData:
+               identity: dict | None = None, offline: bool = True, infer: bool = True,
+               partial_share: float = 0.75) -> ResearchData:
     """``identity`` (ISINs and non-company symbols, static identifiers) lets a truncated run reuse the full
     run's security identification so the look-ahead check isolates price/actions information."""
     started = time.monotonic()
-    raw = load_raw(cutoff)
+    raw = load_raw(cutoff, partial_share)
     if identity is not None:
         raw["isins"], raw["non_company"] = identity["isins"], identity["non_company"]
     calendar = raw["calendar"]
@@ -320,9 +322,9 @@ def build_data(cutoff: pd.Timestamp | None = None, *, verbose: bool = True,
     mapped = map_to_nse(actions, scrips, nse_isins)
     bse_stock_actions = [a for a in mapped.actions if a.symbol != BENCH]
     first_pass = adjustment_factors(close, open_, bse_stock_actions, include_dividends=False)
-    inferred = infer_splits(close, open_, first_pass.applied)
+    inferred = infer_splits(close, open_, first_pass.applied) if infer else []
     second_pass = adjustment_factors(close, open_, bse_stock_actions + inferred, include_dividends=False)
-    yahoo_confirmed = yahoo_residual_splits(close * second_pass.factor, offline=offline)
+    yahoo_confirmed = yahoo_residual_splits(close * second_pass.factor, offline=offline) if infer else []
     inferred = inferred + yahoo_confirmed
     stock_actions = bse_stock_actions + inferred
     tr = adjustment_factors(close, open_, stock_actions, include_dividends=True)
@@ -342,7 +344,7 @@ def build_data(cutoff: pd.Timestamp | None = None, *, verbose: bool = True,
     vwap = (nifty["traded_value"] / nifty["volume"]).where(nifty["volume"] > 0)
     tr_open[BENCH] = vwap * bench_tr.factor[BENCH]
     tr_close[CASH] = cash_nav
-    tr_open[CASH] = cash_nav
+    tr_open[CASH] = cash_nav.shift(1)   # review fix: today's NAV is unknown at the open
     split_close = close * split.factor
     regime = nifty["close"] * bench_split.factor[BENCH]
     rets = split_close.pct_change(fill_method=None)
@@ -591,6 +593,7 @@ def run_account(closes: pd.DataFrame, opens: pd.DataFrame, adv20: pd.DataFrame, 
     first, last = positions[0], int(calendar.searchsorted(end, side="right")) - 1
     todo = set(positions)
     cash, units, marks, book = CAPITAL, {}, {}, TaxBook()
+    last_traded: dict[str, pd.Timestamp] = {}
     daily, trades, taxes, high = [], [], [], CAPITAL
     for position in range(first, last + 1):
         day = calendar[position]
@@ -611,7 +614,9 @@ def run_account(closes: pd.DataFrame, opens: pd.DataFrame, adv20: pd.DataFrame, 
         value, stale = 0.0, 0
         for symbol, quantity in units.items():
             close = closes.at[day, symbol]
-            if not np.isfinite(close):
+            if np.isfinite(close):
+                last_traded[symbol] = day
+            else:
                 close, stale = marks.get(symbol, np.nan), stale + 1
             if not np.isfinite(close):
                 raise ValueError(f"missing holding mark {symbol} {day.date()}")
@@ -639,6 +644,9 @@ def run_account(closes: pd.DataFrame, opens: pd.DataFrame, adv20: pd.DataFrame, 
         exit_costs += costs["total"]
         liquidation.append({"action": "SELL", "symbol": symbol, "quantity": quantity, "notional": notional,
                             "cost_total": costs["total"], "cost_stt": costs["stt"]})
+    stale_cutoff = calendar[max(last - 20, 0)]
+    stale_value = sum(q * marks[s] for s, q in units.items()
+                      if s != CASH and q > 1e-12 and last_traded.get(s, calendar[first]) < stale_cutoff)
     final_book = book
     if taxed:
         final_book.apply_fills(liquidation, day)
@@ -651,18 +659,25 @@ def run_account(closes: pd.DataFrame, opens: pd.DataFrame, adv20: pd.DataFrame, 
             "liquidation_value": equity - exit_costs - exit_tax if taxed else equity,
             "average_holding_days": book.average_holding_days(),
             "costs": float(sum(r.get("estimated_fee", 0.0) for r in trades if r.get("action") in ("BUY", "SELL"))),
-            "turnover": float(sum(r["turnover"] for r in daily)), "start": calendar[first], "end": day}
+            "turnover": float(sum(r["turnover"] for r in daily)), "start": calendar[first], "end": day,
+            "stale_value": stale_value}
 
 
 def fund_account(nav: pd.Series, calendar: pd.DatetimeIndex, start: pd.Timestamp, end: pd.Timestamp,
-                 *, taxed: bool) -> dict:
-    """Buy-and-hold of a mutual fund at the fill date's NAV (TER inside NAV; no load; 0.001% STT at exit)."""
+                 *, taxed: bool, prior_nav_entry: bool = False) -> dict:
+    """Buy-and-hold of a mutual fund at the fill date's NAV (TER inside NAV; no load; 0.001% STT at exit).
+
+    ``prior_nav_entry`` buys at the previous session's NAV instead (close-to-close convention, sensitivity)."""
     days = calendar[(calendar >= start) & (calendar <= end)]
     on_cal = nav.reindex(nav.index.union(calendar)).ffill().reindex(days)
     first_nav = nav.loc[:days[0]]
     if first_nav.empty or (days[0] - first_nav.index[-1]).days > 4:
         raise ValueError(f"no fund NAV near {days[0].date()}")
-    units = CAPITAL / on_cal.iloc[0]
+    entry = on_cal.iloc[0]
+    if prior_nav_entry:
+        previous = calendar[calendar.searchsorted(days[0]) - 1]
+        entry = float(nav.loc[:previous].iloc[-1])
+    units = CAPITAL / entry
     equity = units * on_cal
     daily = pd.DataFrame({"equity": equity, "cash": 0.0, "exposure": 1.0, "fee": 0.0, "turnover": 0.0,
                           "tax_paid": 0.0, "holdings": 1, "stale_marks": 0})
@@ -672,13 +687,13 @@ def fund_account(nav: pd.Series, calendar: pd.DatetimeIndex, start: pd.Timestamp
     tax = 0.0
     if taxed:
         book = TaxBook()
-        book.buy("FUND", units, on_cal.iloc[0], days[0])
-        book.sell("FUND", units, (final - stt) / units, days[-1])
+        book.buy("FUND", units, entry, days[0])
+        book.sell("FUND", units, final / units, days[-1])   # STT not deductible
         tax = sum(book.settle(fy) for fy in sorted(book.realized))
     return {"daily": daily, "trades": [], "taxes_paid": [], "tax_history": [], "exit_costs": stt,
             "exit_tax": tax, "liquidation_value": final - stt - tax if taxed else final,
             "average_holding_days": float((days[-1] - days[0]).days), "costs": 0.0, "turnover": 1.0,
-            "start": days[0], "end": days[-1]}
+            "start": days[0], "end": days[-1], "stale_value": 0.0}
 
 
 # --------------------------------------------------------------------------- metrics
@@ -713,6 +728,7 @@ def metrics(account: dict, cash_nav: pd.Series, *, trials: int = 1, dispersion: 
         "taxes_paid_inr": float(sum(t["tax"] for t in account["taxes_paid"])),
         "exit_costs_inr": account["exit_costs"], "exit_tax_inr": account["exit_tax"],
         "average_holding_days": account["average_holding_days"],
+        "stale_positions_percent_of_final": account.get("stale_value", 0.0) / equity.iloc[-1] * 100,
         "average_equity_exposure_percent": float(daily["exposure"].mean() * 100),
         "dsr": None if dsr is None else dsr["deflated_sharpe_probability"],
         "daily_excess_sharpe": float(excess.mean() / std) if std else 0.0,
@@ -785,6 +801,8 @@ def evaluate(d: ResearchData, windows: dict, fund_nav: pd.Series | None) -> dict
                 first_fill = accounts[(wname, "V0", basis)]["start"]
                 accounts[(wname, "UTI Nifty200 Momentum 30 index fund (direct)", basis)] = fund_account(
                     fund_nav, d.calendar, first_fill, wend, taxed=taxed)
+                accounts[(wname, "UTI Momentum 30 fund, entry at prior-session NAV (sensitivity)", basis)] = \
+                    fund_account(fund_nav, d.calendar, first_fill, wend, taxed=taxed, prior_nav_entry=True)
     return {"accounts": accounts, "logs": logs, "signals": signals, "shadow": shadow}
 
 
@@ -900,19 +918,34 @@ def momentum30_references(calendar: pd.DatetimeIndex, start: pd.Timestamp, end: 
     return out
 
 
-def lookahead_check(full: dict, truncated: dict) -> dict:
-    worst = 0.0
-    compared = 0
+def lookahead_check(full: dict, truncated: dict, cutoff: pd.Timestamp) -> dict:
+    """Holdout accounts and monthly variant decisions from inputs truncated at ``cutoff`` must equal the
+    full run's up to ``cutoff`` (fail closed if nothing was compared)."""
+    worst, compared, problems = 0.0, 0, []
     for key, acct in truncated["accounts"].items():
         if key[0] != "A_holdout":
             continue
-        ref = full["accounts"][key]["daily"]["equity"]
+        ref = full["accounts"][key]["daily"]["equity"].loc[:cutoff]
         got = acct["daily"]["equity"]
         if not ref.index.equals(got.index):
-            return {"passed": False, "reason": f"{key}: different dates"}
+            problems.append(f"{key}: different dates")
+            continue
         worst = max(worst, float((got / ref - 1).abs().max()))
         compared += 1
-    return {"passed": worst < 1e-8, "accounts_compared": compared, "max_relative_difference": worst}
+    decisions = 0
+    for name, rows in truncated["logs"].items():
+        ref_rows = {r["signal_date"]: r for r in full["logs"][name]}
+        for row in rows:
+            other = ref_rows.get(row["signal_date"])
+            same = other is not None and all(
+                (isinstance(v, float) and isinstance(other.get(k), float) and abs(v - other[k]) <= 1e-9)
+                or v == other.get(k) for k, v in row.items())
+            if not same:
+                problems.append(f"{name} {row['signal_date']}: decision differs")
+            decisions += 1
+    return {"cutoff": str(cutoff.date()), "passed": compared > 0 and decisions > 0 and not problems
+            and worst < 1e-8, "accounts_compared": compared, "monthly_decisions_compared": decisions,
+            "max_relative_difference": worst, "problems": problems[:20]}
 
 
 def git_head() -> str:
@@ -939,8 +972,12 @@ def audit_stage() -> None:
         else:
             day = pd.Timestamp(r["ex_date"])
             near = [e for e in found if abs((e["date"] - day).days) <= 5]
-            r["yahoo"] = (f"confirmed ratio {near[0]['ratio']:.3f}" if near else "no_yahoo_event_nearby")
-        status["confirmed" if r["yahoo"].startswith("confirmed") else r["yahoo"]] += 1
+            match = [e for e in near if abs(math.log(e["ratio"] / r["ratio"])) <= math.log(1.15)]
+            r["yahoo"] = (f"confirmed ratio {match[0]['ratio']:.3f}" if match
+                          else f"event nearby, different ratio {near[0]['ratio']:.3f}" if near
+                          else "no_yahoo_event_nearby")
+        key = r["yahoo"].split(" ratio")[0].replace("event nearby, different", "event_nearby_different_ratio")
+        status[key] = status.get(key, 0) + 1
     audit["open_gap_inference_vs_yahoo"] = status
     bench_fill_vs_close = (d.tr_open[BENCH] / d.tr_close[BENCH] - 1).abs()
     audit["niftybees_vwap_fill_vs_close"] = {"median_abs_percent": float(bench_fill_vs_close.median() * 100),
@@ -975,10 +1012,22 @@ def run_stage() -> None:
     windows = windows_for(d, fund_fill, None)
     full = evaluate(d, windows, fund)
     table, dispersion = tabulate(full, d.cash_nav)
-    print("  evaluation done; running the truncated-input look-ahead check", flush=True)
-    dt = build_data(HOLDOUT_END, verbose=False, identity=d.identity)
-    truncated = evaluate(dt, windows_for(dt, None, HOLDOUT_END), None)
-    check = lookahead_check(full, truncated)
+    checks = []
+    for cutoff in LOOKAHEAD_CUTOFFS:
+        print(f"  look-ahead check: inputs truncated at {cutoff.date()}", flush=True)
+        dt = build_data(cutoff, verbose=False, identity=d.identity)
+        checks.append(lookahead_check(full, evaluate(dt, windows_for(dt, None, cutoff), None), cutoff))
+        del dt
+    check = {"passed": all(c["passed"] for c in checks), "cutoffs": checks}
+    sensitivity = []
+    for label, kwargs in (("BSE corporate actions only (no inferred splits)", {"infer": False}),
+                          ("partial-session threshold 25% (keeps 2009-05-18)", {"partial_share": 0.25})):
+        print(f"  sensitivity: {label}", flush=True)
+        ds = build_data(verbose=False, **kwargs)
+        sens = evaluate(ds, {"A_holdout": (EARLIEST_FILL, HOLDOUT_END)}, None)
+        stable, _ = tabulate(sens, ds.cash_nav)
+        sensitivity.extend({"sensitivity": label, **row} for row in stable.to_dict("records"))
+        del ds
     decision = decide(table)
     answer = benchmark_answer(table)
     references = momentum30_references(d.calendar, fund_fill, END)
@@ -1009,6 +1058,7 @@ def run_stage() -> None:
     write_csv(OUTPUT / "tax_years.csv", taxes)
     write_csv(OUTPUT / "signals_log.csv", signals_log)
     write_csv(OUTPUT / "momentum30_index_references.csv", references)
+    write_csv(OUTPUT / "sensitivity_holdout.csv", sensitivity)
     with gzip.open(OUTPUT / "daily_equity.csv.gz", "wt", encoding="utf-8", newline="") as fh:
         equity.to_csv(fh)
     summary = {
@@ -1025,6 +1075,8 @@ def run_stage() -> None:
     (OUTPUT / "summary.json").write_text(json.dumps(summary, indent=2, default=str), "utf-8")
     run_log[-1].update(finished_utc=datetime.now(UTC).isoformat(), lookahead_passed=check["passed"])
     log_path.write_text(json.dumps(run_log, indent=2), "utf-8")
+    if not check["passed"]:
+        raise SystemExit(f"look-ahead check FAILED: {check}")
     show = table[table.window.isin(["A_holdout", "B_second_look", "C_momentum30_fund"])]
     print(show[["window", "account", "basis", "cagr_percent", "max_drawdown_percent", "calmar", "sharpe_excess_cash",
                 "dsr"]].to_string(index=False))
