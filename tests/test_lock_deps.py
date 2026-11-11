@@ -50,3 +50,30 @@ def test_lock_must_contain_exact_unique_pins(tmp_path: Path, line: str) -> None:
 
 def test_missing_lock_is_a_problem(tmp_path: Path) -> None:
     assert lock_deps.check_lock(tmp_path / "nope.lock") == ["nope.lock missing; run scripts/lock_deps.py"]
+
+
+
+def test_pin_compatibility_detects_ib_async_tzdata_conflict() -> None:
+    pins = {"ib-async": ("ib_async", "2.1.0"), "tzdata": ("tzdata", "2026.2"), "aeventkit": ("aeventkit", "2.1.0")}
+    meta = {"ib_async": ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio", "tzdata<2026.0,>=2025.2"],
+            "tzdata": [], "aeventkit": ["numpy; python_version < '3'"]}
+    problems, unverified = lock_deps.check_pins_compatible(pins, lambda name, version: meta.get(name))
+    assert len(problems) == 1 and "tzdata<2026.0,>=2025.2" in problems[0] and "tzdata==2026.2" in problems[0]
+    assert unverified == []
+    pins["ib-async"] = ("ib_async", "2.0.1")
+    meta["ib_async"] = ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio"]
+    assert lock_deps.check_pins_compatible(pins, lambda name, version: meta.get(name)) == ([], [])
+
+
+def test_pin_compatibility_reports_unverified_and_skips_extras_markers() -> None:
+    pins = {"a": ("a", "1.0"), "b": ("b", "1.0")}
+    problems, unverified = lock_deps.check_pins_compatible(
+        pins, lambda name, version: ['b>=2; extra == "x"'] if name == "a" else None)
+    assert problems == [] and unverified == ["b==1.0"]
+
+
+def test_committed_lock_pins_are_mutually_compatible() -> None:
+    problems, _ = lock_deps.check_pins_compatible(lock_deps.read_lock())
+    assert problems == []
+    pins = lock_deps.read_lock()
+    assert pins["ib-async"][1] != "2.1.0" and pins["tzdata"][1] == "2026.2"

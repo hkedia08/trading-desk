@@ -94,6 +94,12 @@ class FakeIB:
     def qualify_stock(self, symbol: str) -> bool:
         return True
 
+    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[Any]:
+        return []
+
+    def executions(self) -> list[Any]:
+        return []
+
 
 # ---------------------------------------------------------------- packaged config
 
@@ -315,3 +321,12 @@ def test_user_broker_override_does_not_inherit_packaged_fallback(tmp_path: Path)
     both = load_app_config("sandbox", Market.IN, user_file=user_config(
         tmp_path, '[IN]\nbroker = "dhan_dry_run"\nbroker_fallback = "kite_dry_run"\n'))
     assert (both.broker, both.broker_fallback) == ("dhan_dry_run", "kite_dry_run")
+
+
+
+def test_check_explains_deliberate_no_fallback(tmp_path: Path) -> None:
+    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\nbroker_fallback = "alpaca_paper"\n')  # margin refused
+    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
+    ok, report = check_brokers(s, Market.US, ibkr_client_factory=FakeIB)
+    assert not ok and report["would_use"] == "ibkr_paper"
+    assert "deliberate" in report["note"] and "never falls back to alpaca_paper" in report["note"]

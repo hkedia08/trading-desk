@@ -181,7 +181,10 @@ MOO; a **fractional** MOO is sent as a `DAY` market order (IBKR refuses fraction
 duplicates); fills are matched by `orderRef` and carry IBKR's commission when reported. Watchdog: TWS codes
 1100/1101/1102 are tracked and every call reconnects (with backoff) when needed, else
 `TransientBrokerError`. Base currency: `fx_mode = "usd_cash_only"` (default) counts only USD cash;
-`"convert_base"` converts the base-currency cash (e.g. INR) at IBKR's `ExchangeRate` - see
+`"convert_base"` converts the base-currency cash (e.g. INR) at IBKR's `ExchangeRate`, else the ECB reference
+rate, else Yahoo (`broker/fx.py`; rejected when older than 5 days, cached with provenance, audited as
+`ibkr_fx_rate`). ib_async reads are bounded (`read_timeout`, default 8 s) and fall back to the session cache,
+except the pre-placement duplicate lookup, which refuses to send on timeout - see
 [brokers-onboarding.md](brokers-onboarding.md).
 
 **Sandbox selection** (`app/config/sandbox.toml`): `broker` + optional `broker_fallback` per market

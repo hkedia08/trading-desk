@@ -38,9 +38,18 @@ Base currency / FX (e.g. an IBKR India paper account in INR)
 -----------------------------------------------------------
 ``fx_mode="usd_cash_only"`` (default) reports only the USD cash balance, so with INR-only cash nothing is bought
 until USD exists (strict cash discipline). ``fx_mode="convert_base"`` (paper only) reports total cash converted
-from the base currency at IBKR's ``ExchangeRate``; IBKR then books USD buys against the base-currency cash (a
-negative USD balance offset by INR, or an automatic conversion where IBKR offers it). See
+from the base currency; IBKR then books USD buys against the base-currency cash (a negative USD balance offset by
+INR, or an automatic conversion where IBKR offers it). The USD rate comes from IBKR's own ``ExchangeRate`` account
+value when present, else from :class:`~trading_system.broker.fx.FxRateProvider` (ECB reference rate, then Yahoo;
+rejected when older than 5 days); the source and date of every rate used are audited (``ibkr_fx_rate``). See
 docs/brokers-onboarding.md.
+
+Order reads
+-----------
+``ib_async`` blocks without a timeout on order/execution requests; :class:`IbAsyncClient` bounds them
+(``read_timeout``, default 8 s). Status/fills/check fall back to the session cache filled at connect time (an empty
+paper account is fine). The duplicate check before placing an order is strict: if the order lookup times out the
+order is NOT sent (:class:`TransientBrokerError`), because an incomplete cache could hide an earlier order.
 """
 
 from __future__ import annotations
@@ -78,6 +87,7 @@ from .errors import (
     TransientBrokerError,
     UnknownOrderError,
 )
+from .fx import FxQuote, FxRateProvider
 from .idmap import OrderIdMap
 from .safety import ensure_order_mode, resolve_mode
 from .serialization import order_from_dict
@@ -200,7 +210,7 @@ class IBClient(Protocol):
 
     def positions(self, account: str) -> list[IBPosition]: ...
 
-    def find_orders(self, order_ref: str) -> list[IBOrderInfo]: ...
+    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[IBOrderInfo]: ...
 
     def place_order(self, request: IBOrderRequest) -> IBOrderInfo: ...
 
@@ -296,6 +306,8 @@ class IBKRBroker:
         max_reconnect_attempts: int = 3,
         reconnect_backoff: float = 2.0,
         sleep: Callable[[float], None] = time.sleep,
+        fx_provider: FxRateProvider | None = None,
+        read_timeout: float = 8.0,
     ) -> None:
         del allow_live  # accepted for signature compatibility; LIVE is refused regardless
         if mode is TradingMode.LIVE:
@@ -330,6 +342,10 @@ class IBKRBroker:
         self.account_type: str | None = None
         self._order_errors: dict[int, list[str]] = {}
         self._reported_foreign: set[str] = set()
+        self.fx_provider = fx_provider if fx_provider is not None else FxRateProvider()
+        self.read_timeout = read_timeout
+        self.last_fx: FxQuote | None = None
+        self._audited_fx: tuple[str, str, str] | None = None
 
     def __repr__(self) -> str:
         return (f"IBKRBroker(mode={self.mode.value}, host={self.host!r}, port={self.port}, "
@@ -356,7 +372,7 @@ class IBKRBroker:
     def _new_client(self) -> IBClient:
         if self._client_factory is not None:
             return self._client_factory()
-        return IbAsyncClient()
+        return IbAsyncClient(read_timeout=self.read_timeout)
 
     def _connect_once(self) -> None:
         if self._client is None:
@@ -455,8 +471,8 @@ class IBKRBroker:
     def _broker_id(info: IBOrderInfo) -> str:
         return f"ibkr-perm-{info.perm_id}" if info.perm_id else f"ibkr-ref-{info.order_ref}"
 
-    def _latest(self, client: IBClient, order_ref: str) -> IBOrderInfo | None:
-        found = [o for o in client.find_orders(order_ref) if o.order_ref == order_ref]
+    def _latest(self, client: IBClient, order_ref: str, *, strict: bool = False) -> IBOrderInfo | None:
+        found = [o for o in client.find_orders(order_ref, strict=strict) if o.order_ref == order_ref]
         if not found:
             return None
         return max(found, key=lambda o: (o.perm_id, o.order_id))
@@ -477,7 +493,7 @@ class IBKRBroker:
             return record.broker_order_id
         client = self._ensure_connected()
         request = self.build_order_request(order)
-        existing = self._latest(client, cid)
+        existing = self._latest(client, cid, strict=True)
         if existing is not None:
             broker_id = self._broker_id(existing)
             self.id_map.bind(cid, broker_id)
@@ -585,10 +601,21 @@ class IBKRBroker:
         total_base = _value(values, "CashBalance", "BASE")
         if total_base is None:
             total_base = _value(values, "TotalCashValue", base) or _value(values, "TotalCashValue") or Decimal(0)
-        rate = _value(values, "ExchangeRate", "USD")
-        if not rate or rate <= 0:
-            raise BrokerError(f"IBKR: no USD exchange rate to convert {base} cash (fx_mode=convert_base)")
-        return (total_base / rate).quantize(Decimal("0.01"))
+        quote = self._fx_quote(base, _value(values, "ExchangeRate", "USD"))
+        return (total_base / quote.rate).quantize(Decimal("0.01"))
+
+    def _fx_quote(self, base: str, ibkr_rate: Decimal | None) -> FxQuote:
+        try:
+            quote = self.fx_provider.usd_rate(base, ibkr_rate=ibkr_rate if ibkr_rate and ibkr_rate > 0 else None)
+        except BrokerError as exc:
+            self._audit("ibkr_fx_unavailable", None, base_currency=base, error=str(exc)[:500])
+            raise BrokerError(f"IBKR: cannot convert {base} cash to USD (fx_mode=convert_base): {exc}") from exc
+        self.last_fx = quote
+        key = (quote.source, quote.as_of.isoformat(), str(quote.rate))
+        if key != self._audited_fx:
+            self._audited_fx = key
+            self._audit("ibkr_fx_rate", None, **quote.provenance())
+        return quote
 
     def get_account(self) -> AccountSnapshot:
         client = self._ensure_connected()
@@ -614,12 +641,25 @@ class IBKRBroker:
                                "gateway_listening": _gateway_listening(self.host, self.port)}
         client = self._ensure_connected()
         values = client.account_values(str(self.account))
-        out.update(account=self.account, account_type=self.account_type, base_currency=_base_currency(values),
+        base = _base_currency(values)
+        out.update(account=self.account, account_type=self.account_type, base_currency=base,
                    fx_mode=self.fx_mode,
                    cash_by_currency={v.currency: v.value for v in values if v.tag == "CashBalance"},
-                   usd_cash_reported=str(self._usd_cash(values)),
-                   positions=len(client.positions(str(self.account))),
-                   us_stock_contract_ok=client.qualify_stock("SPY"))
+                   total_cash_value={v.currency: v.value for v in values if v.tag == "TotalCashValue"},
+                   usd_cash_reported=str(self._usd_cash(values)))
+        if self.last_fx is not None and base != "USD" and self.fx_mode == "convert_base":
+            q = self.last_fx
+            out["fx_rate"] = f"{q.rate} {base}/USD from {q.source} dated {q.as_of} ({q.url})"
+        out["positions"] = len(client.positions(str(self.account)))
+        orders = client.find_orders("__broker_check__")
+        out["order_reads"] = "ok" if not orders else f"ok ({len(orders)} unexpected match)"
+        out["executions_today"] = len(client.executions())
+        notes = list(getattr(client, "read_notes", []) or [])
+        if notes:
+            out["order_reads"] = ("session cache used: " + "; ".join(sorted(set(notes)))
+                                  + " - fine for an empty account; placing orders needs these reads (check that "
+                                  "the Gateway's 'Read-Only API' is unticked)")
+        out["us_stock_contract_ok"] = client.qualify_stock("SPY")
         return out
 
 
@@ -628,13 +668,17 @@ class IBKRBroker:
 class IbAsyncClient:
     """:class:`IBClient` over ``ib_async`` (``pip install -e ".[ibkr]"``). Not exercised by unit tests."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, read_timeout: float = 8.0) -> None:
         try:
             import ib_async
         except ImportError as exc:  # pragma: no cover - depends on the optional extra
             raise BrokerError('ib_async is not installed: pip install -c requirements.lock -e ".[ibkr]"') from exc
         self._mod = ib_async
         self.ib = ib_async.IB()
+        # ib_async's blocking calls wait forever by default (RequestTimeout=0); bound every request.
+        self.read_timeout = read_timeout
+        self.ib.RequestTimeout = read_timeout
+        self.read_notes: list[str] = []
         self._handler: Callable[[int, int, str], None] | None = None
         self.ib.errorEvent += self._on_error
 
@@ -658,7 +702,8 @@ class IbAsyncClient:
         return list(self.ib.managedAccounts())
 
     def account_values(self, account: str) -> list[IBAccountValue]:  # pragma: no cover
-        rows = list(self.ib.accountSummary(account)) + list(self.ib.accountValues(account))
+        summary = self._bounded("account-summary read", lambda: self.ib.accountSummary(account), strict=False)
+        rows = list(summary or []) + list(self.ib.accountValues(account))
         return [IBAccountValue(r.tag, str(r.value), r.currency or "") for r in rows]
 
     def positions(self, account: str) -> list[IBPosition]:  # pragma: no cover
@@ -682,16 +727,33 @@ class IbAsyncClient:
                            symbol=trade.contract.symbol, action=trade.order.action,
                            quantity=Decimal(str(trade.order.totalQuantity)), errors=errors)
 
-    def _trades(self) -> list[Any]:  # pragma: no cover
-        self.ib.reqAllOpenOrders()
+    def _bounded(self, what: str, call: Callable[[], Any], *, strict: bool) -> list[Any] | None:
+        """``call()`` under ``RequestTimeout``; on timeout: raise if ``strict`` else note it and return None."""
+        try:
+            return list(call())
+        except TimeoutError as exc:  # asyncio.TimeoutError is TimeoutError on Python >= 3.11
+            message = f"{what} timed out after {self.read_timeout:g}s"
+            if strict:
+                raise TransientBrokerError(f"IBKR {message}; cannot confirm whether this order already exists, "
+                                           "so it is not sent") from exc
+            self.read_notes.append(message)
+            return None
+
+    def _trades(self, *, strict: bool = False) -> list[Any]:
+        # Live refresh of open + completed orders; on timeout fall back to ib.trades(), the session cache filled
+        # at connect time and kept current by order events.
+        trades = list(self.ib.trades())
+        trades += self._bounded("open-orders read", self.ib.reqAllOpenOrders, strict=strict) or []
+        trades += self._bounded("completed-orders read", lambda: self.ib.reqCompletedOrders(apiOnly=False),
+                                strict=strict) or []
         seen: dict[tuple[int, int, str], Any] = {}
-        for trade in list(self.ib.trades()) + list(self.ib.reqCompletedOrders(apiOnly=False)):
+        for trade in trades:
             key = (int(trade.order.permId or 0), int(trade.order.orderId), trade.order.orderRef or "")
             seen[key] = trade
         return list(seen.values())
 
-    def find_orders(self, order_ref: str) -> list[IBOrderInfo]:  # pragma: no cover
-        return [self._info(t) for t in self._trades() if (t.order.orderRef or "") == order_ref]
+    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[IBOrderInfo]:
+        return [self._info(t) for t in self._trades(strict=strict) if (t.order.orderRef or "") == order_ref]
 
     def place_order(self, request: IBOrderRequest) -> IBOrderInfo:  # pragma: no cover
         qualified = self.ib.qualifyContracts(self._mod.Stock(request.symbol, "SMART", "USD"))
@@ -715,9 +777,12 @@ class IbAsyncClient:
             if (trade.order.orderRef or "") == order_ref and not trade.isDone():
                 self.ib.cancelOrder(trade.order)
 
-    def executions(self) -> list[IBExecution]:  # pragma: no cover
+    def executions(self) -> list[IBExecution]:
+        fills = self._bounded("executions read", self.ib.reqExecutions, strict=False)
+        if fills is None:
+            fills = list(self.ib.fills())
         out = []
-        for f in self.ib.reqExecutions():
+        for f in fills:
             ex = f.execution
             commission = f.commissionReport.commission if f.commissionReport and f.commissionReport.execId else None
             out.append(IBExecution(ex.execId, ex.orderRef or "", int(ex.permId or 0), f.contract.symbol, ex.side,
