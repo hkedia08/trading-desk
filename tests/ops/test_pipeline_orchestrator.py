@@ -330,7 +330,9 @@ def test_scheduler_survives_errors(make_orchestrator: Any, notifier: MemoryNotif
         raise RuntimeError("db gone")
 
     orch.run_daily = explode  # type: ignore[method-assign]
-    assert Scheduler(orch, poll_seconds=1).tick() == []
+    sched = Scheduler(orch, poll_seconds=1)
+    assert sched.tick() == []
+    assert sched.tick_errors == len(orch.settings.markets) > 0
     assert any("scheduler" in t for t in titles(notifier))
 
 

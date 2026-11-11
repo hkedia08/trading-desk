@@ -256,16 +256,19 @@ class OrderManager:
                 return self._refuse_kill_switch(cid, "kill switch active before send")
             waited = self.rate_limiter.acquire()
             self._log("submit_attempt", cid, attempt=attempt, rate_limit_wait=round(waited, 6))
+            # Durable *before* the broker call: if the process dies inside submit(), attempts > 0 tells
+            # the kill switch / withdrawal path that the order may be live at the broker.
+            self.store.record_attempt(cid, "send in progress")
             try:
                 broker_id = self.broker.submit(order)
             except TransientBrokerError as exc:
-                self.store.record_attempt(cid, str(exc))
+                self.store.set_error(cid, str(exc))
                 self._log("submit_transient_error", cid, attempt=attempt, error=str(exc))
                 if attempt < self.retry.max_attempts:
                     self._sleep(self.retry.delay(attempt))
                 continue
             except BrokerError as exc:
-                self.store.record_attempt(cid, str(exc))
+                self.store.set_error(cid, str(exc))
                 sent_before = attempt > 1 or (existing is not None and existing.attempts > 0)
                 if sent_before:
                     # An earlier attempt may have placed the order (e.g. Alpaca 422 duplicate whose
@@ -280,7 +283,7 @@ class OrderManager:
                 self._transition(cid, OrderStatus.REJECTED, f"broker rejected: {exc}",
                                  reasons=(f"broker: {exc}",))
                 return self.store.require(cid)
-            self.store.record_attempt(cid, None)
+            self.store.set_error(cid, None)
             self._transition(cid, OrderStatus.SUBMITTED, "accepted by broker", broker_order_id=broker_id)
             return self.store.require(cid)
         self._log("submit_gave_up", cid, attempts=self.retry.max_attempts)

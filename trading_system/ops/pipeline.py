@@ -429,6 +429,9 @@ def step_risk(ctx: RunContext) -> dict[str, Any]:
         return {"skipped": f"kill switch: {ctx.halt_reason}", "blocked_orders": len(orders),
                 "trading_halted": True}
     account, prices = ctx.artifacts["account"], ctx.artifacts["prices"]
+    stale_released = release_stale_approvals(ctx, orders)
+    if stale_released:
+        ctx.summary["stale_approvals_released"] = stale_released
     approved: list[Order] = []
     rejected: list[dict[str, Any]] = []
     for order in orders:
@@ -471,6 +474,33 @@ def release_unsent_approvals(ctx: RunContext, orders: Sequence[Order], reason: s
             released += bool(withdraw(order.client_order_id, reason))
         except Exception:
             log.exception("could not withdraw risk approval for %s", order.client_order_id)
+    return released
+
+
+def release_stale_approvals(ctx: RunContext, orders: Sequence[Order]) -> int:
+    """Withdraw approvals left by an earlier attempt that died between the risk step and sending.
+
+    Planned ids are deterministic, so after a crash/kill/lost lock a recovery run plans the same ids
+    and the risk engine would reject every one as a duplicate (and the stale reservations would later
+    block all trading). Only done when the executor's OMS store proves the order was never sent: the
+    OMS persists every order *before* sending it, so "no OMS record" means it never left the process.
+    Without such a store nothing is released (fail safe: duplicates stay rejected).
+    """
+    oms = getattr(ctx.components.executor, "oms", None)
+    store = getattr(oms, "store", None)
+    if store is None or not hasattr(store, "get"):
+        return 0
+    unsent = []
+    for order in orders:
+        try:
+            if store.get(order.client_order_id) is None:
+                unsent.append(order)
+        except Exception:
+            log.exception("could not look up %s in the OMS store", order.client_order_id)
+    released = release_unsent_approvals(ctx, unsent, "stale approval from an interrupted earlier attempt "
+                                                     "(order never recorded by the OMS, never sent)")
+    if released:
+        log.warning("released %d stale risk approval(s) from an interrupted earlier attempt", released)
     return released
 
 

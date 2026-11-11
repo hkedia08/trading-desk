@@ -176,10 +176,20 @@ class StateStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-            columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
-            if "orders_submitted" not in columns:  # pre-release databases
-                conn.execute("ALTER TABLE runs ADD COLUMN orders_submitted INTEGER NOT NULL DEFAULT 0")
-            conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+            # Writes take the write lock up front (BEGIN IMMEDIATE waits on busy_timeout). An autocommit
+            # statement that reads and then writes can instead fail at once with "database is locked"
+            # when another process (tick, CLI) is committing: SQLite skips the busy handler there.
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+                if "orders_submitted" not in columns:  # pre-release databases
+                    conn.execute("ALTER TABLE runs ADD COLUMN orders_submitted INTEGER NOT NULL DEFAULT 0")
+                conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
+                             (str(SCHEMA_VERSION),))
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

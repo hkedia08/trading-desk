@@ -189,7 +189,7 @@ class PaperBroker:
         path = str(db_path)
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=30.0)
         self._conn.executescript(_SCHEMA)
         self.account_id = self._init_meta(account_id, initial_cash)
 
@@ -558,6 +558,21 @@ class PaperBroker:
 
     def adjustments(self) -> list[dict[str, object]]:
         return [dict(json.loads(r[0])) for r in self._conn.execute("SELECT payload FROM adjustments ORDER BY seq")]
+
+    def rename_predecessors(self, symbol: str) -> list[str]:
+        """Symbols migrated (directly or through a chain of renames) into ``symbol``; nearest first."""
+        into: dict[str, list[str]] = {}
+        for old, new in self._conn.execute(
+                "SELECT symbol, new_symbol FROM adjustments WHERE kind='rename' ORDER BY seq DESC"):
+            into.setdefault(str(new), []).append(str(old))
+        out: list[str] = []
+        todo = [symbol]
+        while todo:
+            for old in into.get(todo.pop(0), []):
+                if old != symbol and old not in out:
+                    out.append(old)
+                    todo.append(old)
+        return out
 
     def apply_split(self, key: str, symbol: str, ratio: Decimal, price: Decimal, *,
                     effective: date) -> dict[str, object] | None:
