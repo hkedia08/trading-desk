@@ -6,13 +6,16 @@
     - Uses the repository's .venv (same interpreter as the scheduled tasks) unless -PythonExe is given.
     - Sets TS_ENV (default paper) and TS_HOME (default: repository root) like run-task.ps1, so the
       dashboard reads var\<env>\state and honest-test\ of this checkout.
-    - If a dashboard is already answering on the port it just opens the browser.
+    - If a dashboard is already answering on the port it just opens the browser. If the port is held by a
+      hung dashboard of this system (/healthz fails 3 times) it is stopped and restarted; any other
+      program on the port is never touched (error instead).
     - The dashboard only binds 127.0.0.1, opens every database read-only and has no write routes:
       it can never place/cancel orders or change the kill switch.
     - -Install installs the pinned optional [ui] dependencies first (fastapi, uvicorn, Jinja2).
     - -Background starts the server in a hidden window and returns (log: %TEMP%\trading-dashboard-<env>.log).
 
-    Optional, NOT done automatically: start the dashboard at logon with
+    Optional, NOT done automatically: keep the dashboard running (logon, resume from sleep, 5-minute
+    watchdog) with
         deploy\windows\register-dashboard-task.ps1
     (registers \TradingSystem\Dashboard; remove with -Unregister).
 
@@ -52,18 +55,58 @@ if (-not $PythonExe) {
 $url = "http://127.0.0.1:$Port/"
 
 function Test-Dashboard {
-    try {
-        $r = Invoke-WebRequest -Uri "${url}healthz" -UseBasicParsing -TimeoutSec 2
-        return ($r.StatusCode -eq 200 -and $r.Content -match 'trading-system-dashboard')
+    param([int]$Attempts = 1, [int]$TimeoutSec = 2)
+    for ($i = 0; $i -lt $Attempts; $i++) {
+        try {
+            $r = Invoke-WebRequest -Uri "${url}healthz" -UseBasicParsing -TimeoutSec $TimeoutSec
+            if ($r.StatusCode -eq 200 -and $r.Content -match 'trading-system-dashboard') { return $true }
+        }
+        catch { }
+        if ($i -lt $Attempts - 1) { Start-Sleep -Seconds 2 }
     }
-    catch { return $false }
+    return $false
 }
 
-if (Test-Dashboard) {
+function Get-PortListenerPid {
+    # Match the bound socket by RemotePort 0 rather than -State Listen: some Windows builds (seen on 11 ARM64)
+    # report the listening socket of a running server with another state.
+    $conn = Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
+        Where-Object { $_.RemotePort -eq 0 -and $_.OwningProcess -gt 0 } | Select-Object -First 1
+    if ($conn) { return [int]$conn.OwningProcess }
+    return $null
+}
+
+function Test-OurDashboardProcess([int]$ProcessId) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
+    if (-not $p -or -not $p.CommandLine) { return $false }
+    return ($p.CommandLine -match '-m\s+trading_system\b' -and $p.CommandLine -match '\sui\s' -and
+            $p.CommandLine -match "--port\s+$Port(\s|$)")
+}
+
+function Stop-HungDashboard {
+    # The port is held but /healthz does not answer: restart it only if it is THIS system's dashboard
+    # (python -m trading_system ... ui --port <Port>); never touch any other process.
+    $listener = Get-PortListenerPid
+    if ($null -eq $listener) { return }
+    if (-not (Test-OurDashboardProcess $listener)) {
+        throw "Port $Port is in use by another program (pid $listener) that is not the trading dashboard; choose -Port."
+    }
+    $victims = @($listener)
+    $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$listener" -ErrorAction SilentlyContinue).ParentProcessId
+    if ($parent -and (Test-OurDashboardProcess ([int]$parent))) { $victims += [int]$parent }  # venv launcher
+    foreach ($id in $victims) {
+        Write-Host "Dashboard on port $Port is not answering /healthz; stopping hung dashboard pid $id"
+        Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($id in $victims) { Wait-Process -Id $id -Timeout 15 -ErrorAction SilentlyContinue }
+}
+
+if (Test-Dashboard -Attempts 3 -TimeoutSec 5) {
     Write-Host "Dashboard already running at $url"
     if (-not $NoBrowser) { Start-Process $url }
     exit 0
 }
+Stop-HungDashboard
 
 $env:TS_ENV = $Environment
 if (-not $env:TS_HOME) { $env:TS_HOME = $RepoRoot }
@@ -84,11 +127,12 @@ try {
     $cliArgs = @('-m', 'trading_system', '--env', $Environment, 'ui', '--port', "$Port", '--no-browser')
     if ($Background) {
         # Logged outside var\ so the dashboard never writes into the trading state tree.
-        $log = Join-Path $env:TEMP "trading-dashboard-$Environment.log"
+        $log = Join-Path $env:TEMP $(if ($Port -eq 8787) { "trading-dashboard-$Environment.log" }
+                                     else { "trading-dashboard-$Environment-$Port.log" })
         $proc = Start-Process -FilePath $PythonExe -ArgumentList $cliArgs -WorkingDirectory $RepoRoot `
             -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
-        for ($i = 0; $i -lt 40 -and -not (Test-Dashboard); $i++) { Start-Sleep -Milliseconds 250 }
-        if (-not (Test-Dashboard)) { throw "Dashboard did not start (pid $($proc.Id)); see $log and $log.err" }
+        for ($i = 0; $i -lt 60 -and -not $proc.HasExited -and -not (Test-Dashboard); $i++) { Start-Sleep -Milliseconds 500 }
+        if (-not (Test-Dashboard -Attempts 2)) { throw "Dashboard did not start (pid $($proc.Id)); see $log and $log.err" }
         Write-Host "Dashboard running in the background at $url (pid $($proc.Id)). Stop: Stop-Process -Id $($proc.Id)"
         if (-not $NoBrowser) { Start-Process $url }
     }

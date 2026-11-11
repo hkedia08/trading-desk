@@ -27,10 +27,14 @@ python -m trading_system ui                    # opens the browser
 python -m trading_system ui --port 8790 --no-browser --refresh-seconds 30 --research-dir D:\honest-test
 ```
 
-Optional start at logon (not registered automatically; run it yourself if you want it):
+Optional: keep it running (not registered automatically; run it yourself if you want it). The task starts
+the dashboard at logon, on resume from sleep and every 5 minutes as a watchdog: if `/healthz` does not
+answer it is (re)started; a hung dashboard of this system on the port is stopped first, any other program
+on the port is left alone.
 
 ```powershell
 deploy\windows\register-dashboard-task.ps1             # \TradingSystem\Dashboard, runs open-dashboard.ps1 -Background
+deploy\windows\register-dashboard-task.ps1 -WatchdogMinutes 10
 deploy\windows\register-dashboard-task.ps1 -Unregister
 ```
 
