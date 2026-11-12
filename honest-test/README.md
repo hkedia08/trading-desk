@@ -1281,3 +1281,20 @@ observation of an already-counted trial, so the DSR count stays at 106.
 .\.venv\Scripts\python.exe -B .\honest-test\india_forward_v4_paper.py --freeze  # explicit freeze; refuses if active
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_india_forward_v4_paper.py
 ```
+
+## Intraday research: India NSE + U.S. (13 November 2026; 8 new trials, DSR count now 114)
+
+Pre-registered, research/paper-only test of four classic intraday rules (opening-range breakout, Gao-Han-Li-Zhou
+intraday momentum, VWAP mean reversion, overnight-gap fade) on SPY/QQQ + 10 mega-caps (Alpaca SIP 5-minute bars,
+2016-2026) and NIFTYBEES/BANKBEES + 10 Nifty heavyweights (Yahoo 60-minute bars, the only free NSE intraday
+history: ~3 years). Realistic costs (India ≈16 bp, U.S. ≈4 bp per round trip incl. slippage), next-bar fills,
+fail-closed on bad bars, exchange calendars.
+
+* **Nothing passes (0/8).** Seven of eight lose money after costs in the holdout; their gross edges are 0–2 bp
+  per trade (India ≤ 5 bp) against 4–16 bp of costs.
+* The U.S. gap fade earned +3.9%/yr net in 2023-2026 (Sharpe 0.75) but lost in 2016-2022 and trailed SPY
+  (+20.7%/yr, Sharpe 1.33). Every rule trailed buy-and-hold NIFTYBEES/SPY.
+* India's sample (361 holdout sessions, hourly bars) can only detect a large edge.
+* Independent GPT-6.1 Sol review: "Supports with caveats"; corrections applied, results unchanged.
+
+Details: [`intraday-research/README.md`](intraday-research/README.md).

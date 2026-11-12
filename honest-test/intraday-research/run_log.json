@@ -6,5 +6,21 @@
   "git_head": "0fc771e1f8ff94a03324d9c3b56700e4ab72b94f",
   "code_sha256": "ed2d6a675a0ef65af96c5dbe6398515e10150bcb469c626bed971de175f8617d",
   "rerun_reason": null
+ },
+ {
+  "stage": "holdout",
+  "started_utc": "2026-11-12T23:24:30+00:00",
+  "finished_utc": "2026-11-12T23:26:16+00:00",
+  "git_head": "bc89567ed4077e5e08d897c07a09e256f9da1fb9",
+  "code_sha256": "2888520925929942fa88aab76919ea19e4c87c9474a5ad869b0bf3a110795dd6",
+  "rerun_reason": null
+ },
+ {
+  "stage": "holdout",
+  "started_utc": "2026-11-12T23:51:59+00:00",
+  "finished_utc": "2026-11-12T23:55:06+00:00",
+  "git_head": "1f2f22702afc5908a7db2383f0e439b9ee91f347",
+  "code_sha256": "0c86659356c3dc95d9b18309ed88336b6c37e840cd3b760ab1aea563f02009ef",
+  "rerun_reason": "post-review provenance rerun: audit valid counts, wider code hash; no rule/parameter/window change"
  }
 ]
