@@ -29,6 +29,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
+from trading_system.core.clock import utc_now
+
 from .errors import OrderRejectedError, TransientBrokerError
 
 INSTRUMENT_LIST_URL: Final = "https://api.dhan.co/v2/instrument/{segment}"
@@ -54,10 +56,6 @@ class DhanSecurity:
     instrument_type: str
     lot_size: int
     name: str
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def default_fetcher(url: str, *, timeout: float = 60.0) -> bytes:
@@ -125,7 +123,7 @@ class DhanInstrumentMaster:
     """Symbol -> Dhan ``securityId`` for NSE/BSE cash equity, from the official list (cached)."""
 
     def __init__(self, cache_dir: str | Path | None = None, *, fetcher: Fetcher | None = None,
-                 max_age: timedelta = DEFAULT_MAX_AGE, clock: Callable[[], datetime] = _utcnow,
+                 max_age: timedelta = DEFAULT_MAX_AGE, clock: Callable[[], datetime] = utc_now,
                  url_template: str = INSTRUMENT_LIST_URL) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
         self._fetch = fetcher if fetcher is not None else default_fetcher

@@ -31,10 +31,11 @@ import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import (
     AccountSnapshot,
     Fill,
@@ -96,10 +97,6 @@ class PaperOrderRecord:
     status: OrderStatus
     filled_quantity: Quantity
     reason: str | None
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def paper_broker_order_id(client_order_id: str) -> str:
@@ -169,7 +166,7 @@ class PaperBroker:
                  account_id: str = "paper", mode: TradingMode = TradingMode.PAPER,
                  currency: str | None = None, cost_model: CostModel | None = None,
                  max_participation: Decimal | None = None, audit: AuditLog | None = None,
-                 clock: Callable[[], datetime] = _utcnow) -> None:
+                 clock: Callable[[], datetime] = utc_now) -> None:
         if mode is TradingMode.LIVE:
             raise LiveTradingNotAuthorizedError("PaperBroker can never run in LIVE mode.")
         if mode not in self.SUPPORTED_MODES:

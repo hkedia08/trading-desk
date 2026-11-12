@@ -52,6 +52,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import (
     AccountSnapshot,
     Fill,
@@ -129,10 +130,6 @@ _SIDE_FROM_ALPACA = {"buy": Side.BUY, "sell": Side.SELL, "sell_short": Side.SELL
 def map_alpaca_status(status: str) -> OrderStatus:
     """Map an Alpaca order ``status`` string to :class:`OrderStatus` (unknown -> SUBMITTED)."""
     return ALPACA_STATUS_MAP.get(status.strip().lower(), OrderStatus.SUBMITTED)
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _check_base_url(base_url: str, mode: TradingMode) -> None:
@@ -245,7 +242,7 @@ class AlpacaBroker:
         self.audit = audit
         self.rate_limiter = rate_limiter if rate_limiter is not None else RateLimiter()
         self.cost_model = cost_model if cost_model is not None else USCostModel()
-        self._clock = clock if clock is not None else _utcnow
+        self._clock = clock if clock is not None else utc_now
 
     def __repr__(self) -> str:
         return (f"AlpacaBroker(mode={self.mode.value}, base_url={self.base_url!r}, "

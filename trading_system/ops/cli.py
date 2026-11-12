@@ -13,10 +13,11 @@ import signal
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import Market
 
 from . import backup as backup_mod
@@ -71,12 +72,8 @@ def build_runtime(settings: Settings, *, demo: bool = False, factory: Components
 
     orch = Orchestrator(settings, store=store, alerts=alerts, kill_switch=kill_switch, components_factory=factory,
                         heartbeat=heartbeat, calendar=trading_calendar(settings),
-                        on_finished=on_finished, clock=clock or _utcnow)
+                        on_finished=on_finished, clock=clock or utc_now)
     return Runtime(settings, store, kill_switch, heartbeat, alerts, orch)
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _missing_factory(settings: Settings, market: Market) -> Any:

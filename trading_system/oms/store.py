@@ -9,10 +9,11 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import (
     AccountSnapshot,
     Fill,
@@ -33,10 +34,6 @@ from ..broker.serialization import (
 from .state import OPEN, check_transition
 
 ZERO = Decimal("0")
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -164,7 +161,7 @@ CREATE TABLE IF NOT EXISTS ledger_adjustments (
 
 class OmsStore:
     def __init__(self, path: str | Path = ":memory:", *,
-                 clock: Callable[[], datetime] = _utcnow) -> None:
+                 clock: Callable[[], datetime] = utc_now) -> None:
         location = str(path)
         if location != ":memory:":
             Path(location).parent.mkdir(parents=True, exist_ok=True)

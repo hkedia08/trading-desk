@@ -562,6 +562,7 @@ def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = N
     ``<state_dir>/calendars`` (``store_path`` is ``<state_dir>/market_data.sqlite``). Optional keys come
     from the environment or the OS keyring (``environ`` given = environment only, for tests).
     """
+    from trading_system.core.clock import utc_now
     from trading_system.data import (
         BarStore,
         FallbackProvider,
@@ -573,7 +574,6 @@ def build_data_stack(store_path: Path, now_fn: Callable[[], datetime] | None = N
         YahooProvider,
     )
     from trading_system.data.calendar_sync import load_calendars
-    from trading_system.data.http import utc_now
     from trading_system.data.nse_archive import NseBhavcopyArchive
     from trading_system.data.providers.composite import SourceAwareReference
     from trading_system.data.providers.nasdaq import nasdaq_http

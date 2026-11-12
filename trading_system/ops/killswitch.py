@@ -18,10 +18,11 @@ import socket
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.clock import utc_now
 from trading_system.core.fsutil import replace_with_retry
 from trading_system.risk.audit import RiskAuditLog
 from trading_system.risk.kill_switch import KillSwitch, KillSwitchError
@@ -49,10 +50,6 @@ def _actor() -> str:
     return f"{user}@{socket.gethostname()}"
 
 
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
-
-
 @dataclass(frozen=True)
 class KillSwitchState:
     active: bool
@@ -76,7 +73,7 @@ class FileKillSwitch:
     * ``audit_path``: optional hash-chained audit log recording every activation/reset.
     """
 
-    def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow,
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] = utc_now,
                  flag_path: Path | None = None, audit_path: Path | None = None) -> None:
         self.path = Path(path)
         self.flag_path = Path(flag_path) if flag_path is not None else None
@@ -119,7 +116,7 @@ class FileKillSwitch:
         return self.state()
 
     @classmethod
-    def for_paths(cls, paths: Any, *, clock: Callable[[], datetime] = _utcnow) -> FileKillSwitch:
+    def for_paths(cls, paths: Any, *, clock: Callable[[], datetime] = utc_now) -> FileKillSwitch:
         """The system kill switch for an ops ``PathsConfig`` (state file, flag file, audit log)."""
         return cls(paths.kill_switch_file, clock=clock, flag_path=paths.kill_switch_flag_file,
                    audit_path=paths.kill_switch_audit_file)
@@ -142,7 +139,7 @@ class Heartbeat:
 
     STICKY = ("last_tick", "tick_started", "next_runs")
 
-    def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow) -> None:
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] = utc_now) -> None:
         self.path = Path(path)
         self._clock = clock
 

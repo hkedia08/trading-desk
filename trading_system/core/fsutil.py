@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -26,3 +27,25 @@ def replace_with_retry(src: str | os.PathLike[str], dst: str | os.PathLike[str],
         except PermissionError:
             sleep(delay)
     Path(src).replace(dst)
+
+
+def atomic_write_bytes(path: Path, data: bytes, *, retry: bool = False) -> None:
+    """Write ``data`` to ``path`` via a temp file + fsync + rename, so readers never see partial content.
+
+    The parent directory is created if needed and the temp file is removed on any failure. With
+    ``retry`` the final rename uses :func:`replace_with_retry` (tolerates brief Windows reader locks).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if retry:
+            replace_with_retry(tmp, path)
+        else:
+            Path(tmp).replace(path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

@@ -52,10 +52,11 @@ import os
 import urllib.parse
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Final
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import (
     AccountSnapshot,
     Fill,
@@ -119,10 +120,6 @@ _KITE_TIMESTAMP_FORMAT: Final = "%Y-%m-%d %H:%M:%S"
 
 # Fixed UTC+05:30: India observes no DST, and zoneinfo needs tzdata, which Windows lacks.
 IST: Final = timezone(timedelta(hours=5, minutes=30))
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _sha256_hex(value: str) -> str:
@@ -277,7 +274,7 @@ class KiteBroker:
         algo_id: str | None = None,
         product: str = "CNC",
         base_url: str = DEFAULT_BASE_URL,
-        clock: Callable[[], datetime] = _utcnow,
+        clock: Callable[[], datetime] = utc_now,
         allow_reads_in_dry_run: bool = True,
         use_keyring: bool = True,
     ) -> None:

@@ -26,6 +26,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Final
 
+from trading_system.core.clock import utc_now
+
 from .errors import BrokerError
 
 ECB_DAILY_URL: Final = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
@@ -52,10 +54,6 @@ class FxQuote:
     def provenance(self) -> dict[str, str]:
         return {"currency": self.currency, "rate": str(self.rate), "as_of": self.as_of.isoformat(),
                 "source": self.source, "url": self.url, "fetched_at": self.fetched_at.isoformat()}
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def default_fetcher(url: str, *, timeout: float = 20.0) -> bytes:
@@ -103,7 +101,7 @@ class FxRateProvider:
 
     def __init__(self, cache_dir: str | Path | None = None, *, fetcher: Fetcher | None = None,
                  max_age: timedelta = DEFAULT_MAX_AGE, refresh_after: timedelta = DEFAULT_REFRESH_AFTER,
-                 clock: Callable[[], datetime] = _utcnow) -> None:
+                 clock: Callable[[], datetime] = utc_now) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
         self._fetch = fetcher if fetcher is not None else default_fetcher
         self.max_age = max_age
