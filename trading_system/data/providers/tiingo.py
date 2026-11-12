@@ -31,7 +31,7 @@ from ..calendars import CalendarRegistry
 from ..corporate_actions import DIVIDEND, SPLIT, CorporateAction
 from ..errors import DataUnavailableError, SchemaError, TransientSourceError
 from ..frames import BASIS_TOTAL_RETURN
-from ..http import HttpClient, RetryPolicy
+from ..http import REFUSED_STATUSES, TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .base import BaseProvider, FetchResult, utc_now
 
 TIINGO_PRICES_URL = "https://api.tiingo.com/tiingo/daily/{ticker}/prices"
@@ -43,8 +43,8 @@ def tiingo_http(**overrides: Any) -> HttpClient:
     options: dict[str, Any] = dict(
         name="tiingo", min_interval=1.0, timeout=30.0,
         default_headers={"Accept": "application/json", "Content-Type": "application/json"},
-        retry=RetryPolicy(max_attempts=3, retry_statuses=frozenset({408, 500, 502, 503, 504}),
-                          deny_statuses=frozenset({401, 403, 429})),
+        retry=RetryPolicy(max_attempts=3, retry_statuses=TRANSIENT_STATUSES,
+                          deny_statuses=REFUSED_STATUSES),
     )
     options.update(overrides)
     return HttpClient(**options)

@@ -25,7 +25,7 @@ from trading_system.core.models import Instrument, Market
 from ..calendars import CalendarRegistry
 from ..errors import DataUnavailableError, SchemaError
 from ..frames import BASIS_TOTAL_RETURN_NO_EVENTS
-from ..http import HttpClient, RetryPolicy
+from ..http import REFUSED_STATUSES, TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .base import BaseProvider, FetchResult, utc_now
 
 ALPACA_DATA_URL = "https://data.alpaca.markets"
@@ -35,8 +35,8 @@ ALPACA_BARS_URL = ALPACA_DATA_URL + "/v2/stocks/{symbol}/bars"
 def alpaca_data_http(**overrides: Any) -> HttpClient:
     options: dict[str, Any] = dict(
         name="alpaca_data", min_interval=0.35, timeout=30.0, default_headers={"Accept": "application/json"},
-        retry=RetryPolicy(max_attempts=3, retry_statuses=frozenset({408, 500, 502, 503, 504}),
-                          deny_statuses=frozenset({401, 403, 429})),
+        retry=RetryPolicy(max_attempts=3, retry_statuses=TRANSIENT_STATUSES,
+                          deny_statuses=REFUSED_STATUSES),
     )
     options.update(overrides)
     return HttpClient(**options)

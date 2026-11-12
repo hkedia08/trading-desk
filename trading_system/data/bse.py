@@ -33,7 +33,7 @@ from typing import Any
 
 from .corporate_actions import DIVIDEND, SPLIT, CorporateAction
 from .errors import AccessDeniedError, SchemaError
-from .http import HttpClient, RetryPolicy
+from .http import REFUSED_STATUSES, TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .reference import CachedFile
 
 log = logging.getLogger("trading_system.data.bse")
@@ -66,8 +66,8 @@ _AMOUNT_RE = re.compile(r"rs\.?\s*-?\s*([\d]+(?:\.\d+)?)", re.I)
 def bse_http(**overrides: Any) -> HttpClient:
     options: dict[str, Any] = dict(
         name="bse", min_interval=3.0, timeout=60.0, user_agent="Mozilla/5.0", default_headers=BSE_HEADERS,
-        retry=RetryPolicy(max_attempts=2, retry_statuses=frozenset({408, 500, 502, 503, 504}),
-                          deny_statuses=frozenset({401, 403, 429})),
+        retry=RetryPolicy(max_attempts=2, retry_statuses=TRANSIENT_STATUSES,
+                          deny_statuses=REFUSED_STATUSES),
     )
     options.update(overrides)
     return HttpClient(**options)
