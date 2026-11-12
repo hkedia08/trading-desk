@@ -298,10 +298,18 @@ def load_market(market: str, end: date | None = None) -> MarketData:
                               data.expected_bar_starts(market, d, calendar) is not None)
     days = sorted(set().union(*[set(s) for s in sessions.values()]))
     daily = data.load_daily(market, BENCHMARK[market])
-    col = "adjclose" if market == "IN" else "close"
-    bench = daily[col].astype(float)
+    bench = benchmark_prices(daily, market)
     bench = bench[bench.index.date <= last]
     return MarketData(market, days, sessions, ctxs, bench, missing)
+
+
+def benchmark_prices(daily: pd.DataFrame, market: str) -> pd.DataFrame:
+    """Total-return ``open``/``close`` per day. India: Yahoo adjclose; a missing adjclose (latest row) uses
+    close x the latest known adjustment factor; the open uses the same day's factor."""
+    if market == "US":
+        return daily[["open", "close"]].astype(float)
+    factor = (daily["adjclose"] / daily["close"]).ffill()
+    return pd.DataFrame({"open": daily["open"] * factor, "close": daily["close"] * factor}).astype(float)
 
 
 # -------------------------------------------------------------------------------------------- simulation
@@ -411,24 +419,23 @@ def window_mask(days: list[date], lo: date, hi: date) -> np.ndarray:
 
 
 def benchmark_returns(md: MarketData, lo: date, hi: date) -> np.ndarray:
-    """Buy-and-hold daily total return over the window's calendar sessions (first day from prior close)."""
+    """Buy-and-hold daily total return over the window's calendar sessions (bought at the first session's open)."""
     window_days = [d for d in md.days if lo <= d <= hi]
     prices = md.benchmark.copy()
     prices.index = pd.Index(prices.index.date)
-    prior = prices[prices.index < window_days[0]]
-    if prior.empty:
-        raise ValueError(f"{md.market}: no benchmark close before {window_days[0]}")
     calendar = data.calendar_for(md.market)
-    out, last = [], float(prior.iloc[-1])
+    out: list[float] = []
+    last: float | None = None
     for d in window_days:
-        if d in prices.index and np.isfinite(prices[d]):
-            px = float(prices[d])
-        elif data.expected_bar_starts(md.market, d, calendar) is None:
-            px = last  # special/skipped session without a daily bar: no return that day
+        if d in prices.index and np.isfinite(prices.loc[d, "close"]):
+            close = float(prices.loc[d, "close"])
+            out.append(close / (float(prices.loc[d, "open"]) if last is None else last) - 1.0)
+            last = close  # bought at the first window session's open
+        elif (data.expected_bar_starts(md.market, d, calendar) is None
+              or all(md.sessions[s].get(d) is None for s in md.sessions)):
+            out.append(0.0)  # skipped special session, or no data for any instrument: flat like the strategies
         else:
             raise ValueError(f"{md.market}: benchmark close missing for regular session {d}")
-        out.append(px / last - 1.0)
-        last = px
     return np.array(out)
 
 

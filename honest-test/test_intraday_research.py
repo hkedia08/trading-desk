@@ -187,3 +187,14 @@ def test_metrics():
     r = np.array([0.01, -0.02, 0.01])
     assert ir.max_drawdown(r) == pytest.approx(-0.02)
     assert ir.cagr(np.zeros(10)) == 0.0
+
+
+def test_benchmark_buys_at_first_open_and_india_nan_adjclose_uses_last_factor():
+    idx = pd.DatetimeIndex(["2024-03-04", "2024-03-05", "2024-03-06"])
+    daily = pd.DataFrame({"open": [99.0, 101.0, 102.0], "close": [100.0, 102.0, 104.0],
+                          "adjclose": [50.0, 51.0, np.nan]}, index=idx)
+    px = ir.benchmark_prices(daily, "IN")
+    assert px["close"].tolist() == pytest.approx([50.0, 51.0, 52.0])
+    md = ir.MarketData("IN", list(idx.date), {"NIFTYBEES": {}}, {}, px)
+    out = ir.benchmark_returns(md, date(2024, 3, 5), date(2024, 3, 6))
+    assert out == pytest.approx([102 / 101 - 1, 52 / 51 - 1])
