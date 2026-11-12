@@ -58,6 +58,7 @@ executes at the next open, just after the opening auction ([docs/broker.md](docs
 * Daily operation and runbook: [docs/ops.md](docs/ops.md) · strategies: [docs/strategies.md](docs/strategies.md)
 * Data and calendars: [docs/data.md](docs/data.md) · orders/brokers: [docs/broker.md](docs/broker.md) · sandbox/paper broker accounts (no money): [docs/brokers-onboarding.md](docs/brokers-onboarding.md)
 * Risk and kill switch: [docs/risk.md](docs/risk.md) · cost/tax registry: [docs/reference-rates.md](docs/reference-rates.md)
+* Code quality review, open refactoring proposals: [docs/code-quality-review.md](docs/code-quality-review.md)
 * Sandbox (Kite dry-run, Alpaca paper): [docs/ARCHITECTURE.md#going-to-sandbox](docs/ARCHITECTURE.md#going-to-sandbox)
 
 ## Zero-maintenance operation
