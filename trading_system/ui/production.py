@@ -9,27 +9,46 @@ Sources (all opened read-only):
 * ``markets/<M>/risk/state.json``, ``audit.jsonl`` - risk engine state and decisions
 * ``KILL_SWITCH.json`` / ``KILL`` / ``kill_switch_audit.jsonl``, ``heartbeat.json``, ``maintenance.json``
 * ``reports/statements/<M>/eod_*.json`` - end-of-day statements
+* ``reference/US/sp500/sp500-current.csv`` - GICS sectors of U.S. holdings (for exposure bars)
 """
 
 from __future__ import annotations
 
+import logging
+import threading
 import time
 import tomllib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from . import fmt
-from .readonly import Issues, loads, num, query, read_json, read_jsonl, read_text
+from .cache import SnapshotCache, fingerprint
+from .readonly import Issues, loads, num, query, read_csv, read_json, read_jsonl, read_text
 
+log = logging.getLogger("trading_system.ui")
 OPEN_STATUSES = ("NEW", "SUBMITTED", "PARTIALLY_FILLED")
 FINAL_STATUSES = ("FILLED", "CANCELLED", "REJECTED", "EXPIRED")
 ORDER_STATUSES = OPEN_STATUSES + FINAL_STATUSES
 SEVERITY_RANK = {"DEBUG": 0, "INFO": 1, "WARNING": 2, "ERROR": 3, "CRITICAL": 4}
 CURRENCY = {"IN": "INR", "US": "USD"}
+CALENDAR_TTL_S = 6 * 3600
+EXCHANGES = {"IN": ("NSE", "Asia/Kolkata"), "US": ("NYSE", "America/New_York")}
+# What each ETF the strategies can hold tracks (fund names, used only as exposure-bar labels).
+ETF_LABELS = {
+    "NIFTYBEES": "Nifty 50", "BANKBEES": "Nifty Bank", "JUNIORBEES": "Nifty Next 50", "ITBEES": "Nifty IT",
+    "PSUBNKBEES": "Nifty PSU Bank", "PHARMABEES": "Nifty Pharma", "MON100": "Nasdaq-100 (INR)",
+    "GOLDBEES": "Gold", "LIQUIDBEES": "Liquid (overnight)",
+    "SPY": "S&P 500", "QQQ": "Nasdaq-100", "IWM": "Russell 2000", "RSP": "S&P 500 equal weight",
+    "XLB": "Materials", "XLC": "Communication services", "XLE": "Energy", "XLF": "Financials", "XLI": "Industrials",
+    "XLK": "Information technology", "XLP": "Consumer staples", "XLRE": "Real estate", "XLU": "Utilities",
+    "XLV": "Health care", "XLY": "Consumer discretionary", "IEF": "7-10y Treasuries", "TLT": "20y+ Treasuries",
+    "BIL": "1-3m T-bills",
+}
 OFFICIAL_SOURCES = ("nse_bhavcopy", "nse_official", "nasdaq", "official")
 # Optional signup-based sources (presence of a key only; values are never read by the dashboard).
 OPTIONAL_SOURCES = {"tiingo": "Tiingo U.S. EOD (incl. delisted)", "alpaca_data": "Alpaca market data (paper keys)",
@@ -105,6 +124,9 @@ class Production:
         self.cfg = cfg
         self._clock = clock or (lambda: datetime.now(UTC))
         self._calendar: tuple[float, Any] | None = None
+        self._calendar_lock = threading.Lock()
+        self._sessions_cache: dict[str, tuple[Any, dict[str, Any]]] = {}
+        self.cache = SnapshotCache()
 
     def now(self) -> datetime:
         now: datetime = self._clock()
@@ -153,27 +175,97 @@ class Production:
             msg += f" (stale: older than {int(stale // 60)} min)"
         return {"ok": ok, "message": msg, "age_s": age, "data": data}
 
-    def _trading_calendar(self) -> Any:
+    def load_calendar(self) -> Any:
+        """Build (or return the fresh cached) exchange trading calendar; blocks while another thread builds it."""
         if self.cfg.settings is None:
             return None
-        cached = self._calendar
-        if cached and time.monotonic() - cached[0] < 3600:
-            return cached[1]
-        from trading_system.ops.schedule import trading_calendar
+        with self._calendar_lock:
+            cached = self._calendar
+            if cached and time.monotonic() - cached[0] < CALENDAR_TTL_S:
+                return cached[1]
+            from trading_system.ops.schedule import trading_calendar
 
-        cal = trading_calendar(self.cfg.settings)
-        self._calendar = (time.monotonic(), cal)
-        return cal
+            cal = trading_calendar(self.cfg.settings)
+            self._calendar = (time.monotonic(), cal)
+            return cal
+
+    def _load_calendar_quietly(self) -> None:
+        try:
+            self.load_calendar()
+        except Exception:
+            log.exception("exchange calendar could not be loaded")
+
+    def calendar_ready(self) -> bool:
+        return self._calendar is not None
+
+    def _trading_calendar(self) -> Any:
+        """The cached calendar without blocking: a missing or stale one is (re)built in the background, and
+        until the first build finishes callers get ``None`` (pages then fall back to the heartbeat)."""
+        cached = self._calendar
+        if cached and time.monotonic() - cached[0] < CALENDAR_TTL_S:
+            return cached[1]
+        if self.cfg.settings is None:
+            return cached[1] if cached else None
+        if not self._calendar_lock.locked():
+            threading.Thread(target=self._load_calendar_quietly, name="ui-calendar", daemon=True).start()
+        return cached[1] if cached else None
+
+    def market_sessions(self) -> dict[str, dict[str, Any]]:
+        """Exchange sessions (open/close as UTC ISO) from yesterday to ten days ahead, per market, from the
+        exchange calendars (holidays, special sessions, early closes). Empty when no calendar is available."""
+        now = self.now()
+        cal = self._trading_calendar()
+        exchange_cals = getattr(cal, "calendars", None) or {}
+        out: dict[str, dict[str, Any]] = {}
+        from trading_system.core.models import Market
+
+        for m in self.cfg.markets:
+            name, tz = EXCHANGES.get(m, (m, "UTC"))
+            info: dict[str, Any] = {"market": m, "exchange": name, "tz": tz, "sessions": [], "holiday": None,
+                                    "source": None}
+            try:
+                ec = exchange_cals.get(Market(m))
+            except ValueError:
+                ec = None
+            out[m] = info
+            if ec is None:
+                continue
+            key = (m, id(ec), now.astimezone(ec.tz).date().isoformat(), now.astimezone(UTC).strftime("%Y-%m-%dT%H"))
+            hit = self._sessions_cache.get(m)
+            if hit and hit[0] == key:
+                out[m] = hit[1]
+                continue
+            today = now.astimezone(ec.tz).date()
+            for offset in range(-1, 11):
+                d = today + timedelta(days=offset)
+                try:
+                    hours = ec.session_hours(d)
+                except Exception:  # year not covered by a verified calendar: show nothing rather than guess
+                    log.debug("no verified %s calendar for %s", m, d)
+                    continue
+                if hours is None:
+                    if d == today:
+                        holiday = getattr(ec, "holiday_name", None)
+                        info["holiday"] = (holiday(d) if callable(holiday) else None) or (
+                            "weekend" if d.weekday() >= 5 else "no session")
+                    continue
+                info["sessions"].append({
+                    "date": d.isoformat(), "kind": hours.kind, "description": hours.description,
+                    "open": datetime.combine(d, hours.open, tzinfo=ec.tz).astimezone(UTC).isoformat(),
+                    "close": datetime.combine(d, hours.close, tzinfo=ec.tz).astimezone(UTC).isoformat()})
+            info["source"] = "exchange calendar"
+            self._sessions_cache[m] = (key, info)
+        return out
 
     def next_runs(self, issues: Issues, heartbeat: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
         now = self.now()
-        if self.cfg.settings is not None:
+        cal = self._trading_calendar()
+        if cal is not None:
             try:
                 from trading_system.core.models import Market
                 from trading_system.ops.schedule import due_decision, next_run
 
-                cal = self._trading_calendar()
                 for m in self.cfg.markets:
                     sched = self.cfg.settings.schedules[Market(m)]
                     nxt = next_run(sched, cal, now)
@@ -494,6 +586,7 @@ class Production:
         return read_jsonl(self.cfg.risk_dir(market) / "audit.jsonl", issues=issues)
 
     @staticmethod
+    @lru_cache(maxsize=8)
     def risk_limits(market: str) -> dict[str, Any]:
         name = {"IN": "risk_in.toml", "US": "risk_us.toml"}.get(market)
         if not name:
@@ -522,6 +615,9 @@ class Production:
         for o in reversed(orders):  # oldest first, so the latest order wins
             strategy_of[o["symbol"]] = o["strategy_id"]
         prices = self.latest_prices(issues, market, [p["symbol"] for p in positions])
+        opened = self.open_dates(issues, market) if exists and positions else {}
+        sectors = self.sectors(issues, market) if positions else {}
+        today = date.fromisoformat(fmt.fmt_day_iso(self.now()))
         rows = []
         for p in positions:
             qty = p["quantity"] or 0
@@ -534,14 +630,20 @@ class Production:
             if last is None:
                 last, src = p["avg_cost"], "avg cost (no price)"
             mv = qty * last
+            kind = "ETF" if p["symbol"] in etfs else "Stock"
+            since = opened.get(p["symbol"])
+            try:
+                held_days = (today - date.fromisoformat(since)).days if since else None
+            except ValueError:
+                held_days = None
             rows.append({
                 "symbol": p["symbol"], "quantity": qty, "avg_cost": p["avg_cost"], "last": last, "last_as_of": as_of,
                 "price_source": src, "market_value": mv, "cost_value": qty * p["avg_cost"],
                 "unrealized": (last - p["avg_cost"]) * qty,
                 "unrealized_pct": (last / p["avg_cost"] - 1) if p["avg_cost"] else None,
                 "realized": p["realized_pnl"], "strategy": strategy_of.get(p["symbol"], "—"),
-                "kind": "ETF" if p["symbol"] in etfs else "Stock",
-                "isin": p["instrument"].get("isin"),
+                "kind": kind, "group": self.exposure_group(market, p["symbol"], kind, sectors),
+                "isin": p["instrument"].get("isin"), "opened": since, "days_held": held_days,
             })
         mv_total = sum(r["market_value"] for r in rows)
         equity = (cash or 0.0) + mv_total if (cash is not None or rows) else None
@@ -568,6 +670,103 @@ class Production:
                 "LIQUIDBEES"} if market == "IN" else {"SPY", "QQQ", "IWM", "XLB", "XLC", "XLE", "XLF", "XLI", "XLK",
                                                       "XLP", "XLRE", "XLU", "XLV", "XLY", "IEF", "TLT", "BIL"}
         return out
+
+    # ------------------------------------------------------------------ caching / enrichment
+
+    def state_fingerprint(self) -> tuple[Any, ...]:
+        """mtime/size of every production state file the pages read (changes whenever a run writes)."""
+        s = self.cfg.state_dir
+        paths = [self.cfg.ops_db, self.cfg.market_data_db, s / "KILL_SWITCH.json", s / "KILL",
+                 s / "kill_switch_audit.jsonl", s / "maintenance.json", s / "missed_runs.json",
+                 self.cfg.heartbeat_file or s / "heartbeat.json"]
+        dirs = []
+        for m in self.cfg.markets:
+            paths += [self.cfg.oms_db(m), self.cfg.broker_db(m),
+                      self.cfg.market_dir(m) / "corporate_action_review.json"]
+            dirs += [self.cfg.risk_dir(m), self.cfg.statements_dir(m)]
+        wal = [Path(f"{p}-wal") for p in paths if p.suffix == ".sqlite"]
+        return fingerprint([*paths, *wal], dirs)
+
+    def open_dates(self, issues: Issues, market: str) -> dict[str, str]:
+        """IST day each current position was opened (its quantity last rose from zero), from the OMS fills."""
+        rows = query(self.cfg.oms_db(market), "SELECT instrument_json, side, quantity, filled_at FROM fills "
+                     "ORDER BY filled_at, seq", issues=issues, source=f"{market}/oms.sqlite")
+        held: dict[str, float] = defaultdict(float)
+        opened: dict[str, str] = {}
+        for r in rows:
+            sym = (loads(r.get("instrument_json"), {}) or {}).get("symbol")
+            q = num(r.get("quantity")) or 0.0
+            if not sym or not q:
+                continue
+            before = held[sym]
+            held[sym] = before + (q if str(r.get("side")).upper() == "BUY" else -q)
+            if before <= 1e-9 < held[sym]:
+                opened[sym] = fmt.fmt_day_iso(r.get("filled_at"))
+            elif held[sym] <= 1e-9:
+                opened.pop(sym, None)
+        return opened
+
+    def sectors(self, issues: Issues, market: str) -> dict[str, str]:
+        """GICS sector per U.S. symbol from the cached S&P 500 constituents file (none for India: NSE's
+        industry list is not cached by the data layer)."""
+        if market != "US":
+            return {}
+        path = self.cfg.state_dir / "reference" / "US" / "sp500" / "sp500-current.csv"
+
+        def compute(iss: Issues) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for r in read_csv(path, issues=iss):
+                sym, sector = str(r.get("Symbol") or "").strip().upper(), str(r.get("GICS Sector") or "").strip()
+                if sym and sector:
+                    out[sym] = out[sym.replace(".", "-")] = out[sym.replace(".", "")] = sector
+            return out
+
+        return self.cache.get(("sectors", market), fingerprint([path]), compute, issues, ttl=86400)
+
+    def exposure_group(self, market: str, symbol: str, kind: str, sectors: dict[str, str]) -> str:
+        if kind == "ETF":
+            return f"{symbol} · {ETF_LABELS.get(symbol, 'ETF')}"
+        if market == "US":
+            return sectors.get(symbol.upper(), "Stocks · sector n/a")
+        return "Stocks · industry n/a"
+
+    def freshness(self, issues: Issues, market: str, acct: dict[str, Any],
+                  next_run: dict[str, Any] | None = None) -> dict[str, Any]:
+        """How current the prices behind the account are, against the exchange's latest completed session."""
+        cal = self._trading_calendar()
+        latest = None
+        ec = None
+        try:
+            from trading_system.core.models import Market
+
+            ec = (getattr(cal, "calendars", None) or {}).get(Market(market))
+            latest = ec.last_completed_session(self.now()).isoformat() if ec is not None else None
+        except Exception:
+            latest = None
+        positions = acct.get("positions") or []
+        days = sorted(str(p.get("last_as_of") or "")[:10] for p in positions if p.get("last_as_of"))
+        no_price = [p["symbol"] for p in positions if str(p.get("price_source", "")).startswith("avg cost")]
+        oldest = days[0] if days else None
+        behind = None
+        if latest and oldest and ec is not None:
+            try:
+                behind = len([d for d in ec.sessions(date.fromisoformat(oldest), date.fromisoformat(latest))
+                              if d.isoformat() > oldest])
+            except Exception:
+                behind = None
+        awaiting = bool(next_run and latest and next_run.get("session_date") == latest)
+        if no_price or (behind is not None and behind >= 3):
+            level = "bad"
+        elif latest is None or (days and behind is None):
+            level = "unknown"  # no verified exchange calendar (yet): staleness was not measured
+        elif behind and not (behind == 1 and awaiting):
+            level = "warn"
+        else:
+            level = "ok"
+        stale = [p["symbol"] for p in positions if latest and str(p.get("last_as_of") or "")[:10] < latest]
+        return {"latest_session": latest, "oldest_price": oldest, "newest_price": days[-1] if days else None,
+                "sessions_behind": behind, "awaiting_run": awaiting, "stale": stale, "no_price": no_price,
+                "priced": len(days), "positions": len(positions), "level": level}
 
     def summary(self, issues: Issues, market: str) -> dict[str, Any]:
         """Account + performance KPIs for one market."""
@@ -613,6 +812,6 @@ class Production:
             if ret is not None and bench_ret is not None else None, "day_pnl": day_pnl, "day_basis": day_basis,
             "day_pct": day_pnl / sod if day_pnl is not None and sod else None, "hwm": hwm,
             "drawdown": (equity / hwm - 1) if equity is not None and hwm else None, "max_drawdown": max_dd,
-            "start_day": start_day, "series": series, "risk": risk,
+            "start_day": start_day, "series": series, "risk": risk, "benchmark_history": hist if bench_sym else [],
             "last_equity_day": portfolio[-1][0] if portfolio else None,
         }

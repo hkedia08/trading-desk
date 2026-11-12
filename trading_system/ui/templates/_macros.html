@@ -51,29 +51,50 @@
 {%- endmacro %}
 
 {% macro signed(value, cur, digits=2) -%}
-<span class="{{ value|tone(0.005) }}">{{ value|money(cur, digits, signed=True) }}</span>
+<span class="{{ value|tone(0.005) }}">{{ arrow(value, 0.005) }}{{ value|money(cur, digits, signed=True) }}</span>
 {%- endmacro %}
 
 {% macro spct(value, digits=2) -%}
-<span class="{{ value|tone(0.00005) }}">{{ value|pct(digits) }}</span>
+<span class="{{ value|tone(0.00005) }}">{{ arrow(value, 0.00005) }}{{ value|pct(digits) }}</span>
+{%- endmacro %}
+
+{# Direction is shown by sign and arrow, never by colour alone (colour-blind safe). #}
+{% macro arrow(value, eps=0) -%}
+{%- set t = value|tone(eps) -%}
+{%- if t == "pos" %}<span class="arr" aria-hidden="true">▲</span>{% elif t == "neg" %}<span class="arr" aria-hidden="true">▼</span>{% endif -%}
 {%- endmacro %}
 
 {% macro usage_bar(u, level) -%}
 <div class="ubar"><div class="ubar-fill ubar-{{ level }}" style="width:{{ [((u or 0) * 100)|round(1), 100]|min }}%"></div></div>
 {%- endmacro %}
 
+{# A limit-vs-usage gauge: bar = value / limit (capped at 100%); the tick marks the limit's warning level. #}
+{% macro gauge(g) -%}
+{%- set u = g.usage -%}
+<div class="gauge" title="{{ g.name }}: {{ g.value|pct(1, signed=False) }} of {{ g.limit|pct(1, signed=False) }} limit{% if g.note %} · {{ g.note }}{% endif %}">
+  <span class="gauge-name">{{ g.short or g.name }}</span>
+  <div class="gbar {{ g.level if g.level != 'ok' }}"><i style="width:{{ [((u or 0) * 100)|round(1), 100]|min }}%"></i><b style="left:80%"></b></div>
+  <span class="gauge-val">{{ g.value|pct(1, signed=False) }} <span class="muted">/ {{ g.limit|pct(0, signed=False) }}</span></span>
+</div>
+{%- endmacro %}
+
+{% macro lamp(level) -%}<span class="lamp lamp-{{ level }}" aria-hidden="true"></span>{%- endmacro %}
+
+{# Top-bar cells refreshed with every partial update: kill switch, heartbeat, next scheduled runs. #}
 {% macro status_pills(chrome) -%}
 {%- set ks = chrome.kill_switch -%}
-<div class="pill {{ 'pill-bad pulse' if ks.active else ('pill-muted' if ks.active is none else 'pill-good') }}" title="{{ ks.reason or '' }}">
-  {{ icon("shield") }}<span>Kill switch: <b>{{ ks.state if ks.active or ks.active is none else "off" }}</b></span>
+<div class="tb-cell" title="{{ ks.reason or '' }}{% if ks.since %} · since {{ ks.since|ist }}{% endif %}">
+  <span class="light">{{ lamp("bad" if ks.active else ("warn" if ks.active is none else "ok")) }}Kill switch <b class="{{ 'neg' if ks.active else 'pos' }}">{{ ks.state|upper if ks.active or ks.active is none else "OFF" }}</b></span>
 </div>
 {%- set hb = chrome.health -%}
-<div class="pill {{ 'pill-good' if hb.ok else 'pill-warn' }}" title="{{ hb.message }}">
-  {{ icon("heart") }}<span>{{ "Healthy" if hb.ok else "Attention" }} <small>{{ hb.data.last_tick|ago if hb.data and hb.data.last_tick else hb.message }}</small></span>
+<div class="tb-cell" title="{{ hb.message }}">
+  <span class="light">{{ lamp("ok" if hb.ok else "warn") }}Heartbeat <small>{{ hb.data.last_tick|ago if hb.data and hb.data.last_tick else ("ok" if hb.ok else "stale/missing") }}</small></span>
 </div>
 {%- for m, nr in (chrome.next_runs or {}).items() %}
-<div class="pill pill-muted" title="next {{ m }} run ({{ nr.source }}){% if nr.session_date %} for session {{ nr.session_date }}{% endif %}">
-  {{ icon("clock") }}<span>{{ m }} next run <b>{{ nr.at|ist("%d %b %H:%M") }}</b> <small>IST · {{ nr["in"] }}</small></span>
+<div class="tb-cell clock" title="next {{ m }} run ({{ nr.source }}){% if nr.session_date %} for session {{ nr.session_date }}{% endif %}">
+  <span class="clock-label">Next {{ m }} run</span>
+  <span class="clock-time" data-countdown="{{ nr.at or '' }}">{{ nr["in"] }}</span>
+  <span class="clock-sub">{{ nr.at|ist("%a %d %b %H:%M") }} IST</span>
 </div>
 {%- endfor %}
 {%- endmacro %}

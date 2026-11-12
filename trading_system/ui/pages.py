@@ -60,44 +60,136 @@ class Pages:
     def cfg(self) -> Any:
         return self.prod.cfg
 
+    def fingerprint(self, key: str) -> tuple[Any, ...]:
+        """Inputs of a page: its cached view model is rebuilt as soon as any of these files changes."""
+        if key == "research":
+            return self.research.forward_fingerprint(), self.research.backtest_fingerprint()
+        # Calendar readiness is part of the key: a page built before the background calendar load finished
+        # (no session/staleness data) is rebuilt as soon as the calendar is available.
+        fp = (self.prod.state_fingerprint(), self.prod.calendar_ready())
+        return (fp, self.research.forward_fingerprint()) if key == "overview" else (fp,)
+
     def chrome(self, issues: Issues) -> dict[str, Any]:
-        """Header data shared by every page (kill switch, health, next runs)."""
+        """Header data shared by every page (kill switch, health, next runs, exchange sessions)."""
         hb = self.prod.heartbeat(issues)
         return {"kill_switch": self.prod.kill_switch(issues), "health": hb,
-                "next_runs": self.prod.next_runs(issues, hb), "environment": self.cfg.environment,
+                "next_runs": self.prod.next_runs(issues, hb), "sessions": self.prod.market_sessions(),
+                "environment": self.cfg.environment,
                 "mode": self.cfg.mode, "markets": list(self.cfg.markets), "now": self.prod.now().isoformat(),
                 "refresh_seconds": self.cfg.refresh_seconds, "state_dir": str(self.cfg.state_dir),
                 "research_dir": str(self.cfg.research_dir)}
 
-    # ------------------------------------------------------------------ overview
+    # ------------------------------------------------------------------ shared pieces
+
+    def _curves(self, issues: Issues, market: str, s: dict[str, Any]) -> tuple[list[tuple[str, float]],
+                                                                                list[tuple[str, float]], int]:
+        """(account equity incl. today's mark, benchmark closes from the account's first day, recorded points)."""
+        port: list[tuple[str, float]] = next((v for k, v in s["series"].items() if k.startswith("portfolio")), [])
+        recorded = len(port)
+        port = _with_now(port, fmt.fmt_day_iso(self.prod.now()), s["equity"]) if s["exists"] else port
+        bench_sym = s["benchmark"]
+        bench = s.get("benchmark_history") or [] if port and s.get("start_day") == port[0][0] else []
+        if not bench:
+            bench = self.prod.price_history(issues, market, bench_sym, port[0][0]) if port and bench_sym else []
+        if not bench:
+            bench = s["series"].get(f"benchmark:{bench_sym}", [])
+        return port, bench, recorded
+
+    @staticmethod
+    def _treemap(positions: list[dict[str, Any]], currency: str) -> dict[str, Any]:
+        return {"type": "treemap", "currency": currency, "data": [
+            {"name": p["symbol"], "value": round(p["market_value"], 2), "weight": p["weight"],
+             "pnl": p["unrealized"], "pnl_pct": p["unrealized_pct"], "group": p.get("group") or p["kind"]}
+            for p in positions if p["market_value"] > 0]}
+
+    @staticmethod
+    def concentration(positions: list[dict[str, Any]]) -> dict[str, Any]:
+        weights = sorted((p["weight"] or 0.0 for p in positions), reverse=True)
+        hhi = sum(w * w for w in weights)
+        return {"top1": weights[0] if weights else None, "top5": sum(weights[:5]) if weights else None,
+                "top10": sum(weights[:10]) if weights else None, "hhi": hhi if weights else None,
+                "effective_n": (sum(weights) ** 2 / hhi) if hhi else None, "count": len(weights)}
+
+    @staticmethod
+    def exposure_groups(acct: dict[str, Any]) -> list[dict[str, Any]]:
+        groups: dict[str, dict[str, Any]] = {}
+        for p in acct["positions"]:
+            g = groups.setdefault(p.get("group") or p["kind"], {"name": p.get("group") or p["kind"], "kind": p["kind"],
+                                                                  "weight": 0.0, "value": 0.0, "pnl": 0.0, "n": 0})
+            g["weight"] += p["weight"] or 0.0
+            g["value"] += p["market_value"]
+            g["pnl"] += p["unrealized"]
+            g["n"] += 1
+        out = sorted(groups.values(), key=lambda g: -g["weight"])
+        if acct.get("cash_weight") is not None:
+            out.append({"name": "Cash", "kind": "Cash", "weight": acct["cash_weight"], "value": acct["cash"] or 0.0,
+                        "pnl": 0.0, "n": 0})
+        return out
+
+    def _runs_timeline(self, runs: list[dict[str, Any]]) -> dict[str, Any]:
+        pts = []
+        for r in runs:
+            lane = r["market"] or r["kind"] or "?"
+            pts.append({"t": r["started_at"], "lane": lane, "status": r["status"], "run_id": r["run_id"],
+                        "dur": round(r["duration_s"], 1) if r["duration_s"] is not None else None,
+                        "label": f"{lane} {r['kind']} · session {r['session_date'] or '—'}",
+                        "pending": r["data_pending"]})
+        lanes = sorted({p["lane"] for p in pts}, key=lambda x: (x not in self.cfg.markets, x))
+        return {"type": "timeline", "lanes": lanes, "points": pts}
+
+    # ------------------------------------------------------------------ desk (overview)
 
     def overview(self, issues: Issues) -> dict[str, Any]:
         markets = []
         charts: dict[str, Any] = {}
-        runs = self.prod.runs(issues, limit=60)
+        runs = self.prod.runs(issues, limit=120)
+        next_runs = self.prod.next_runs(issues)
+        blotter: list[dict[str, Any]] = []
         for m in self.cfg.markets:
             s = self.prod.summary(issues, m)
-            port: list[tuple[str, float]] = next(
-                (v for k, v in s["series"].items() if k.startswith("portfolio")), [])
-            port = _with_now(port, fmt.fmt_day_iso(self.prod.now()), s["equity"]) if s["exists"] else port
-            bench = s["series"].get(f"benchmark:{s['benchmark']}", [])
+            port, bench, _ = self._curves(issues, m, s)
             series = []
             if port:
                 series.append({"name": "Paper account", "data": rebase(port)})
             if bench:
                 series.append({"name": f"{s['benchmark']} (benchmark)", "data": rebase(bench)})
             charts[f"ov-{m}"] = {"type": "line", "series": series, "y": "index", "compact": True}
-            last_run = next((r for r in runs if r["market"] == m and r["kind"] == "daily"), None)
-            s["last_run"] = last_run
-            s.pop("series", None)
+            dds = [{"name": "Paper account", "data": drawdown(port)}] if port else []
+            if bench:
+                dds.append({"name": s["benchmark"], "data": drawdown(bench)})
+            charts[f"uw-{m}"] = {"type": "line", "series": dds, "y": "pct", "area": True, "compact": True}
+            charts[f"tm-{m}"] = {**self._treemap(s["positions"], s["currency"]), "labelMin": 0.04}
+            limits = self._limit_usage(m, s, s["risk"], self.prod.risk_limits(m))
+            s["gauges"] = [lim for lim in limits if lim["kind"] in ("pct", "floor")]
+            s["concentration"] = self.concentration(s["positions"])
+            s["freshness"] = self.prod.freshness(issues, m, s, next_runs.get(m))
+            s["last_run"] = next((r for r in runs if r["market"] == m and r["kind"] == "daily"), None)
+            today = fmt.fmt_day_iso(self.prod.now())
             s["filled_today"] = sum(1 for o in s["orders"] if o["status"] == "FILLED"
-                                    and fmt.fmt_day_iso(o["updated_at"]) == fmt.fmt_day_iso(self.prod.now()))
+                                    and fmt.fmt_day_iso(o["updated_at"]) == today)
+            s["order_count"] = len(s["orders"])
+            blotter += [{k: o.get(k) for k in ("market", "client_order_id", "strategy_id", "symbol", "side", "quantity",
+                                               "status", "filled_qty", "avg_fill_price", "currency", "updated_at",
+                                               "order_created_at", "is_open", "last_error")}
+                        for o in s["orders"][:40]]
+            s["top"] = s["positions"][:10]
+            for key in ("series", "benchmark_history"):
+                s.pop(key, None)
             s["orders"] = []
+            s["positions"] = []
             markets.append(s)
-        alerts = self.prod.events(issues, limit=8, min_severity="WARNING")
+        blotter.sort(key=lambda o: str(o.get("updated_at") or ""), reverse=True)
+        charts["runs-tl"] = self._runs_timeline(runs[:80])
         forward = self.research.forward(issues)
-        return {"markets": markets, "charts": charts, "alerts": alerts, "recent_runs": runs[:6],
-                "forward": forward, "maintenance": self.prod.maintenance(issues)}
+        for f in forward:
+            if f.get("series"):
+                charts[f"fw-{f['spec'].key}"] = {"type": "line", "y": "index", "compact": True, "mini": True,
+                                                  "series": [{"name": k, "data": v} for k, v in f["series"].items()]}
+        alerts = self.prod.events(issues, limit=12, min_severity="WARNING")
+        return {"markets": markets, "charts": charts, "alerts": alerts,
+                "recent_runs": runs[:8], "blotter": blotter[:18], "forward": forward,
+                "maintenance": self.prod.maintenance(issues),
+                "run_counts": dict(Counter(r["status"] for r in runs[:60]))}
 
     # ------------------------------------------------------------------ positions
 
@@ -107,21 +199,14 @@ class Pages:
         for m in self.cfg.markets:
             a = self.prod.account(issues, m)
             a["orders"] = []
-            top = a["positions"][:12]
-            other = sum(p["market_value"] for p in a["positions"][12:])
-            data = [{"name": p["symbol"], "value": round(p["market_value"], 2)} for p in top]
-            if other:
-                data.append({"name": "Others", "value": round(other, 2)})
-            if a["cash"]:
-                data.append({"name": "Cash", "value": round(a["cash"], 2)})
-            charts[f"alloc-{m}"] = {"type": "donut", "data": data, "currency": a["currency"]}
-            by_kind: dict[str, float] = defaultdict(float)
-            for p in a["positions"]:
-                by_kind[p["kind"]] += p["market_value"]
-            if a["cash"]:
-                by_kind["Cash"] += a["cash"]
-            charts[f"kind-{m}"] = {"type": "donut", "data": [{"name": k, "value": round(v, 2)}
-                                                             for k, v in by_kind.items()], "currency": a["currency"]}
+            charts[f"tm-{m}"] = self._treemap(a["positions"], a["currency"])
+            groups = self.exposure_groups(a)
+            a["groups"] = groups
+            charts[f"sec-{m}"] = {"type": "hbar", "currency": a["currency"],
+                                  "data": [{"name": g["name"], "value": round((g["weight"] or 0) * 100, 3),
+                                            "money": round(g["value"], 2), "pnl": round(g["pnl"], 2), "kind": g["kind"]}
+                                           for g in groups]}
+            a["concentration"] = self.concentration(a["positions"])
             accounts.append(a)
         return {"accounts": accounts, "charts": charts}
 
@@ -204,14 +289,8 @@ class Pages:
         charts: dict[str, Any] = {}
         for m in self.cfg.markets:
             s = self.prod.summary(issues, m)
-            port: list[tuple[str, float]] = next(
-                (v for k, v in s["series"].items() if k.startswith("portfolio")), [])
-            recorded = len(port)
-            port = _with_now(port, fmt.fmt_day_iso(self.prod.now()), s["equity"]) if s["exists"] else port
+            port, bench, recorded = self._curves(issues, m, s)
             bench_sym = s["benchmark"]
-            bench = self.prod.price_history(issues, m, bench_sym, port[0][0]) if port and bench_sym else []
-            if not bench:
-                bench = s["series"].get(f"benchmark:{bench_sym}", [])
             lines = []
             if port:
                 lines.append({"name": "Paper account", "data": rebase(port)})
@@ -238,6 +317,7 @@ class Pages:
             s["attribution"] = attribution
             s["points"] = recorded
             s.pop("series", None)
+            s.pop("benchmark_history", None)
             s["orders"] = []
             markets.append(s)
         return {"markets": markets, "charts": charts}
@@ -347,21 +427,25 @@ class Pages:
         orders_today = sum(1 for o in acct["orders"] if fmt.fmt_day_iso(o["order_created_at"]) == today)
         breached = risk.get("loss_breached_day")
         rows: list[dict[str, Any]] = [
-            {"name": "Gross exposure", "value": acct["gross"] or 0.0, "limit": eff_cap, "kind": "pct", "warn_at": 1.0,
+            {"name": "Gross exposure", "short": "Gross exposure", "value": acct["gross"] or 0.0, "limit": eff_cap,
+             "kind": "pct", "warn_at": 1.0,
              "note": f"effective cap {fmt.pct(eff_cap, 0, signed=False)} "
                      f"(configured {fmt.pct(configured_gross, 0, signed=False)})"},
-            {"name": "Largest position", "value": worst[2] if worst else 0.0,
+            {"name": "Largest position", "short": "Single name", "value": worst[2] if worst else 0.0,
              "limit": worst[3] if worst else default_w, "kind": "pct",
              "note": f"{worst[1]} vs its cap" if worst else "no positions"},
             {"name": "Positions", "value": len(acct["positions"]), "limit": num(lim.get("max_positions")),
              "kind": "count", "note": ""},
             {"name": "Orders created today (IST)", "value": orders_today, "limit": num(lim.get("max_orders_per_day")),
              "kind": "count", "note": ""},
-            {"name": "Drawdown from high-water mark", "value": max(0.0, -dd), "limit": levels[0][0] if levels else 0.10,
+            {"name": "Drawdown from high-water mark", "short": "Drawdown", "value": max(0.0, -dd),
+             "limit": levels[0][0] if levels else 0.10,
              "kind": "pct", "note": "de-risk levels " + ", ".join(
                  f"{fmt.pct(d, 0, signed=False)}→gross {fmt.pct(c, 0, signed=False)}" + (" + KILL" if k else "")
                  for d, c, k in levels)},
-            {"name": "Loss today vs start of day", "value": max(0.0, -day_loss), "limit": loss_limit, "kind": "pct",
+            {"name": "Loss today vs start of day", "short": "Daily loss", "value": max(0.0, -day_loss),
+             "limit": loss_limit,
+             "kind": "pct",
              "note": "breach blocks new buys" + (f" · BREACHED {breached}" if breached else "")},
         ]
         for r in rows:
@@ -372,6 +456,13 @@ class Pages:
             over = usage is not None and usage > 1.0 + 1e-9
             r["level"] = "danger" if over or (usage is not None and usage >= 1 and warn_at < 1) else \
                 "warn" if usage is not None and usage >= warn_at else "ok"
+        cash_w = acct.get("cash_weight")
+        buffer = num(lim.get("cash_buffer_pct"), 0.0) or 0.0
+        rows.insert(2, {"name": "Cash vs minimum buffer", "short": "Cash", "value": cash_w, "limit": buffer,
+                        "kind": "floor", "usage": cash_w,
+                        "level": "danger" if cash_w is not None and cash_w < buffer - 1e-9 else "ok",
+                        "note": f"minimum cash buffer {fmt.pct(buffer, 1, signed=False)} of equity; "
+                                "the bar shows the cash share of equity"})
         return rows
 
     # ------------------------------------------------------------------ runs & alerts
@@ -396,6 +487,7 @@ class Pages:
             {"label": f"{r['market'] or '-'} {r['session_date'] or ''}", "value": round(r["duration_s"], 1),
              "status": r["status"], "at": r["started_at"]} for r in hist]}
         counts = Counter(r["status"] for r in runs)
+        charts["runs-tl"] = self._runs_timeline(runs[:150])
         events = self.prod.events(issues, limit=300, min_severity=severity or None)
         recent = self.prod.steps(issues, [r["run_id"] for r in runs[:40] if r.get("market")])
         coverage = {m: self.prod.source_coverage(runs, recent, m) for m in self.cfg.markets}
@@ -417,6 +509,8 @@ class Pages:
             if f.get("series"):
                 charts[f"fw-{f['spec'].key}"] = {"type": "line", "y": "index", "series": [
                     {"name": k, "data": v} for k, v in f["series"].items()]}
+                charts[f"sm-{f['spec'].key}"] = {"type": "line", "y": "index", "compact": True, "mini": True,
+                                                 "series": [{"name": k, "data": v} for k, v in f["series"].items()]}
         for b in backtests:
             charts[f"bt-{b['key']}"] = {"type": "line", "y": "index", "backtest": True,
                                         "series": [{"name": k, "data": v} for k, v in b["curves"].items()],

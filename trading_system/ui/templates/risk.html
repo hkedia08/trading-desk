@@ -25,7 +25,7 @@
       <table class="tbl limits">
         <tbody>{% for l in r.limits %}
           <tr><td><b>{{ l.name }}</b><div class="tiny muted">{{ l.note }}</div></td>
-            <td class="r num">{% if l.kind == "pct" %}{{ l.value|pct(1, signed=False) }} / {{ l.limit|pct(0, signed=False) }}{% else %}{{ l.value|num(0) }} / {{ l.limit|num(0) if l.limit else "∞" }}{% endif %}</td>
+            <td class="r num">{% if l.kind in ("pct", "floor") %}{{ l.value|pct(1, signed=False) }} / {{ "min " if l.kind == "floor" }}{{ l.limit|pct(0, signed=False) }}{% else %}{{ l.value|num(0) }} / {{ l.limit|num(0) if l.limit else "∞" }}{% endif %}</td>
             <td class="ucell">{{ ui.usage_bar(l.usage, l.level) }}</td></tr>
         {% endfor %}</tbody>
       </table>

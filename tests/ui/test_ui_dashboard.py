@@ -21,7 +21,7 @@ from trading_system.ui.production import UiConfig
 
 from .conftest import NOW
 
-PAGES = [path for _, path, _ in NAV]
+PAGES = [path for _, path, _, _ in NAV]
 UI_DIR = Path(readonly.__file__).parent
 
 
@@ -38,7 +38,7 @@ def hit_everything(client: Any) -> None:
     for path in PAGES:
         assert client.get(path).status_code == 200, path
         assert client.get(path, headers={"X-Partial": "1"}).status_code == 200, path
-    for key, _, _ in NAV:
+    for key, _, _, _ in NAV:
         assert client.get(f"/api/{key}").status_code == 200, key
     client.get("/orders?market=IN&status=OPEN&q=ACU")
     client.get("/runs?run=daily-IN-1&severity=WARNING")
@@ -428,3 +428,214 @@ def test_oversized_jsonl_shows_the_newest_rows(tmp_path: Path, boundary: bool) -
     assert [r["n"] for r in out] == list(range(150, 200))
     assert any("newest rows" in i["message"] for i in issues.items) and not any(
         "unparsable" in i["message"] for i in issues.items)
+
+
+# ---------------------------------------------------------------------------- trading-desk views
+
+
+def test_desk_has_gauges_blotter_treemap_and_runs_timeline(client: Any) -> None:
+    data = client.get("/api/overview").json()
+    m_in = data["markets"][0]
+    assert [g["short"] for g in m_in["gauges"]] == ["Gross exposure", "Single name", "Cash", "Drawdown", "Daily loss"]
+    cash = next(g for g in m_in["gauges"] if g["short"] == "Cash")
+    assert cash["kind"] == "floor" and cash["value"] == pytest.approx(718454.90 / (718454.90 + 284000))
+    assert m_in["concentration"]["count"] == 1 and m_in["concentration"]["top10"] == pytest.approx(284000 / 1002454.90)
+    tm = data["charts"]["tm-IN"]
+    assert tm["type"] == "treemap" and tm["data"][0]["name"] == "NIFTYBEES"
+    assert data["charts"]["uw-IN"]["type"] == "line" and data["charts"]["runs-tl"]["lanes"] == ["IN"]
+    assert {o["client_order_id"] for o in data["blotter"]} == {"INcore-A", "INcore-B"}
+    html = client.get("/").text
+    for text in ("Order blotter", "Underwater", "Holdings map", "Maintenance jobs", "SEPARATE RESEARCH LEDGERS",
+                 "Data freshness", 'data-countdown="', 'data-clock="Asia/Kolkata"', 'data-clock="America/New_York"'):
+        assert text in html, text
+
+
+def test_positions_days_held_exposure_groups_and_concentration(client: Any) -> None:
+    data = client.get("/api/positions").json()
+    (pos,) = data["accounts"][0]["positions"]
+    assert pos["opened"] == "2026-11-06" and pos["days_held"] == 3  # opening fill 06 Nov, now 09 Nov (IST)
+    assert pos["group"] == "NIFTYBEES · Nifty 50"
+    sec = data["charts"]["sec-IN"]
+    assert sec["type"] == "hbar" and [d["name"] for d in sec["data"]] == ["NIFTYBEES · Nifty 50", "Cash"]
+    assert data["accounts"][0]["concentration"]["effective_n"] == pytest.approx(1.0)
+    html = client.get("/positions").text
+    assert "Days held" in html and "Top-10 weight" in html and "Holdings map" in html
+
+
+def test_us_stocks_grouped_by_gics_sector(env: dict[str, Any]) -> None:
+    from trading_system.ui.production import Production
+
+    path = env["state"] / "reference" / "US" / "sp500" / "sp500-current.csv"
+    path.parent.mkdir(parents=True)
+    path.write_text("Symbol,Security,GICS Sector\nBRK.B,Berkshire,Financials\nMU,Micron,Information Technology\n",
+                    encoding="utf-8")
+    prod = Production(env["cfg"], clock=lambda: NOW)
+    sectors = prod.sectors(readonly.Issues(), "US")
+    assert sectors["MU"] == "Information Technology" and sectors["BRK-B"] == "Financials"
+    assert prod.exposure_group("US", "MU", "Stock", sectors) == "Information Technology"
+    assert prod.exposure_group("US", "ZZZ", "Stock", sectors) == "Stocks · sector n/a"
+    assert prod.exposure_group("US", "XLE", "ETF", sectors) == "XLE · Energy"
+    assert prod.sectors(readonly.Issues(), "IN") == {}
+
+
+def test_pnl_direction_is_never_colour_only(client: Any) -> None:
+    html = client.get("/positions").text
+    # unrealised P&L of the NIFTYBEES position (+₹2,454.90): arrow + sign + colour class
+    assert re.search(r'class="pos"><span class="arr" aria-hidden="true">▲</span>\+₹2,455', html)
+    assert "▼" in client.get("/research").text  # negative forward-test returns carry a down arrow
+
+
+class _FakeNse:
+    """Weekday 09:15-15:30 IST sessions; complete at the close."""
+
+    def __init__(self) -> None:
+        from zoneinfo import ZoneInfo
+
+        self.tz = ZoneInfo("Asia/Kolkata")
+
+    def session_hours(self, d: Any) -> Any:
+        from datetime import time
+
+        from trading_system.data.calendars import SessionHours
+
+        return SessionHours(time(9, 15), time(15, 30)) if d.weekday() < 5 else None
+
+    def holiday_name(self, d: Any) -> str | None:
+        return None
+
+    def sessions(self, start: Any, end: Any) -> list[Any]:
+        from datetime import timedelta
+
+        out, d = [], start
+        while d <= end:
+            if d.weekday() < 5:
+                out.append(d)
+            d += timedelta(days=1)
+        return out
+
+    def last_completed_session(self, now: Any) -> Any:
+        from datetime import datetime, timedelta
+
+        d = now.astimezone(self.tz).date()
+        while True:
+            hours = self.session_hours(d)
+            if hours and now >= datetime.combine(d, hours.close, tzinfo=self.tz):
+                return d
+            d -= timedelta(days=1)
+
+
+def test_exchange_sessions_and_price_freshness_from_the_calendar(env: dict[str, Any]) -> None:
+    import time
+    from types import SimpleNamespace
+
+    from trading_system.core.models import Market
+    from trading_system.ui.production import Production
+
+    prod = Production(env["cfg"], clock=lambda: NOW)  # Mon 09 Nov 2026, 15:00 IST: NSE open
+    assert prod.market_sessions()["IN"]["sessions"] == []  # no calendar: nothing is guessed
+    prod._calendar = (time.monotonic(), SimpleNamespace(calendars={Market.IN: _FakeNse()}))
+    sessions = prod.market_sessions()
+    first = sessions["IN"]["sessions"][0]
+    assert (first["date"], first["open"], first["close"]) == ("2026-11-09", "2026-11-09T03:45:00+00:00",
+                                                              "2026-11-09T10:00:00+00:00")
+    assert sessions["IN"]["exchange"] == "NSE" and sessions["US"]["sessions"] == []
+    issues = readonly.Issues()
+    fresh = prod.freshness(issues, "IN", prod.account(issues, "IN"))
+    # prices are from Fri 06 Nov, the latest completed session (Monday's is still trading)
+    assert fresh["latest_session"] == "2026-11-06" and fresh["sessions_behind"] == 0 and fresh["level"] == "ok"
+    later = Production(env["cfg"], clock=lambda: NOW.replace(day=11, hour=12))  # Wed 11 Nov, after the close
+    later._calendar = prod._calendar
+    fresh = later.freshness(issues, "IN", later.account(issues, "IN"))
+    assert fresh["latest_session"] == "2026-11-11" and fresh["sessions_behind"] == 3 and fresh["level"] == "bad"
+    assert fresh["stale"] == ["NIFTYBEES"]
+
+
+def test_page_cache_reuses_until_state_changes(env: dict[str, Any], client: Any) -> None:
+    first = client.get("/api/positions").json()["accounts"][0]["cash"]
+    assert client.get("/api/positions").json()["accounts"][0]["cash"] == first == pytest.approx(718454.90)
+    conn = sqlite3.connect(env["state"] / "markets" / "IN" / "paper_broker.sqlite")
+    conn.execute("UPDATE meta SET value = '700000.00' WHERE key = 'cash'")  # test fixture only
+    conn.commit()
+    conn.close()
+    assert client.get("/api/positions").json()["accounts"][0]["cash"] == pytest.approx(700000.00)
+
+
+def test_snapshot_cache_semantics() -> None:
+    from trading_system.ui.cache import SnapshotCache
+
+    now = [0.0]
+    cache = SnapshotCache(clock=lambda: now[0])
+    calls: list[int] = []
+
+    def compute(iss: readonly.Issues) -> int:
+        calls.append(1)
+        iss.add("src", "partial data")
+        return len(calls)
+
+    issues = readonly.Issues()
+    assert cache.get("k", ("a",), compute, issues, ttl=10) == 1
+    replay = readonly.Issues()
+    assert cache.get("k", ("a",), compute, replay, ttl=10) == 1 and replay.items == issues.items  # hit + issues
+    assert cache.get("k", ("b",), compute, None, ttl=10) == 2  # inputs changed
+    now[0] = 11.0
+    assert cache.get("k", ("b",), compute, None, ttl=10) == 3  # expired
+
+    def busy(iss: readonly.Issues) -> int:
+        iss.busy.add("db")
+        return 0
+
+    cache.get("x", (), busy, None, ttl=10)
+    assert cache.get("x", (), lambda iss: 7, None, ttl=10) == 7  # results from a locked database are not cached
+
+
+def test_terminal_chrome_shortcuts_density_and_server_timing(client: Any) -> None:
+    r = client.get("/")
+    for _key, _path, _label, hotkey in NAV:
+        assert f'data-hotkey="{hotkey}"' in r.text
+    assert 'id="density-toggle"' in r.text and 'id="help"' in r.text and 'id="chrome-data"' in r.text
+    assert "page;dur=" in r.headers["server-timing"]
+    assert client.get("/healthz").json()["read_only"] is True
+    assert not re.search(r"<form[^>]*method=\"?post", r.text, re.I)
+    assert "<button" not in re.sub(r'<div class="tools">.*?</div>', "", r.text, flags=re.S)  # only view toggles
+
+
+def test_no_external_assets_or_fonts() -> None:
+    texts = [p.read_text(encoding="utf-8") for p in (UI_DIR / "templates").glob("*.html")]
+    texts += [(UI_DIR / "static" / n).read_text(encoding="utf-8") for n in ("app.css", "app.js", "theme.js")]
+    for text in texts:
+        assert not re.search(r"(src|href)=\"(https?:)?//", text)
+        assert "@import" not in text and "@font-face" not in text and "fonts.googleapis" not in text
+
+
+def test_freshness_is_unknown_without_a_calendar_and_page_cache_is_bounded(env: dict[str, Any], client: Any) -> None:
+    from trading_system.ui.cache import SnapshotCache
+    from trading_system.ui.production import Production
+
+    prod = Production(env["cfg"], clock=lambda: NOW)  # no exchange calendar: staleness is not measured
+    issues = readonly.Issues()
+    fresh = prod.freshness(issues, "IN", prod.account(issues, "IN"))
+    assert fresh["latest_session"] is None and fresh["level"] == "unknown"
+    panel = client.get("/").text.split("Data freshness")[1].split("</section>")[0]
+    assert "current" not in panel and "lamp-unknown" in panel
+
+    cache = SnapshotCache(max_entries=3)
+    for i in range(10):
+        cache.get(("orders", (str(i),)), (), lambda iss, i=i: i, None, ttl=60)
+    assert len(cache) == 3 and len(cache._locks) <= 3
+    assert cache.get(("orders", ("9",)), (), lambda iss: -1, None, ttl=60) == 9  # newest kept
+
+
+def test_nse_sessions_follow_the_ist_date_not_the_utc_hour(env: dict[str, Any]) -> None:
+    import time
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from trading_system.core.models import Market
+    from trading_system.ui.production import Production
+
+    now = [datetime(2026, 11, 8, 18, 10, tzinfo=UTC)]  # Sun 23:40 IST
+    prod = Production(env["cfg"], clock=lambda: now[0])
+    prod._calendar = (time.monotonic(), SimpleNamespace(calendars={Market.IN: _FakeNse()}))
+    assert prod.market_sessions()["IN"]["holiday"] == "weekend"
+    now[0] = datetime(2026, 11, 8, 18, 40, tzinfo=UTC)  # Mon 00:10 IST, same UTC hour
+    assert prod.market_sessions()["IN"]["holiday"] is None

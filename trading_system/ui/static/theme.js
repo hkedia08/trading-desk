@@ -1,7 +1,8 @@
+/* Applied before first paint: theme (default dark, the desk look) and density (default compact). */
 (function () {
+  var root = document.documentElement;
   try {
-    var t = localStorage.getItem("ts-theme");
-    if (!t) { t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; }
-    document.documentElement.setAttribute("data-theme", t);
-  } catch (e) { /* default dark */ }
+    root.setAttribute("data-theme", localStorage.getItem("ts-theme") || "dark");
+    root.setAttribute("data-density", localStorage.getItem("ts-density") || "compact");
+  } catch (e) { root.setAttribute("data-density", "compact"); }
 })();
