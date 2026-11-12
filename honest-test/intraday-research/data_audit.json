@@ -1,0 +1,405 @@
+{
+ "written_utc": "2026-11-12T23:11:05+00:00",
+ "markets": {
+  "US": {
+   "SPY": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 5 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "QQQ": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "AAPL": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "GOOGL": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2725,
+    "incomplete": 7,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "MSFT": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "BRK.B": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2722,
+    "incomplete": 10,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 1 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 4 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "XOM": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2721,
+    "incomplete": 11,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 7 missing",
+     "2020-03-09: 3 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "AMZN": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "META": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2726,
+    "incomplete": 6,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2016-02-22: 8 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "GE": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2723,
+    "incomplete": 9,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 4 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   },
+   "JNJ": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2722,
+    "incomplete": 10,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 7 missing",
+     "2019-10-29: 5 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing"
+    ]
+   },
+   "WFC": {
+    "first": "2016-01-04",
+    "last": "2026-11-12",
+    "sessions": 2732,
+    "complete": 2720,
+    "incomplete": 12,
+    "non_regular_skipped": 0,
+    "bars_on_non_sessions": 0,
+    "off_grid_bars": 0,
+    "zero_volume_bars": null,
+    "missing_examples": [
+     "2016-02-02: 1 missing",
+     "2019-08-12: 6 missing",
+     "2020-03-09: 2 missing",
+     "2020-03-12: 2 missing",
+     "2020-03-16: 2 missing"
+    ]
+   }
+  },
+  "IN": {
+   "NIFTYBEES": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 637,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "BANKBEES": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 650,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "HDFCBANK": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 653,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "RELIANCE": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 643,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "ICICIBANK": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 686,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "INFY": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 655,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "ITC": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 648,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "LT": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 669,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "TCS": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 659,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "AXISBANK": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 685,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "KOTAKBANK": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 688,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   },
+   "BHARTIARTL": {
+    "first": "2023-11-29",
+    "last": "2026-11-12",
+    "sessions": 734,
+    "complete": 727,
+    "incomplete": 2,
+    "non_regular_skipped": 5,
+    "bars_on_non_sessions": 1,
+    "off_grid_bars": 0,
+    "zero_volume_bars": 675,
+    "missing_examples": [
+     "2024-01-20: 7 missing",
+     "2026-02-01: 7 missing"
+    ]
+   }
+  }
+ }
+}
