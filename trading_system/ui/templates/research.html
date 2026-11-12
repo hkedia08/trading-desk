@@ -10,6 +10,24 @@
   </div>
 </section>
 
+<section class="panel">
+  <div class="ph"><span class="ph-title">Forward tests at a glance <span class="research-flag">SEPARATE RESEARCH LEDGERS</span></span>
+    <span class="ph-meta">each rebased to 100 at its starting capital · test vs control vs benchmark</span></div>
+  <div class="sm-grid">
+  {% for f in forward %}
+    <div class="sm">
+      <div class="sm-head"><span>{{ ui.market_tag(f.spec.market) }} {{ f.spec.title }}</span>{% if f.label %}<span class="badge badge-v2">{{ f.label }}</span>{% endif %}</div>
+      {% if f.series %}{{ ui.chart("sm-" ~ f.spec.key, 150) }}{% else %}<div class="chart-empty" style="height:150px">{% if f.pending %}No marked day yet · first fill at the {{ f.pending.fill_date|day }} open{% elif f.exists %}No marked day yet{% else %}Ledger not found{% endif %}</div>{% endif %}
+      {% if f.accounts %}
+      <div class="sm-accts">{% for acc in f.accounts %}
+        <span class="{{ 'bench' if acc.benchmark }}">{{ acc.label }}</span><span class="num r">{{ acc.equity|compact(f.spec.currency) }}</span><span class="num r">{{ ui.spct(acc["return"]) }}</span>
+      {% endfor %}</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+
 <h2 class="section-title">Forward paper tests <span class="badge badge-paper">PAPER</span> <span class="badge badge-v2">LIVE FORWARD</span></h2>
 <section class="grid grid-2">
 {% for f in forward %}

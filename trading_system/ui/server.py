@@ -47,7 +47,7 @@ def serve(settings: Any, out: TextIO, *, port: int = DEFAULT_PORT, open_browser:
         out.write(f"port {port} on {LOOPBACK_HOST} is already in use (dashboard already running? open {url}); "
                   "or choose another with --port\n")
         return 1
-    app = create_app(cfg)
+    app = create_app(cfg, warm=True)
     server = uvicorn.Server(uvicorn.Config(app, host=LOOPBACK_HOST, port=port, log_level="warning",
                                            access_log=False, server_header=False, proxy_headers=False))
     if open_browser:

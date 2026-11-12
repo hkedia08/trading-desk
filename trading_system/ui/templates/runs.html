@@ -10,6 +10,11 @@
   <div class="kpi"><div class="kpi-label">Heartbeat</div><div class="kpi-val">{{ ui.chip("ok" if heartbeat.ok else "warning") }}</div><div class="kpi-sub">{{ heartbeat.message }}</div></div>
 </section>
 
+<section class="card">
+  <div class="card-head"><h3>Run timeline</h3><span class="muted small mono">one mark per run · shape and colour = status (● ok, ▲ failed, ◆ blocked, ■ skipped) · click to inspect</span></div>
+  {% if runs %}{{ ui.chart("runs-tl", 170) }}{% else %}{{ ui.empty("No runs yet") }}{% endif %}
+</section>
+
 <section class="grid grid-2">
   <article class="card">
     <div class="card-head"><h3>Run durations</h3><span class="muted small">colour = final status</span></div>
@@ -68,10 +73,14 @@
     {% else %}<p class="muted small">None alerted{% if missed.since %} since {{ missed.since|ist }}{% endif %}.</p>{% endif %}
   </article>
   <article class="card">
-    <div class="card-head"><h3>Maintenance jobs</h3></div>
+    <div class="card-head"><h3>Maintenance job health</h3><span class="muted small mono">{{ maintenance|rejectattr("ok")|list|length }} failing / {{ maintenance|length }}</span></div>
     {% if maintenance %}
-    <table class="tbl"><thead><tr><th>Job</th><th>Status</th><th>Last success</th><th class="r">Failures</th></tr></thead>
-      <tbody>{% for j in maintenance %}<tr><td><b>{{ j.name }}</b>{% if j.last_error %}<div class="tiny neg">{{ j.last_error }}</div>{% endif %}</td><td>{{ ui.chip("ok" if j.ok else "failed") }}</td><td class="small">{{ j.last_success|ago }}</td><td class="r num">{{ j.failures }}</td></tr>{% endfor %}</tbody></table>
+    <div class="jobs">{% for j in maintenance %}
+      <div class="job {{ 'bad' if not j.ok }}" title="last attempt {{ j.last_attempt|ist }}">
+        <span class="job-name">{{ "✓" if j.ok else "✕" }} {{ j.name }}</span>
+        <span class="job-sub">last success {{ j.last_success|ago }} · {{ j.failures }} failure{{ "s" if j.failures != 1 }}</span>
+        {% if j.last_error %}<span class="job-sub neg" title="{{ j.last_error }}">{{ j.last_error }}</span>{% endif %}
+      </div>{% endfor %}</div>
     {% else %}{{ ui.empty("No maintenance state yet") }}{% endif %}
   </article>
 </section>

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import html
+import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -16,9 +17,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .cache import SnapshotCache, fingerprint
 from .readonly import Issues, num, query, read_csv, read_json, read_text
 
-MAX_POINTS = 900
+MAX_POINTS = 500
+FORWARD_TTL_S = 900
+BACKTEST_TTL_S = 3600
+BACKTEST_DIRS = ("india-momentum", "momentum-improvements", "survivorship-bias", "us-strategy-research")
 
 
 @dataclass(frozen=True)
@@ -158,11 +163,31 @@ def markdown_to_html(text: str) -> str:
 class Research:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.cache = SnapshotCache()
+
+    def forward_fingerprint(self) -> tuple[Any, ...]:
+        parts: list[Any] = []
+        for spec in FORWARD:
+            base = self.root / spec.key
+            parts.append(fingerprint([base / "active.json", base / "superseded.json"], [base / "reports"]))
+            versions = base / "versions"
+            try:
+                with os.scandir(versions) as it:
+                    names = sorted(e.name for e in it if e.is_dir())
+            except OSError:
+                names = []
+            parts.append(fingerprint((), [versions / n for n in names]))
+        return tuple(parts)
+
+    def backtest_fingerprint(self) -> tuple[Any, ...]:
+        return fingerprint((), [self.root / k for k in BACKTEST_DIRS])
 
     # ------------------------------------------------------------------ forward tests
 
     def forward(self, issues: Issues) -> list[dict[str, Any]]:
-        return [self._forward_one(spec, issues) for spec in FORWARD]
+        """Every forward ledger (cached until one of its files changes). Treat the result as read-only."""
+        return self.cache.get("forward", self.forward_fingerprint(),
+                              lambda iss: [self._forward_one(spec, iss) for spec in FORWARD], issues, FORWARD_TTL_S)
 
     def _forward_one(self, spec: ForwardSpec, issues: Issues) -> dict[str, Any]:
         base = self.root / spec.key
@@ -280,6 +305,10 @@ class Research:
         return out
 
     def backtests(self, issues: Issues) -> list[dict[str, Any]]:
+        """Backtest studies (static result files; cached until a file in a study folder changes)."""
+        return self.cache.get("backtests", self.backtest_fingerprint(), self._backtests, issues, BACKTEST_TTL_S)
+
+    def _backtests(self, issues: Issues) -> list[dict[str, Any]]:
         studies: list[dict[str, Any]] = []
         root = self.root
 

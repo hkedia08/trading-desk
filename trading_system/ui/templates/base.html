@@ -1,62 +1,70 @@
 {% import "_macros.html" as ui %}
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-density="compact">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>{{ title }} · Paper trading dashboard</title>
+  <title>{{ title }} · PAPER trading desk</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/theme.js"></script>
 </head>
 <body data-page="{{ page }}" data-refresh="{{ chrome.refresh_seconds or 60 }}">
-<div class="shell">
-  <aside class="sidebar" id="sidebar">
-    <a class="brand" href="/">
-      <span class="brand-mark">₹$</span>
-      <span class="brand-text"><b>Paper Trading</b><small>Operations console</small></span>
-    </a>
-    <nav class="nav">
-      {% for key, href, label in NAV %}
-      <a class="nav-item {{ 'active' if key == page }}" href="{{ href }}">{{ ui.icon(key) }}<span>{{ label }}</span></a>
-      {% endfor %}
-    </nav>
-    <div class="side-foot">
-      <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge badge-ro">READ-ONLY</span></div>
-      <p>This console only reads state. It never places, cancels or modifies orders and cannot touch the kill switch.</p>
-      <p class="mono small" title="state directory">{{ chrome.state_dir }}</p>
+<header class="tb">
+  <div class="tb-main">
+    <div class="tb-cell"><a class="brand" href="/">◆ <b>PAPER</b>DESK</a></div>
+    <div class="tb-cell">
+      <span class="paper-flag" title="Paper trading: simulated fills, no real money, no live broker">PAPER{% if chrome.environment and chrome.environment != "paper" %}·{{ chrome.environment|upper }}{% endif %} <small>SIMULATED · NO REAL MONEY</small></span>
+      <span class="ro-flag" title="This console only reads state. It cannot place, cancel or modify orders, and cannot change the kill switch or any configuration.">READ-ONLY</span>
     </div>
-  </aside>
-  <div class="main">
-    <header class="topbar">
-      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="menu">{{ ui.icon("menu") }}</button>
-      <div class="title-block">
-        <h1>{{ title }}</h1>
-        <div class="badge-row">
-          <span class="badge badge-paper" title="Paper trading: simulated fills, no real money">PAPER{% if chrome.environment and chrome.environment != "paper" %} · {{ chrome.environment }}{% endif %}</span>
-          <span class="badge badge-ro">READ-ONLY</span>
-        </div>
-      </div>
-      <div class="status" id="status">{{ ui.status_pills(chrome) }}</div>
-      <div class="tools">
-        <span class="refresh-state" id="refresh-state" title="auto-refresh">
-          <span class="dot"></span><span id="refresh-label">Updated {{ chrome.now|ist("%H:%M:%S") }} IST</span>
-        </span>
-        <button class="icon-btn" id="refresh-toggle" type="button" title="Pause / resume auto-refresh" aria-label="pause auto-refresh">{{ ui.icon("pause") }}</button>
-        <button class="icon-btn" id="refresh-now" type="button" title="Refresh now" aria-label="refresh now">{{ ui.icon("refresh") }}</button>
-        <button class="icon-btn" id="theme-toggle" type="button" title="Toggle dark / light" aria-label="toggle theme">{{ ui.icon("sun", "ico ico-sun") }}{{ ui.icon("moon", "ico ico-moon") }}</button>
-      </div>
-    </header>
-    <main id="content" class="content">
-      {{ ui.issues_banner(issues) }}
-      {% if page_error is defined %}{{ ui.empty("This page could not be built", "The data problem is listed above; the page retries on the next refresh.", "alert") }}<details class="small"><summary>technical details</summary><pre class="pre">{{ page_error }}</pre></details>{% else %}{% block content %}{% endblock %}{% endif %}
-      <script type="application/json" id="charts-data">{{ charts|tojson_safe }}</script>
-    </main>
-    <footer class="foot">
-      Times in IST · INR in lakh/crore grouping · data refreshed every {{ chrome.refresh_seconds or 60 }} s ·
-      research: <span class="mono">{{ chrome.research_dir }}</span>
-    </footer>
+    <div class="tb-cell clock"><span class="clock-label">IST · Mumbai</span><span class="clock-time" data-clock="Asia/Kolkata">--:--:--</span><span class="clock-sub" data-date="Asia/Kolkata"></span></div>
+    <div class="tb-cell clock"><span class="clock-label">New York</span><span class="clock-time" data-clock="America/New_York">--:--:--</span><span class="clock-sub" data-date="America/New_York"></span></div>
+    {% for m in chrome.markets or [] %}
+    <div class="tb-cell clock" data-market-status="{{ m }}" title="from the exchange calendar (holidays, special sessions, early closes)">
+      <span class="clock-label">{{ (chrome.sessions or {}).get(m, {}).get("exchange") or m }} <span class="mkt-state">—</span></span>
+      <span class="clock-time" data-role="when">—</span>
+      <span class="clock-sub" data-role="detail">exchange calendar unavailable</span>
+    </div>
+    {% endfor %}
+    <div class="status-cells" id="status">{{ ui.status_pills(chrome) }}</div>
+    <div class="tools">
+      <span class="refresh-state" id="refresh-state" title="auto-refresh (GET only)"><span class="dot"></span><span id="refresh-label">Updated {{ chrome.now|ist("%H:%M:%S") }} IST</span></span>
+      <button class="icon-btn" id="refresh-toggle" type="button" title="Pause / resume auto-refresh (P)" aria-label="pause auto-refresh">❚❚</button>
+      <button class="icon-btn" id="refresh-now" type="button" title="Refresh now (R)" aria-label="refresh now">↻</button>
+      <button class="icon-btn" id="density-toggle" type="button" title="Compact / expanded density (D)" aria-label="toggle density">DENS</button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Dark / light (T)" aria-label="toggle theme">{{ ui.icon("sun", "ico ico-sun") }}{{ ui.icon("moon", "ico ico-moon") }}</button>
+      <button class="icon-btn" id="help-toggle" type="button" title="Keyboard shortcuts (?)" aria-label="keyboard shortcuts">?</button>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="views">
+    {% for key, href, label, hotkey in NAV %}
+    <a class="tab {{ 'active' if key == page }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+<main id="content" class="content">
+  {{ ui.issues_banner(issues) }}
+  {% if page_error is defined %}{{ ui.empty("This page could not be built", "The data problem is listed above; the page retries on the next refresh.", "alert") }}<details class="small"><summary>technical details</summary><pre class="pre">{{ page_error }}</pre></details>{% else %}{% block content %}{% endblock %}{% endif %}
+  <script type="application/json" id="charts-data">{{ charts_json }}</script>
+</main>
+<script type="application/json" id="chrome-data">{{ chrome_json }}</script>
+<footer class="foot">
+  <span>READ-ONLY · no order, kill-switch or config controls</span><span>times IST · INR lakh/crore</span>
+  <span>refresh {{ chrome.refresh_seconds or 60 }} s</span><span>state {{ chrome.state_dir }}</span><span>research {{ chrome.research_dir }}</span>
+</footer>
+<div class="help" id="help" role="dialog" aria-label="keyboard shortcuts">
+  <div class="help-box">
+    <div class="ph"><span class="ph-title">Keyboard shortcuts</span><span class="ph-meta">Esc to close</span></div>
+    <table>
+      {% for key, href, label, hotkey in NAV %}<tr><td><kbd>{{ hotkey }}</kbd></td><td>{{ label }}</td></tr>{% endfor %}
+      <tr><td><kbd>D</kbd></td><td>compact / expanded density</td></tr>
+      <tr><td><kbd>T</kbd></td><td>dark / light theme</td></tr>
+      <tr><td><kbd>R</kbd></td><td>refresh now</td></tr>
+      <tr><td><kbd>P</kbd></td><td>pause / resume auto-refresh</td></tr>
+      <tr><td><kbd>/</kbd></td><td>focus the first table filter</td></tr>
+      <tr><td><kbd>?</kbd></td><td>this help</td></tr>
+    </table>
   </div>
 </div>
 <script src="/static/vendor/echarts.min.js"></script>

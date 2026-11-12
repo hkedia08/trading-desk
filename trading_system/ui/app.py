@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import threading
+import time
 import traceback
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
@@ -19,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.templating import Jinja2Templates
 
 from . import fmt
+from .cache import SnapshotCache
 from .pages import Pages
 from .production import Production, UiConfig
 from .readonly import Issues
@@ -32,16 +35,24 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
        "form-action 'self'")
 
+# Built page view models are reused until one of their input files changes, and at most this long (so that
+# time-relative values such as "today" and data staleness stay current).
+PAGE_TTL_S = 45.0
+RESEARCH_TTL_S = 900.0
+
+# (key, path, title, keyboard shortcut)
 NAV = [
-    ("overview", "/", "Overview"),
-    ("positions", "/positions", "Positions"),
-    ("orders", "/orders", "Orders & Trades"),
-    ("performance", "/performance", "Performance"),
-    ("risk", "/risk", "Risk & Data quality"),
-    ("runs", "/runs", "Runs & Alerts"),
-    ("research", "/research", "Research"),
+    ("overview", "/", "Desk", "1"),
+    ("positions", "/positions", "Positions", "2"),
+    ("orders", "/orders", "Orders & Trades", "3"),
+    ("performance", "/performance", "Performance", "4"),
+    ("risk", "/risk", "Risk & Data", "5"),
+    ("runs", "/runs", "Runs & Alerts", "6"),
+    ("research", "/research", "Research", "7"),
 ]
 ORDER_FILTERS = ("market", "strategy", "status", "side", "date_from", "date_to", "q")
+# Query parameters each page reads; the page cache is keyed on these only (others are ignored).
+PAGE_PARAMS = {"orders": ORDER_FILTERS, "runs": ("run", "severity")}
 
 
 def _default(obj: Any) -> Any:
@@ -103,9 +114,11 @@ def build_templates() -> Jinja2Templates:
 
 
 def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
-               allowed_hosts: list[str] | None = None) -> FastAPI:
+               allowed_hosts: list[str] | None = None, warm: bool = False) -> FastAPI:
+    """``warm``: load the exchange calendar and pre-build the slow pages in a background thread at startup."""
     prod = Production(cfg, clock=clock)
     pages = Pages(prod, Research(cfg.research_dir))
+    page_cache = SnapshotCache()
     templates = build_templates()
     app = FastAPI(title="Trading system dashboard (read-only)", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = cfg
@@ -141,38 +154,56 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         "research": lambda req, iss: pages.research_page(iss),
     }
 
+    def cached(key: str, request: Request | None, params: tuple[Any, ...], issues: Issues | None) -> dict[str, Any]:
+        def compute(iss: Issues) -> dict[str, Any]:
+            out = builders[key](request, iss)  # type: ignore[arg-type]  # warm-up pages ignore the request
+            out["charts_json"] = _tojson_html(out.get("charts") or {})
+            return out
+
+        return page_cache.get((key, params), pages.fingerprint(key), compute, issues,
+                              RESEARCH_TTL_S if key == "research" else PAGE_TTL_S)
+
     def build(key: str, request: Request) -> tuple[dict[str, Any], Issues]:
         issues = Issues()
+        t0 = time.perf_counter()
         try:
-            ctx = builders[key](request, issues)
+            params = tuple(request.query_params.get(k, "").strip() for k in PAGE_PARAMS.get(key, ()))
+            ctx = dict(cached(key, request, params, issues))
         except Exception as exc:  # never 500 on bad data; show what failed
             log.exception("page %s failed", key)
             issues.add(key, f"page could not be built: {exc.__class__.__name__}: {exc}", "error")
             ctx = {"page_error": traceback.format_exc(limit=3)}
+        t1 = time.perf_counter()
         try:
             chrome = pages.chrome(issues)
         except Exception as exc:
             issues.add("status", f"status unavailable: {exc}", "error")
             chrome = {"kill_switch": {"active": None, "state": "unknown"}, "health": {"ok": False, "message": "?"},
-                      "next_runs": {}, "environment": cfg.environment, "mode": cfg.mode,
+                      "next_runs": {}, "sessions": {}, "environment": cfg.environment, "mode": cfg.mode,
                       "markets": list(cfg.markets), "refresh_seconds": cfg.refresh_seconds, "now": None}
         ctx["chrome"] = chrome
+        ctx["chrome_json"] = _tojson_html({k: chrome.get(k) for k in ("next_runs", "sessions", "now", "markets")})
+        ctx["_timing"] = f"page;dur={(t1 - t0) * 1000:.1f}, chrome;dur={(time.perf_counter() - t1) * 1000:.1f}"
         return ctx, issues
 
     def page(key: str) -> Callable[[Request], Response]:
         def handler(request: Request) -> Response:
+            t0 = time.perf_counter()
             ctx, issues = build(key, request)
             partial = request.headers.get("x-partial") == "1"
             ctx.update(request=request, page=key, issues=issues.items, partial=partial,
                        layout="partial.html" if partial else "base.html",
-                       title=next(t for k, _, t in NAV if k == key))
+                       title=next(t for k, _, t, _ in NAV if k == key))
             ctx.setdefault("charts", {})
-            return templates.TemplateResponse(request, f"{key}.html", ctx)
+            ctx.setdefault("charts_json", _tojson_html(ctx["charts"]))
+            response = templates.TemplateResponse(request, f"{key}.html", ctx)
+            response.headers["Server-Timing"] = f"{ctx['_timing']}, total;dur={(time.perf_counter() - t0) * 1000:.1f}"
+            return response
 
         handler.__name__ = f"page_{key}"
         return handler
 
-    for key, path, _ in NAV:
+    for key, path, _, _ in NAV:
         app.add_api_route(path, page(key), methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
 
     @app.get("/api/{key}")
@@ -180,12 +211,25 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         if key not in builders:
             return JSONResponse({"error": f"unknown page {key!r}", "pages": list(builders)}, status_code=404)
         ctx, issues = build(key, request)
-        ctx.pop("request", None)
+        for k in ("request", "charts_json", "chrome_json", "_timing"):
+            ctx.pop(k, None)
         ctx["issues"] = issues.items
         return Response(to_json(_finite(ctx)), media_type="application/json")
 
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
         return {"ok": True, "app": "trading-system-dashboard", "read_only": True, "environment": cfg.environment}
+
+    if warm:
+        def _warm() -> None:
+            """Load the exchange calendar and build the slow pages once, so the first visit is fast."""
+            prod.load_calendar()
+            for key in ("overview", "research", "positions"):
+                try:
+                    cached(key, None, (), None)
+                except Exception:
+                    log.exception("warm-up of %s failed", key)
+
+        threading.Thread(target=_warm, name="ui-warmup", daemon=True).start()
 
     return app
