@@ -13,6 +13,7 @@ from strategy_fixtures import (
     as_floats,
     assert_weights_equal,
     check_special_exclusions,
+    holdings_of,
     research,
     research_india_pending,
     research_us_pending,
@@ -35,11 +36,6 @@ IN_STAGE_KEYS = {"price_adv63": "price50_adv63", "top_liquidity": "top200", "com
 US_STAGE_KEYS = {"top_liquidity": "top_liquidity_universe",
                  "complete_lookback": "complete_lookback", "volatility_pass": "volatility_pass",
                  "quality_pass": "data_quality_pass"}
-
-
-def holdings_of(symbols):
-    frozen = frozenset(symbols)
-    return lambda: frozen
 
 
 def test_india_monthly_chain_matches_make_pending(india):

@@ -145,6 +145,12 @@ class FakeMarketData:
         return max(end for _, _, end in self.requests)
 
 
+def holdings_of(symbols: Iterable[str]) -> Callable[[], frozenset[str]]:
+    """A strategy ``holdings`` callback that always reports ``symbols``."""
+    frozen = frozenset(symbols)
+    return lambda: frozen
+
+
 def quality_error(symbol: str, market: Market) -> DataQualityError:
     now = datetime(2026, 11, 7, tzinfo=UTC)
     report = QualityReport(market=market.value, symbol=symbol, source="fake", generated_at=now, as_of=now,

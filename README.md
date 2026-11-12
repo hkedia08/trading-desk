@@ -165,7 +165,8 @@ These notes are informational — verify with your broker and a chartered accoun
 ## Development
 
 ```powershell
-python scripts\ci.py          # ruff + mypy + pytest (all packages) + research tests
+python scripts\ci.py          # lock + ruff + mypy + pytest (all packages) + research tests
+python -m pytest -m "not slow" -q   # fast inner loop: skips the end-to-end sessions in tests\e2e
 ```
 
 ---
@@ -174,8 +175,7 @@ python scripts\ci.py          # ruff + mypy + pytest (all packages) + research t
 
 The single local working folder for the Indian and U.S. research is
 `C:\Users\harshkedia\Downloads\paper-trading-demo`. It has a local Git
-repository; initialization did not create a remote, stage files, or create
-a commit. `.gitignore` excludes local Python environments, caches, secret
+repository with no remote. `.gitignore` excludes local Python environments, caches, secret
 configuration, and the independent nested `backtesting.py` clone.
 Saved market data and experiment results remain eligible for version control.
 
