@@ -528,7 +528,7 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
                                     held=held, instrument=lambda s: default_instrument(s, market),
                                     failed_since=failed_since)
 
-    components = Components(
+    return Components(
         data_refresher=DataRefresher(gated, required, app.data_lookback_days,
                                      configured=(lambda: dict(source_status)) if source_status is not None else None),
         quality_gate=QualityGate(gated, required, app.data_lookback_days, guard=guard),
@@ -550,7 +550,6 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
                 "holdings_guard": guard, "alerter": alert},
         closeables=[c for c in (broker, oms.store, risk) if hasattr(c, "close")],
     )
-    return components
 
 
 def _production_alerts(settings: Settings) -> Any:

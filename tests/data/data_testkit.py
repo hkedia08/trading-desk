@@ -151,10 +151,9 @@ def make_bars(dates: Iterable[date | str], closes: Sequence[float], *, opens: Se
     close = pd.Series(list(closes), index=index, dtype="float64")
     open_ = pd.Series(list(opens) if opens is not None else list(closes), index=index, dtype="float64")
     vol = pd.Series(volume if isinstance(volume, (int, float)) else list(volume), index=index, dtype="float64")
-    frame = pd.DataFrame({
+    return pd.DataFrame({
         "open": open_, "high": pd.concat([open_, close], axis=1).max(axis=1) * (1 + spread),
         "low": pd.concat([open_, close], axis=1).min(axis=1) * (1 - spread), "close": close,
         "adj_close": pd.Series(list(adj) if adj is not None else list(closes), index=index, dtype="float64"),
         "volume": vol,
     })
-    return frame

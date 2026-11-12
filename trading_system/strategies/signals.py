@@ -201,7 +201,7 @@ def dual_weights(momentum: pd.Series, defensive: str, holdings: int = 3) -> dict
         raise ValueError(f"Defensive ETF {defensive} must have valid eligible momentum.")
     ranked = momentum.drop(labels=[defensive], errors="ignore").dropna().sort_values(ascending=False, kind="stable")
     winners = ranked.loc[ranked > momentum[defensive]].head(holdings).index
-    weights = {symbol: 1 / holdings for symbol in winners}
+    weights = dict.fromkeys(winners, 1 / holdings)
     if len(winners) < holdings:
         weights[defensive] = (holdings - len(winners)) / holdings
     return weights

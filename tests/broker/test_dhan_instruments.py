@@ -51,8 +51,7 @@ def test_missing_columns_rejected() -> None:
 
 
 def master(tmp_path: Path, fetch: object, clock: datetime = NOW) -> DhanInstrumentMaster:
-    m = DhanInstrumentMaster(tmp_path, fetcher=fetch, clock=lambda: clock)  # type: ignore[arg-type]
-    return m
+    return DhanInstrumentMaster(tmp_path, fetcher=fetch, clock=lambda: clock)  # type: ignore[arg-type]
 
 
 def test_fetch_cache_and_provenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -112,7 +112,7 @@ _SUBMITTED_STATUSES = (
     "done_for_day", "calculated", "stopped", "held", "replaced",
 )
 ALPACA_STATUS_MAP: Mapping[str, OrderStatus] = {
-    **{name: OrderStatus.SUBMITTED for name in _SUBMITTED_STATUSES},
+    **dict.fromkeys(_SUBMITTED_STATUSES, OrderStatus.SUBMITTED),
     "partially_filled": OrderStatus.PARTIALLY_FILLED,
     "filled": OrderStatus.FILLED,
     "canceled": OrderStatus.CANCELLED,

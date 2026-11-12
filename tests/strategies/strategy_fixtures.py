@@ -55,7 +55,7 @@ US_HOLIDAYS = [
     "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
     "2026-09-07", "2026-11-26", "2026-12-25",
 ]
-US_CALENDAR = {"years": [2024, 2025, 2026], "holidays": {day: "holiday" for day in US_HOLIDAYS}, "early_closes": {}}
+US_CALENDAR = {"years": [2024, 2025, 2026], "holidays": dict.fromkeys(US_HOLIDAYS, "holiday"), "early_closes": {}}
 
 IN_SPECIAL = {  # symbol -> special behaviour
     "INS003": "dq_fail", "INS007": "jump_up", "INS011": "split", "INS015": "gap", "INS019": "short",
@@ -325,8 +325,8 @@ def research_india_pending(fixture: Fixture, signal: date, *, stock_symbols: Seq
     if capture is not None:
         capture.update(bundle)
     state = {"accounts": {
-        "stock_momentum": {"units": {symbol: 1.0 for symbol in momentum_units}},
-        "etf_dual_momentum": {"units": {symbol: 1.0 for symbol in etf_units}},
+        "stock_momentum": {"units": dict.fromkeys(momentum_units, 1.0)},
+        "etf_dual_momentum": {"units": dict.fromkeys(etf_units, 1.0)},
         "NIFTYBEES_buy_hold": {"units": {}},
     }}
     now = datetime.combine(signal, time(19, 0), IST)
@@ -365,8 +365,8 @@ def research_us_pending(fixture: Fixture, signal: date, *, core_units: Iterable[
     if capture is not None:
         capture.update(data)
     state = {"accounts": {
-        "etf_dual_momentum": {"units": {symbol: 1.0 for symbol in etf_units}},
-        "core80_satellite20": {"units": {symbol: 1.0 for symbol in [*core_units, "SPY"]}},
+        "etf_dual_momentum": {"units": dict.fromkeys(etf_units, 1.0)},
+        "core80_satellite20": {"units": dict.fromkeys([*core_units, "SPY"], 1.0)},
         "SPY_buy_hold": {"units": {}},
     }}
     now = datetime.combine(signal, time(18, 0), NY)
