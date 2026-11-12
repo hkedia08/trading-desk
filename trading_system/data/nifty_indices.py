@@ -28,7 +28,7 @@ from trading_system.core.models import Market
 
 from .calendars import CalendarRegistry, default_calendars
 from .errors import AccessDeniedError, DataUnavailableError, SchemaError
-from .http import HttpClient, RetryPolicy
+from .http import REFUSED_STATUSES, TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .providers.nse import NSE_ARCHIVES, nse_http
 from .store import DocumentCache, MemoryDocumentCache
 
@@ -48,8 +48,8 @@ def nifty_http(**overrides: Any) -> HttpClient:
         default_headers={"Accept": "application/json, text/javascript, */*; q=0.01",
                          "Content-Type": "application/json; charset=UTF-8", "X-Requested-With": "XMLHttpRequest",
                          "Referer": "https://www.niftyindices.com/reports/historical-data"},
-        retry=RetryPolicy(max_attempts=2, retry_statuses=frozenset({408, 500, 502, 503, 504}),
-                          deny_statuses=frozenset({401, 403, 429})),
+        retry=RetryPolicy(max_attempts=2, retry_statuses=TRANSIENT_STATUSES,
+                          deny_statuses=REFUSED_STATUSES),
     )
     options.update(overrides)
     return HttpClient(**options)

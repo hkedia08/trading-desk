@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import AccessDeniedError, SchemaError
-from .http import HttpClient, RetryPolicy
+from .http import TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .reference import CachedFile
 
 SP500_REPO_RAW = "https://raw.githubusercontent.com/fja05680/sp500/master/"
@@ -41,7 +41,7 @@ RENAME_TOLERANCE = timedelta(days=31)
 def github_http(**overrides: Any) -> HttpClient:
     options: dict[str, Any] = dict(
         name="github", min_interval=1.0, timeout=60.0,
-        retry=RetryPolicy(max_attempts=3, retry_statuses=frozenset({408, 500, 502, 503, 504}),
+        retry=RetryPolicy(max_attempts=3, retry_statuses=TRANSIENT_STATUSES,
                           deny_statuses=frozenset({403, 429})))
     options.update(overrides)
     return HttpClient(**options)

@@ -29,7 +29,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .errors import AccessDeniedError, DataError, SchemaError, TransientSourceError
-from .http import HttpClient, RetryPolicy
+from .http import REFUSED_STATUSES, TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .store import DocumentCache, MemoryDocumentCache
 
 log = logging.getLogger("trading_system.data.india_financials")
@@ -55,8 +55,8 @@ def nse_api_http(**overrides: Any) -> HttpClient:
     options: dict[str, Any] = dict(
         name="nse_api", min_interval=2.0, timeout=30.0, user_agent="Mozilla/5.0",
         default_headers={"Accept": "application/json, text/plain, */*", "Referer": "https://www.nseindia.com/"},
-        retry=RetryPolicy(max_attempts=2, retry_statuses=frozenset({408, 500, 502, 503, 504}),
-                          deny_statuses=frozenset({401, 403, 429})),
+        retry=RetryPolicy(max_attempts=2, retry_statuses=TRANSIENT_STATUSES,
+                          deny_statuses=REFUSED_STATUSES),
     )
     options.update(overrides)
     return HttpClient(**options)

@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from .errors import AccessDeniedError, DataUnavailableError, SchemaError
-from .http import HttpClient, RetryPolicy
+from .http import TRANSIENT_STATUSES, HttpClient, RetryPolicy
 from .store import DocumentCache, MemoryDocumentCache
 
 log = logging.getLogger("trading_system.data.sec_edgar")
@@ -84,7 +84,7 @@ def sec_http(contact: str, **overrides: Any) -> HttpClient:
         name="sec", min_interval=1.0 / (SEC_MAX_REQUESTS_PER_SECOND - 2), timeout=60.0,
         user_agent=f"paper-trading-system/0.1 {contact}",
         default_headers={"Accept-Encoding": "gzip, deflate", "Accept": "application/json, text/plain, */*"},
-        retry=RetryPolicy(max_attempts=3, retry_statuses=frozenset({408, 500, 502, 503, 504}),
+        retry=RetryPolicy(max_attempts=3, retry_statuses=TRANSIENT_STATUSES,
                           deny_statuses=frozenset({403, 429})),
     )
     options.update(overrides)

@@ -19,6 +19,7 @@ from typing import Any, TextIO
 
 from trading_system.core.clock import utc_now
 from trading_system.core.models import Market
+from trading_system.ui import DEFAULT_PORT
 
 from . import backup as backup_mod
 from .config import ENVIRONMENTS, ConfigError, Settings, ensure_dirs, load_settings
@@ -159,7 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--overwrite", action="store_true")
 
     ui = sub.add_parser("ui", help="read-only local web dashboard on 127.0.0.1 (needs the [ui] extra)")
-    ui.add_argument("--port", type=int, default=8787, help="port on 127.0.0.1 (default 8787)")
+    ui.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
     ui.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     ui.add_argument("--research-dir", type=Path, help="honest-test directory (default: <home>/honest-test)")
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")

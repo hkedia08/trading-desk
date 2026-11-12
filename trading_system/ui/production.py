@@ -17,7 +17,7 @@ import time
 import tomllib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -96,10 +96,6 @@ class UiConfig:
 
 def _iso_day(value: Any) -> str:
     return str(value or "")[:10]
-
-
-def _today_ist() -> date:
-    return datetime.now(UTC).astimezone(fmt.IST).date()
 
 
 class Production:

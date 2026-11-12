@@ -26,7 +26,7 @@ from trading_system.data.calendar_sync import (
     run_calendar_sync,
     run_calendar_verify,
 )
-from trading_system.data.http import HttpClient, RetryPolicy
+from trading_system.data.http import REFUSED_STATUSES, HttpClient, RetryPolicy
 from trading_system.ops.maintenance import JobContext, MaintenanceJob, register
 
 log = logging.getLogger("trading_system.app.jobs.calendars")
@@ -40,7 +40,7 @@ def make_http(source: str) -> HttpClient:
         from trading_system.data.providers.nse import nse_http
 
         return nse_http(retry=RetryPolicy(max_attempts=3, retry_statuses=frozenset({408, 425, 500, 502, 503, 504}),
-                                          deny_statuses=frozenset({401, 403, 429})))
+                                          deny_statuses=REFUSED_STATUSES))
     if source == NYSE:
         return HttpClient(name="nyse", min_interval=1.0, timeout=25.0,
                           retry=RetryPolicy(max_attempts=3, deny_statuses=frozenset({401, 403})))

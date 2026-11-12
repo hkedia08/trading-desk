@@ -36,6 +36,10 @@ class SessionLike(Protocol):
     def get(self, url: str, *, params: Any = ..., headers: Any = ..., timeout: Any = ...) -> _ResponseLike: ...
 
 
+TRANSIENT_STATUSES: frozenset[int] = frozenset({408, 500, 502, 503, 504})  # timeout / server error: retry
+REFUSED_STATUSES: frozenset[int] = frozenset({401, 403, 429})  # auth refused / rate limited: stop, never retry
+
+
 @dataclass(frozen=True)
 class RetryPolicy:
     max_attempts: int = 4
