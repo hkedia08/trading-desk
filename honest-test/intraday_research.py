@@ -275,6 +275,7 @@ class MarketData:
     ctx: dict[str, dict[date, Context]]
     benchmark: pd.Series                               # daily total-return close, indexed by date
     missing: dict[str, int] = field(default_factory=dict)
+    notes: dict[str, Any] = field(default_factory=dict)
 
 
 def load_market(market: str, end: date | None = None) -> MarketData:
@@ -298,9 +299,18 @@ def load_market(market: str, end: date | None = None) -> MarketData:
                               data.expected_bar_starts(market, d, calendar) is not None)
     days = sorted(set().union(*[set(s) for s in sessions.values()]))
     daily = data.load_daily(market, BENCHMARK[market])
+    filled: list[str] = []
+    bench_sessions = sessions.get(BENCHMARK[market], {})
+    for d, s in bench_sessions.items():
+        ts = pd.Timestamp(d)
+        if s is not None and (ts not in daily.index or not np.isfinite(daily.loc[ts, "close"])):
+            daily.loc[ts, ["open", "close"]] = [float(s.o[0]), float(s.c[-1])]  # intraday fallback, adjclose NaN
+            filled.append(str(d))
+    daily = daily.sort_index()
     bench = benchmark_prices(daily, market)
     bench = bench[bench.index.date <= last]
-    return MarketData(market, days, sessions, ctxs, bench, missing)
+    missing["_benchmark_daily_filled_from_intraday"] = len(filled)
+    return MarketData(market, days, sessions, ctxs, bench, missing, {"benchmark_daily_filled_days": filled})
 
 
 def benchmark_prices(daily: pd.DataFrame, market: str) -> pd.DataFrame:
@@ -523,7 +533,7 @@ def run_stage(stage: str, rerun_reason: str | None = None) -> dict[str, Any]:
             truncated = load_market(market, end=dev_hi)
             windows = {"dev": (dev_lo, dev_hi), "holdout": (ho_lo, ho_hi), "full": (dev_lo, ho_hi)}
         etfs = data.US_ETFS if market == "US" else data.IN_ETFS
-        summary["markets"][market] = {"missing_sessions": md.missing, "windows": {}}
+        summary["markets"][market] = {"missing_sessions": md.missing, "notes": md.notes, "windows": {}}
         for wname, (lo, hi) in windows.items():
             lo = max(lo, md.days[0])
             bench = series_metrics(benchmark_returns(md, lo, hi))
