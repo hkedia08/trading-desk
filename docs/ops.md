@@ -418,11 +418,14 @@ to the other read-only commands (`status`, `schedule`, `health`, `report`,
 ### Broker token refresh
 
 Broker tokens (e.g. daily Indian broker access tokens) are owned by the broker
-package and read from env/keyring like other secrets:
+package (names and sources: [broker.md](broker.md#credentials)). Note the two keyring
+services: alert secrets (`TS_SMTP_*`, `TS_WEBHOOK_URL`) use `trading-system`; broker and
+data credentials use `trading_system`.
 
 1. Generate the new token per the broker's login flow.
-2. `python -m keyring set trading-system TS_BROKER_IN_TOKEN` (or update `.env` / the
-   compose `env_file` / `/etc/trading-system/env`).
+2. Dhan sandbox: `python -m trading_system secrets set dhan_access_token` (or `TS_DHAN_ACCESS_TOKEN`).
+   Kite: `python -m keyring set trading_system KITE_ACCESS_TOKEN` or export `KITE_ACCESS_TOKEN`
+   (or update `.env` / the compose `env_file` / `/etc/trading-system/env`).
 3. Docker/systemd scheduler loops read env at start: restart the service. Windows
    tasks start a fresh process each run, so no restart is needed.
 4. `python -m trading_system reconcile --market IN` to verify connectivity.
