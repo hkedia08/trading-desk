@@ -488,8 +488,10 @@ def preregistration_committed() -> bool:
 
 def code_hash() -> str:
     h = hashlib.sha256()
-    for name in ("intraday_research.py", "intraday_data.py"):
-        h.update((HERE / name).read_bytes())
+    for path in (HERE / "intraday_research.py", HERE / "intraday_data.py", HERE / "momentum_portfolio.py",
+                 HERE.parent / "trading_system" / "data" / "calendars.py",
+                 HERE.parent / "trading_system" / "data" / "resources" / "nse_calendar.json"):
+        h.update(path.read_bytes())
     return h.hexdigest()
 
 
@@ -612,7 +614,15 @@ def main() -> int:
     ap.add_argument("--stage", choices=("dev", "holdout"), required=True)
     ap.add_argument("--rerun-reason")
     args = ap.parse_args()
-    summary = run_stage(args.stage, args.rerun_reason)
+    try:
+        summary = run_stage(args.stage, args.rerun_reason)
+    except Exception as exc:  # record aborted attempts too, then re-raise
+        log_path = OUT / "run_log.json"
+        log = json.loads(log_path.read_text()) if log_path.exists() else []
+        log.append({"stage": args.stage, "aborted_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+                    "git_head": git("rev-parse", "HEAD"), "code_sha256": code_hash(), "error": repr(exc)[:300]})
+        log_path.write_text(json.dumps(log, indent=1) + "\n")
+        raise
     print(json.dumps({k: v for k, v in summary.items() if k != "markets"}, indent=1, default=str))
     return 0
 

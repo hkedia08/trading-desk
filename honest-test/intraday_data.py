@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
@@ -248,6 +249,7 @@ def audit() -> dict[str, Any]:
             sessions = cal.sessions(first, last)
             by_day = bars.groupby(bars.index.date)
             complete = incomplete = skipped = extra = 0
+            valid = 0
             off_grid = 0
             missing_examples: list[str] = []
             for day in sessions:
@@ -260,6 +262,11 @@ def audit() -> dict[str, Any]:
                 off_grid += int((~in_session.isin(expected)).sum())
                 if set(expected) <= set(in_session):
                     complete += 1
+                    values = bars.loc[expected, ["open", "high", "low", "close", "volume"]].to_numpy(dtype=float)
+                    if np.isfinite(values).all() and (values[:, :4] > 0).all() and (values[:, 4] >= 0).all():
+                        valid += 1
+                    elif len(missing_examples) < 5:
+                        missing_examples.append(f"{day}: non-finite/non-positive values")
                 else:
                     incomplete += 1
                     if len(missing_examples) < 5:
@@ -268,7 +275,8 @@ def audit() -> dict[str, Any]:
             extra = len([d for d in bar_days if d not in set(sessions)])
             zero_vol = int((bars["volume"] <= 0).sum()) if market == "IN" else None
             per_symbol[symbol] = {"first": str(first), "last": str(last), "sessions": len(sessions),
-                                  "complete": complete, "incomplete": incomplete, "non_regular_skipped": skipped,
+                                  "timestamps_complete": complete, "engine_valid": valid,
+                                  "incomplete": incomplete, "non_regular_skipped": skipped,
                                   "bars_on_non_sessions": extra, "off_grid_bars": off_grid,
                                   "zero_volume_bars": zero_vol, "missing_examples": missing_examples}
             print(market, symbol, per_symbol[symbol], flush=True)

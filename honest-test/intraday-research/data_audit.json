@@ -1,12 +1,13 @@
 {
- "written_utc": "2026-11-12T23:11:05+00:00",
+ "written_utc": "2026-11-12T23:48:36+00:00",
  "markets": {
   "US": {
    "SPY": {
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -24,7 +25,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -42,7 +44,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -60,7 +63,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2725,
+    "timestamps_complete": 2725,
+    "engine_valid": 2725,
     "incomplete": 7,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -78,7 +82,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -96,7 +101,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2722,
+    "timestamps_complete": 2722,
+    "engine_valid": 2722,
     "incomplete": 10,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -114,7 +120,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2721,
+    "timestamps_complete": 2721,
+    "engine_valid": 2721,
     "incomplete": 11,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -132,7 +139,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -150,7 +158,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2726,
+    "timestamps_complete": 2726,
+    "engine_valid": 2726,
     "incomplete": 6,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -168,7 +177,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2723,
+    "timestamps_complete": 2723,
+    "engine_valid": 2723,
     "incomplete": 9,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -186,7 +196,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2722,
+    "timestamps_complete": 2722,
+    "engine_valid": 2722,
     "incomplete": 10,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -204,7 +215,8 @@
     "first": "2016-01-04",
     "last": "2026-11-12",
     "sessions": 2732,
-    "complete": 2720,
+    "timestamps_complete": 2720,
+    "engine_valid": 2720,
     "incomplete": 12,
     "non_regular_skipped": 0,
     "bars_on_non_sessions": 0,
@@ -224,7 +236,8 @@
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 723,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -232,14 +245,18 @@
     "zero_volume_bars": 637,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "BANKBEES": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 724,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -247,14 +264,18 @@
     "zero_volume_bars": 650,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    },
    "HDFCBANK": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 720,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -262,14 +283,18 @@
     "zero_volume_bars": 653,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "RELIANCE": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 719,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -277,14 +302,18 @@
     "zero_volume_bars": 643,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    },
    "ICICIBANK": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 709,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -292,14 +321,18 @@
     "zero_volume_bars": 686,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "INFY": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 715,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -307,14 +340,18 @@
     "zero_volume_bars": 655,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    },
    "ITC": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 720,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -322,14 +359,18 @@
     "zero_volume_bars": 648,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    },
    "LT": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 711,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -337,14 +378,18 @@
     "zero_volume_bars": 669,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "TCS": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 710,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -352,14 +397,18 @@
     "zero_volume_bars": 659,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "AXISBANK": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 716,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -367,14 +416,18 @@
     "zero_volume_bars": 685,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    },
    "KOTAKBANK": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 716,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -382,14 +435,18 @@
     "zero_volume_bars": 688,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2025-09-16: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values"
     ]
    },
    "BHARTIARTL": {
     "first": "2023-11-29",
     "last": "2026-11-12",
     "sessions": 734,
-    "complete": 727,
+    "timestamps_complete": 727,
+    "engine_valid": 713,
     "incomplete": 2,
     "non_regular_skipped": 5,
     "bars_on_non_sessions": 1,
@@ -397,7 +454,10 @@
     "zero_volume_bars": 675,
     "missing_examples": [
      "2024-01-20: 7 missing",
-     "2026-02-01: 7 missing"
+     "2025-02-01: non-finite/non-positive values",
+     "2026-02-01: 7 missing",
+     "2026-02-02: non-finite/non-positive values",
+     "2026-04-20: non-finite/non-positive values"
     ]
    }
   }
