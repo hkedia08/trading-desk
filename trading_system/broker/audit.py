@@ -7,9 +7,11 @@ import json
 import os
 import threading
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from trading_system.core.clock import utc_now
 
 from .serialization import canonical_json, to_jsonable
 
@@ -18,10 +20,6 @@ GENESIS_HASH = "0" * 64
 
 class AuditIntegrityError(Exception):
     """The audit file was edited, truncated mid-chain or reordered."""
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -35,7 +33,7 @@ class AuditLog:
     Records are only ever appended (file opened in ``a`` mode); there is no update/delete API.
     """
 
-    def __init__(self, path: str | os.PathLike[str], *, clock: Callable[[], datetime] = _utcnow,
+    def __init__(self, path: str | os.PathLike[str], *, clock: Callable[[], datetime] = utc_now,
                  fsync: bool = False) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)

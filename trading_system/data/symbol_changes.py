@@ -20,15 +20,13 @@ import hashlib
 import io
 import json
 import logging
-import os
-import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from trading_system.core.fsutil import replace_with_retry
+from trading_system.core.fsutil import atomic_write_bytes
 from trading_system.core.models import Market
 
 from .errors import SchemaError
@@ -136,17 +134,7 @@ def rename_chain(changes: Iterable[SymbolChange], symbol: str, *, after: date | 
 
 
 def atomic_write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        replace_with_retry(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_write_bytes(path, text.encode("utf-8"), retry=True)
 
 
 def atomic_write_json(path: Path, payload: Any) -> None:

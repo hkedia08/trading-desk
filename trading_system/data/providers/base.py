@@ -5,11 +5,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import Instrument, Market
 
 from ..calendars import CalendarMixin, CalendarRegistry, default_calendars
@@ -24,10 +25,6 @@ from ..frames import (
     slice_dates,
     to_timestamp,
 )
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 @dataclass

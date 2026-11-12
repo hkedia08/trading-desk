@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
 
+from trading_system.core.clock import utc_now
 from trading_system.core.interfaces import Broker, RiskEngine
 from trading_system.core.models import (
     AccountSnapshot,
@@ -38,10 +39,6 @@ class KillSwitchActiveError(Exception):
 
 class RebalanceConflictError(Exception):
     """A different plan was already submitted for this strategy and date."""
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -90,7 +87,7 @@ class OrderManager:
     def __init__(self, broker: Broker, risk: RiskEngine, store: OmsStore, audit: AuditLog, *,
                  rate_limiter: RateLimiter | None = None, retry: RetryPolicy | None = None,
                  planner_config: PlannerConfig | None = None, cash_tolerance: Decimal = Decimal("1.00"),
-                 clock: Callable[[], datetime] = _utcnow, sleep: Callable[[float], None] = time.sleep,
+                 clock: Callable[[], datetime] = utc_now, sleep: Callable[[float], None] = time.sleep,
                  tag: str | None = None) -> None:
         self.broker = broker
         self.risk = risk

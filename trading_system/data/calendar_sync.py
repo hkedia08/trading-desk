@@ -33,9 +33,7 @@ import html
 import io
 import json
 import logging
-import os
 import re
-import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -43,6 +41,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.fsutil import atomic_write_bytes
 from trading_system.core.models import Market
 
 from .calendars import (
@@ -145,20 +144,6 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        Path(tmp).replace(path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-
-
 def _parse_dt(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -220,15 +205,15 @@ class CalendarStore:
                     "written_at": _utc_iso(now), "content_sha256": digest, "content": content}
         data = json.dumps(envelope, indent=2, sort_keys=True, ensure_ascii=False, default=str).encode()
         stamp = now.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        _atomic_write(self.root / "history" / f"{name}-{stamp}-{digest[:12]}.json", data)
-        _atomic_write(self.path(name), data)
+        atomic_write_bytes(self.root / "history" / f"{name}-{stamp}-{digest[:12]}.json", data)
+        atomic_write_bytes(self.path(name), data)
         self._prune(self.root / "history", f"{name}-")
         return self.path(name)
 
     def save_raw(self, name: str, raw: bytes, *, now: datetime, ext: str) -> Path:
         stamp = now.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         path = self.root / "raw" / f"{name}-{stamp}-{_sha256(raw)[:12]}.{ext}"
-        _atomic_write(path, raw)
+        atomic_write_bytes(path, raw)
         self._prune(self.root / "raw", f"{name}-")
         return path
 
@@ -245,7 +230,7 @@ class CalendarStore:
         return dict(data) if isinstance(data, dict) else {}
 
     def save_state(self, state: Mapping[str, Any]) -> None:
-        _atomic_write(self.root / "job_state.json",
+        atomic_write_bytes(self.root / "job_state.json",
                       json.dumps(dict(state), indent=2, sort_keys=True, default=str).encode())
 
 

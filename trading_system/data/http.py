@@ -13,19 +13,17 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import requests
 
+from trading_system.core.clock import utc_now
+
 from .errors import AccessDeniedError, DataUnavailableError, TransientSourceError
 
 DEFAULT_USER_AGENT = "paper-trading-system/0.1 (+personal research; paper only)"
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 class _ResponseLike(Protocol):

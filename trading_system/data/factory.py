@@ -18,10 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import Market
 
 from .calendars import CalendarRegistry, default_calendars
-from .http import utc_now
 from .providers import (
     FallbackProvider,
     MarketRouter,

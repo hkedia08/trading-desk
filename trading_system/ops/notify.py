@@ -15,11 +15,12 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, TextIO
 
+from trading_system.core.clock import utc_now
 from trading_system.core.interfaces import Notifier
 
 from .config import ConfigError, SecretProvider, Settings
@@ -33,10 +34,6 @@ _SAFE_URL_PREFIXES = ("https://", "http://localhost", "http://127.0.0.1")
 
 def level_value(level: str) -> int:
     return LEVEL_ORDER.get(level.upper(), 20)
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 class ConsoleNotifier:
@@ -54,7 +51,7 @@ class ConsoleNotifier:
 class FileNotifier:
     """Append alerts as JSON lines (an audit trail of everything alerted)."""
 
-    def __init__(self, path: Path, *, clock: Callable[[], datetime] = _utcnow) -> None:
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] = utc_now) -> None:
         self.path = Path(path)
         self._clock = clock
 
@@ -129,7 +126,7 @@ class WebhookNotifier:
             return {"@type": "MessageCard", "@context": "https://schema.org/extensions",
                     "summary": title, "title": f"[{level.upper()}] {title}", "text": body.replace("\n", "<br>")}
         return {"source": self.source, "level": level.upper(), "title": title, "body": body,
-                "ts": _utcnow().isoformat()}
+                "ts": utc_now().isoformat()}
 
     def send(self, level: str, title: str, body: str) -> None:
         data = json.dumps(self.payload(level, title, body)).encode("utf-8")

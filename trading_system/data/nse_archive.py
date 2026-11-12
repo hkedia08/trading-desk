@@ -36,6 +36,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from trading_system.core.clock import utc_now
 from trading_system.core.models import Market
 
 from .calendars import CalendarRegistry, default_calendars
@@ -61,10 +62,6 @@ ARCHIVE_COLUMNS = ["symbol", "series", "isin", "open", "high", "low", "close", "
                    "volume", "traded_value", "trades"]
 EQUITY_SERIES: tuple[str, ...] = ("EQ", "BE")
 _PANEL_FIELDS = ("open", "high", "low", "close", "volume", "traded_value")
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 # --------------------------------------------------------------------------- delisted list

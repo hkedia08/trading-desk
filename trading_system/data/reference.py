@@ -9,32 +9,15 @@ the previous copy is kept as ``<name>.prev``. Staleness drives the refresh caden
 from __future__ import annotations
 
 import hashlib
-import os
-import tempfile
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.clock import utc_now
+from trading_system.core.fsutil import atomic_write_bytes
+
 from .symbol_changes import atomic_write_json, read_json
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
-def atomic_write_bytes(path: Path, content: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-        Path(tmp).replace(path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
 
 
 class CachedFile:

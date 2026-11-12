@@ -60,12 +60,13 @@ import json
 import urllib.parse
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any, Final
 
 from trading_system import secrets as ts_secrets
+from trading_system.core.clock import utc_now
 from trading_system.core.models import (
     AccountSnapshot,
     Fill,
@@ -134,10 +135,6 @@ _TERMINAL_NOT_CANCELLABLE: Final = frozenset({OrderStatus.FILLED, OrderStatus.RE
 class DhanEndpoint(Enum):
     SANDBOX = "sandbox"
     DRY_RUN = "dry_run"
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _sha256_hex(value: str) -> str:
@@ -273,7 +270,7 @@ class DhanBroker:
         read_rate_limiter: RateLimiter | None = None,
         cost_model: IndiaCostModel | None = None,
         amo_time: str = "OPEN",
-        clock: Callable[[], datetime] = _utcnow,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         if mode is TradingMode.LIVE:
             raise LiveTradingNotAuthorizedError(
