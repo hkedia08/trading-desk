@@ -67,6 +67,8 @@ class ProviderCalendar:
                 self._cache[key] = set(self.provider.trading_calendar(market, date(d.year, 1, 1),
                                                                       date(d.year, 12, 31)))
             except Exception:
+                log.debug("provider calendar unavailable for %s %d; weekday fallback", market.value, d.year,
+                          exc_info=True)
                 return self.fallback.is_trading_day(market, d)
         return d in self._cache[key]
 

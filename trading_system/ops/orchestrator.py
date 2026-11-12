@@ -198,6 +198,7 @@ class Orchestrator:
             sched = self._schedule(market)
             return session_run_at(sched, self.calendar, session_date) + sched.max_catchup
         except Exception:
+            log.debug("data-pending cutoff unknown for %s %s", market.value, session_date, exc_info=True)
             return None
 
     def _alert_data_pending(self, market: Market, run_id: str, session_date: date, reason: str) -> None:

@@ -267,6 +267,7 @@ class Settler:
         try:
             ref = _later_splits(self.provider.get_daily_bars(inst, latest - timedelta(days=10), latest), day, latest)
         except Exception:
+            log.debug("no reference split list for %s; using the bars' own events", inst.symbol, exc_info=True)
             ref = None
         if basis in SPLIT_ADJUSTED_BASES and own is not None:
             # The source's own event list (store-backed: every stored event) holds the splits it adjusted for.

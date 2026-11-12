@@ -166,6 +166,7 @@ class QualityGate:
             sessions = list(self.provider.trading_calendar(market, session_date - timedelta(days=20),
                                                            session_date - timedelta(days=1)))
         except Exception:
+            log.debug("previous session of %s %s unknown", market.value, session_date, exc_info=True)
             return None
         return max((d if isinstance(d, date) else d.date() for d in sessions), default=None)
 
