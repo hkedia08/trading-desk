@@ -163,8 +163,8 @@ class QualityGate:
 
     def _previous_session(self, market: Market, session_date: date) -> date | None:
         try:
-            sessions = [d for d in self.provider.trading_calendar(market, session_date - timedelta(days=20),
-                                                                   session_date - timedelta(days=1))]
+            sessions = list(self.provider.trading_calendar(market, session_date - timedelta(days=20),
+                                                           session_date - timedelta(days=1)))
         except Exception:
             return None
         return max((d if isinstance(d, date) else d.date() for d in sessions), default=None)

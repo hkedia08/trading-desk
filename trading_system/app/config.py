@@ -107,7 +107,7 @@ def load_app_config(environment: str, market: Market, *, user_file: str | Path |
             f"no packaged application wiring for environment {environment!r}. LIVE trading is intentionally "
             "not wired: see docs/ARCHITECTURE.md (production readiness checklist).")
     data = _read(packaged)
-    base_dir = {key: PACKAGED_DIR for key in data}
+    base_dir = dict.fromkeys(data, PACKAGED_DIR)
     source = f"package:app/config/{env}.toml"
     if user_file:
         path = Path(user_file).expanduser()

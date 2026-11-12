@@ -91,9 +91,9 @@ class IndiaSecurityKind(Enum):
 
 
 DEFAULT_INDIA_KINDS: Mapping[str, IndiaSecurityKind] = {
-    **{s: IndiaSecurityKind.EQUITY_ETF for s in
-       ("NIFTYBEES", "BANKBEES", "JUNIORBEES", "ITBEES", "PSUBNKBEES", "PHARMABEES")},
-    **{s: IndiaSecurityKind.NON_EQUITY_ETF for s in ("MON100", "GOLDBEES", "LIQUIDBEES")},
+    **dict.fromkeys(("NIFTYBEES", "BANKBEES", "JUNIORBEES", "ITBEES", "PSUBNKBEES", "PHARMABEES"),
+                    IndiaSecurityKind.EQUITY_ETF),
+    **dict.fromkeys(("MON100", "GOLDBEES", "LIQUIDBEES"), IndiaSecurityKind.NON_EQUITY_ETF),
 }
 
 

@@ -67,7 +67,8 @@ target-version = "py312"
 extend-exclude = ["honest-test", "all-index-month", "backtesting.py", "var", "*.ipynb"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "DTZ"]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "DTZ",
+          "C4", "PIE", "LOG", "G", "PGH", "FLY", "RET", "T20"]
 ignore = [
     "E731",    # lambda assignment is fine for small clocks
     "RUF022",  # __all__ ordering
@@ -76,7 +77,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S108", "DTZ", "PTH", "B017", "S310"]
+"tests/**" = ["S101", "S105", "S106", "S108", "DTZ", "PTH", "B017", "S310", "T201"]
+"scripts/**" = ["T201"]                    # command-line tools report on stdout
+"trading_system/data/__main__.py" = ["T201"]
+"trading_system/risk/cli.py" = ["T201"]
 "trading_system/ops/notify.py" = ["S310"]  # urllib with validated https URLs
 "trading_system/ops/testing.py" = ["S311"]
 "trading_system/core/**" = ["I001", "E", "UP"]  # owned by core session; not reformatted here
@@ -84,6 +88,9 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["trading_system"]
+
+[tool.ruff.lint.flake8-comprehensions]
+allow-dict-calls-with-keyword-arguments = true  # dict(name=..., timeout=...) option bundles read better
 
 # --------------------------------------------------------------------------- mypy
 [tool.mypy]
