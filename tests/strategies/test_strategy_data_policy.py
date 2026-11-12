@@ -6,7 +6,7 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from strategy_fixtures import as_floats, quality_error
+from strategy_fixtures import as_floats, holdings_of, quality_error
 
 from trading_system.core.models import Market
 from trading_system.data.errors import DataQualityError, SchemaError, TransientSourceError
@@ -23,11 +23,6 @@ from trading_system.strategies import (
 from trading_system.strategies.base import validate_bars
 
 SIGNAL = date(2026, 9, 30)
-
-
-def holdings_of(symbols):
-    frozen = frozenset(symbols)
-    return lambda: frozen
 
 
 def test_candidate_quality_failure_is_excluded_and_recorded(india):

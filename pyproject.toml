@@ -55,7 +55,7 @@ include = ["trading_system*"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
-    "slow: long-running tests",
+    "slow: long-running tests (all of tests/e2e); fast loop: pytest -m \"not slow\"",
     "integration: tests touching external systems (skipped by default in CI)",
 ]
 filterwarnings = ["error::DeprecationWarning:trading_system.*"]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pandas as pd
-from strategy_fixtures import IN_HOLIDAYS, US_CALENDAR
+from strategy_fixtures import IN_HOLIDAYS, US_CALENDAR, holdings_of
 
 from trading_system.strategies import (
     BuyAndHoldStrategy,
@@ -18,11 +18,6 @@ from trading_system.strategies import (
     month_end_sessions,
     month_end_signal,
 )
-
-
-def holdings_of(symbols):
-    frozen = frozenset(symbols)
-    return lambda: frozen
 
 
 def test_month_end_matches_research_india(india, honest):
