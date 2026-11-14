@@ -39,6 +39,27 @@ V4, V0, BENCH, CASH = "v4_regime_voltarget", "v0_control", "NIFTYBEES_buy_hold",
 # Pre-registered V4 constants (india_momentum_v2.py: VOL_TARGET, VOL_LOOKBACK, VOL_MIN_OBS, SMA_SESSIONS, ANNUAL).
 VOL_TARGET, VOL_LOOKBACK, VOL_MIN_OBS, SMA_SESSIONS, ANNUAL, MAX_STALE = 0.20, 126, 63, 200, 252, 5
 MAX_MISSING_CLOSE_SHARE = 0.10
+OFFICIAL_PREV_CLOSE_TOLERANCE = 0.005
+# Approved post-freeze code amendments. Each may change only the listed files, starting from the pinned hashes of
+# the currently accepted code; run() records it once in the version manifest (with archived code) and then accepts
+# only the amended hashes. The frozen config, accounts, ledger and strategy parameters are never changed.
+AMENDMENTS = (
+    {"id": 1, "version": "v4-20261112T034026-6be3071ee7cf",
+     "approved": "2026-11-14, by the user via the coordinating chat",
+     "changed_files": ["india_forward_v4_paper.py"],
+     "from_code_sha256": {"india_forward_v4_paper.py":
+                          "f8216c0f88db684a7d02c48bc4a96d6b9b167697b4d2aac276ec8994241db002"},
+     "reason": "Yahoo returned null decision-session closes for ~20% of the top-200 (incl. NIFTYBEES/LIQUIDBEES) "
+               "for days after 2026-11-13, so the ledger could not record the session and a month-end rebalance "
+               "could be skipped.",
+     "change": "Decision-session bar only: where Yahoo lacks the close, use the official NSE bhavcopy CLOSE_PRICE "
+               "(already loaded by the same run, published after that session's close), only if NSE PREV_CLOSE "
+               "matches Yahoo's previous-session close within 0.5% and Yahoo's last close is the previous official "
+               "session. AdjustedClose = previous Yahoo AdjustedClose x close / previous Yahoo close; open = Yahoo "
+               "open, else bhavcopy OPEN_PRICE. Earlier history and lookbacks stay Yahoo. A same-day ex-dividend "
+               "drop on a fallback bar is not adjusted (small, disclosed). Missing NIFTYBEES/LIQUIDBEES bars now "
+               "return waiting_for_data instead of an error. Strategy rules, parameters, accounts unchanged."},
+)
 
 DESIGNS = {
     "schema_version": 1,
@@ -97,7 +118,9 @@ DESIGNS = {
     "liquidity_source": "Median official NSE EQ/BE turnover across the latest 63 completed bhavcopies.",
     "failure_policy": "Required: the official top-200, current holdings/targets, NIFTYBEES and LIQUIDBEES. Required "
                       "Yahoo failures attempt the (infeasible, raw-only) NSE fallback and then fail closed; other "
-                      "ETFs are not fetched. Histories without a decision-session close are re-fetched once; if more "
+                      "ETFs are not fetched. Histories without a decision-session close are re-fetched once; then "
+                      "(amendment 1) the official bhavcopy close fills that bar only, if NSE PREV_CLOSE matches "
+                      "Yahoo's previous-session close within 0.5%. If more "
                       "than 10% of the official top-200 still lack it, the run writes nothing and returns "
                       "waiting_for_data (provider data incomplete).",
 }
@@ -246,6 +269,47 @@ def new_accounts():
             for name in DESIGNS["accounts"]}
 
 
+def official_close_fallback(frame, decision_date, previous_session, row):
+    """Decision-session bar from the official bhavcopy when Yahoo lacks its close (amendment 1).
+
+    Returns ``(patched_frame, record)`` or ``(None, reason)``. Only the decision-session bar is touched; earlier
+    history stays Yahoo. Fails closed unless Yahoo's last close is the previous official session and NSE
+    PREV_CLOSE agrees with it within 0.5% (a mismatch indicates a corporate-action price adjustment).
+    """
+    if row is None:
+        return None, "no official EQ/BE bhavcopy row"
+    try:
+        close, prev_nse = float(row["CLOSE_PRICE"]), float(row["PREV_CLOSE"])
+        nse_open, quantity = float(row.get("OPEN_PRICE") or "nan"), float(row.get("TTL_TRD_QNTY") or "nan")
+    except (KeyError, TypeError, ValueError):
+        return None, "unparseable bhavcopy prices"
+    if not (np.isfinite(close) and close > 0 and np.isfinite(prev_nse) and prev_nse > 0):
+        return None, "invalid bhavcopy close/previous close"
+    prior = frame.loc[frame.index < decision_date].dropna(subset=["Close", "AdjustedClose"])
+    if previous_session is None or prior.empty or prior.index[-1] != previous_session:
+        return None, "Yahoo's last close is not the previous official session"
+    prev_raw, prev_adj = float(prior["Close"].iloc[-1]), float(prior["AdjustedClose"].iloc[-1])
+    if prev_raw <= 0 or prev_adj <= 0:
+        return None, "invalid Yahoo previous close"
+    if abs(prev_nse / prev_raw - 1) > OFFICIAL_PREV_CLOSE_TOLERANCE:
+        return None, (f"NSE PREV_CLOSE {prev_nse} vs Yahoo previous close {prev_raw:.4f} differ by more than "
+                      f"{OFFICIAL_PREV_CLOSE_TOLERANCE:.1%} (possible corporate action)")
+    patched = frame.copy()
+    if decision_date not in patched.index:
+        patched.loc[decision_date] = np.nan
+        patched = patched.sort_index()
+    yahoo_open = patched.at[decision_date, "Open"]
+    opening = float(yahoo_open) if np.isfinite(yahoo_open) and yahoo_open > 0 else (
+        nse_open if np.isfinite(nse_open) and nse_open > 0 else np.nan)
+    adjusted = prev_adj * close / prev_raw
+    patched.loc[decision_date, ["Close", "AdjustedClose", "Open", "AdjustedOpen"]] = [
+        close, adjusted, opening, opening * adjusted / close]
+    if not np.isfinite(patched.at[decision_date, "Volume"]) and np.isfinite(quantity):
+        patched.loc[decision_date, "Volume"] = quantity
+    return patched, {"close": close, "nse_prev_close": prev_nse, "yahoo_prev_close": prev_raw,
+                     "open_source": "yahoo" if np.isfinite(yahoo_open) and yahoo_open > 0 else "nse"}
+
+
 def data_bundle(now, session, required_symbols=(), holidays=None):
     """Official top-200 liquidity + Yahoo adjusted histories for the latest completed session only."""
     universe, _, _, sessions, provenance = scan.load_official(now, include_current_weekend=True, session_count=63)
@@ -273,11 +337,27 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
         sources.update(fresh_sources)
         refreshed = sorted(fresh)
         failures.extend(row for row in fresh_failures if row["symbol"] not in histories)
+    ordered_sessions = sorted(sessions)
+    previous_session = ordered_sessions[-2] if len(ordered_sessions) >= 2 else None
+    official_fallbacks, official_rejected = [], []
+    for symbol in sorted(s for s, frame in histories.items() if lacks_close(frame)):
+        patched, detail = official_close_fallback(histories[symbol], decision_date, previous_session,
+                                                  sessions[decision_date].get(symbol))
+        if patched is None:
+            official_rejected.append({"symbol": symbol, "reason": detail})
+        else:
+            histories[symbol] = patched
+            official_fallbacks.append({"symbol": symbol, **detail})
     missing = [s for s in top_symbols if s not in histories or lacks_close(histories[s])]
     if len(missing) > MAX_MISSING_CLOSE_SHARE * len(top_symbols):
-        raise DataNotReady(f"Yahoo has no {decision_date.date()} close for {len(missing)}/{len(top_symbols)} of the "
-                           f"official top-{len(top_symbols)} (e.g. {', '.join(missing[:5])}); provider data "
-                           "incomplete, retry later.")
+        raise DataNotReady(f"No {decision_date.date()} close (Yahoo or guarded official fallback) for "
+                           f"{len(missing)}/{len(top_symbols)} of the official top-{len(top_symbols)} "
+                           f"(e.g. {', '.join(missing[:5])}); provider data incomplete, retry later.")
+    for symbol in sorted(etfs):
+        frame = histories.get(symbol)
+        if frame is not None and (lacks_close(frame) or not np.isfinite(frame.at[decision_date, "Open"])):
+            raise DataNotReady(f"No usable {decision_date.date()} bar for {symbol} (Yahoo or guarded official "
+                               "fallback); retry later.")
     optional_failures, fallback_attempts = base.resolve_fetch_failures(
         histories, failures, required, base.nse_adjusted_history_fallback)
     calendar = histories["NIFTYBEES"].dropna(subset=["Open", "Close"]).index
@@ -294,6 +374,8 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
     data_issues = {"non_required_fetch_failures": optional_failures,
                    "required_fallback_attempts": fallback_attempts,
                    "refreshed_stale_histories": refreshed,
+                   "official_close_fallbacks": official_fallbacks,
+                   "official_close_fallback_rejected": official_rejected,
                    "official_turnover_session_count": len(sessions),
                    "official_turnover_sources": provenance}
     return {"date": str(decision_date.date()), "histories": histories, "features": features,
@@ -496,6 +578,12 @@ def report_text(record, version):
               "", "Data issues: " + ("; ".join(record["issues"]) if record["issues"] else "none reported."),
               "", "Monthly rebalance signal day: " + str(record["rebalance_day"])]
     data_issues = record.get("data_issues", {})
+    used = data_issues.get("official_close_fallbacks", [])
+    rejected = data_issues.get("official_close_fallback_rejected", [])
+    if used or rejected:
+        lines += ["", f"Official NSE close fallback (decision-session bar only; amendment 1): {len(used)} symbol(s)"
+                  + (": " + ", ".join(row["symbol"] for row in used) if used else "") + "."]
+        lines.extend(f"- Fallback rejected `{item['symbol']}`: {item['reason']}" for item in rejected)
     optional = data_issues.get("non_required_fetch_failures", [])
     attempts = data_issues.get("required_fallback_attempts", [])
     if optional or attempts:
@@ -607,35 +695,63 @@ def connect(directory):
     return base.connect(directory)
 
 
+def verify_code(directory, version, manifest):
+    """Accept the currently accepted code (frozen or last recorded amendment), or record one approved amendment."""
+    sources = code_sources()
+    digest, hashes = base.fingerprint(manifest["config"], sources)
+    recorded = manifest.get("amendments", [])
+    accepted = recorded[-1] if recorded else manifest
+    if digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]:
+        return manifest, None
+    previous = accepted["code_sha256"]
+    changed = {name for name in hashes if hashes[name] != previous.get(name)} | (set(previous) - set(hashes))
+    for entry in AMENDMENTS:
+        if (entry["id"] == len(recorded) + 1 and entry["version"] == version and set(hashes) == set(previous)
+                and changed == set(entry["changed_files"])
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+            folder = directory / "amendments" / str(entry["id"]) / "code"
+            for name, body in sources.items():
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_bytes(body)
+            record = {**entry, "recorded_at_ist": datetime.now(scan.IST).isoformat(),
+                      "sha256_config_and_code": digest, "code_sha256": hashes,
+                      "previous_sha256_config_and_code": accepted["sha256_config_and_code"],
+                      "config_unchanged": True, "archived_code": folder.relative_to(directory).as_posix()}
+            manifest = {**manifest, "amendments": [*recorded, record]}
+            base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
+            return manifest, record
+    raise ValueError("Frozen code/config changed. Refusing this ledger; a separately authorized new version or a "
+                     "pinned, approved amendment is required.")
+
+
 def run(now=None):
     now = now or datetime.now(UTC)
     if not (OUTPUT / "active.json").exists():
         return freeze(now)
     active = json.loads((OUTPUT / "active.json").read_text())
     directory = OUTPUT / "versions" / active["version"]
-    manifest = json.loads((directory / "manifest.json").read_text())
-    digest, hashes = base.fingerprint(manifest["config"], code_sources())
-    if digest != manifest["sha256_config_and_code"] or hashes != manifest["code_sha256"]:
-        raise ValueError("Frozen code/config changed. Refusing this ledger; a separately authorized new version "
-                         "is required.")
     holidays, _ = official_calendar(now)
     session = str(latest_completed_session(now, holidays))
     with connect(directory) as db:
         db.execute("BEGIN IMMEDIATE")
+        manifest = json.loads((directory / "manifest.json").read_text())
+        manifest, amendment = verify_code(directory, active["version"], manifest)
+        extra = {"amendment_recorded": amendment["id"]} if amendment else {}
         if db.execute("SELECT 1 FROM days WHERE date=?", (session,)).fetchone():
             export(db, directory, manifest)
-            return {"status": "already_recorded", "date": session}
+            return {"status": "already_recorded", "date": session, **extra}
         state = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
         if session <= state["freeze_date"]:
             return {"status": "skip", "reason": "No completed session after the freeze close yet.",
-                    "freeze_close": state["freeze_date"], "first_fill": (state["pending"] or {}).get("fill_date")}
+                    "freeze_close": state["freeze_date"], "first_fill": (state["pending"] or {}).get("fill_date"),
+                    **extra}
         required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
         if state["pending"]:
             required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
         try:
             bundle = data_bundle(now, pd.Timestamp(session).date(), required, holidays)
         except DataNotReady as exc:
-            return {"status": "waiting_for_data", "date": session, "reason": str(exc)}
+            return {"status": "waiting_for_data", "date": session, "reason": str(exc), **extra}
         state, record = advance(state, bundle, now, holidays, order_time=datetime.now(UTC))
         manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
         db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
@@ -645,7 +761,9 @@ def run(now=None):
         export(db, directory, manifest)
     return {"status": "updated", "date": record["date"], "issues": record["issues"],
             "rebalance_day": record["rebalance_day"], "v4_decision": record["v4_decision"],
-            "daily": record["daily"]}
+            "official_close_fallbacks": [row["symbol"] for row in
+                                         bundle["data_issues"].get("official_close_fallbacks", [])],
+            "daily": record["daily"], **extra}
 
 
 if __name__ == "__main__":
