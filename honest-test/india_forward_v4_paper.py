@@ -59,6 +59,22 @@ AMENDMENTS = (
                "open, else bhavcopy OPEN_PRICE. Earlier history and lookbacks stay Yahoo. A same-day ex-dividend "
                "drop on a fallback bar is not adjusted (small, disclosed). Missing NIFTYBEES/LIQUIDBEES bars now "
                "return waiting_for_data instead of an error. Strategy rules, parameters, accounts unchanged."},
+    {"id": 2, "version": "v4-20261112T034026-6be3071ee7cf",
+     "approved": "2026-11-14, by the user via the coordinating chat",
+     "changed_files": ["india_forward_paper.py", "india_forward_v4_paper.py"],
+     "from_code_sha256": {
+         "india_forward_paper.py": "ca44533c5a739e550f2c5795a00303026096f5ca56efa530a2012dace9d4978e",
+         "india_forward_v4_paper.py": "55a2e55fa6a033dcaec45a896787e6f9b834314725ea3a035b899bb82c928915"},
+     "reason": "A run that misses a completed session lost that session's row forever and a missed month-end signal "
+               "day could skip that month's rebalance. india_forward_paper.py (imported helpers) also changed for "
+               "the India V2 catch-up amendment.",
+     "change": "Catch-up: each run processes every completed, unrecorded post-freeze session in date order, each with "
+               "data as of that session (official bhavcopies ending that day, as-of listing snapshot, Yahoo "
+               "histories truncated to it). Orders saved before a missed session's open still fill at that open; a "
+               "signal reached only by catch-up is saved now and fills at the first open after saving (unchanged "
+               "order-time rule). Missing held-symbol closes or fill-day opens now return waiting_for_data; any "
+               "session that is not ready stops the run (later sessions wait). Strategy rules, parameters, "
+               "accounts unchanged; the vol-target window gets every caught-up V0 return."},
 )
 
 DESIGNS = {
@@ -358,6 +374,10 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
         if frame is not None and (lacks_close(frame) or not np.isfinite(frame.at[decision_date, "Open"])):
             raise DataNotReady(f"No usable {decision_date.date()} bar for {symbol} (Yahoo or guarded official "
                                "fallback); retry later.")
+    held = sorted(s for s in set(required_symbols) - etfs if s in histories and lacks_close(histories[s]))
+    if held:
+        raise DataNotReady(f"No {decision_date.date()} close for held/target {', '.join(held[:5])} (Yahoo or guarded "
+                           "official fallback); retry later.")
     optional_failures, fallback_attempts = base.resolve_fetch_failures(
         histories, failures, required, base.nse_adjusted_history_fallback)
     calendar = histories["NIFTYBEES"].dropna(subset=["Open", "Close"]).index
@@ -724,6 +744,16 @@ def verify_code(directory, version, manifest):
                      "pinned, approved amendment is required.")
 
 
+def fill_opens_missing(state, bundle, day):
+    pending = state.get("pending")
+    if not pending or pending.get("fill_date") != str(day):
+        return []
+    stamp = pd.Timestamp(day)
+    return sorted(symbol for weights in pending["weights"].values() for symbol in weights
+                  if (frame := bundle["histories"].get(symbol)) is None or stamp not in frame.index
+                  or not np.isfinite(frame.at[stamp, "AdjustedOpen"]) or frame.at[stamp, "AdjustedOpen"] <= 0)
+
+
 def run(now=None):
     now = now or datetime.now(UTC)
     if not (OUTPUT / "active.json").exists():
@@ -737,33 +767,62 @@ def run(now=None):
         manifest = json.loads((directory / "manifest.json").read_text())
         manifest, amendment = verify_code(directory, active["version"], manifest)
         extra = {"amendment_recorded": amendment["id"]} if amendment else {}
-        if db.execute("SELECT 1 FROM days WHERE date=?", (session,)).fetchone():
-            export(db, directory, manifest)
-            return {"status": "already_recorded", "date": session, **extra}
         state = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
         if session <= state["freeze_date"]:
             return {"status": "skip", "reason": "No completed session after the freeze close yet.",
                     "freeze_close": state["freeze_date"], "first_fill": (state["pending"] or {}).get("fill_date"),
                     **extra}
-        required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
-        if state["pending"]:
-            required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
-        try:
-            bundle = data_bundle(now, pd.Timestamp(session).date(), required, holidays)
-        except DataNotReady as exc:
-            return {"status": "waiting_for_data", "date": session, "reason": str(exc), **extra}
-        state, record = advance(state, bundle, now, holidays, order_time=datetime.now(UTC))
-        manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
-        db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
-        db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+        sessions = base.completed_sessions_after(state["last_date"] or state["freeze_date"], now, holidays)
+        if not sessions:
+            export(db, directory, manifest)
+            return {"status": "already_recorded", "date": session, **extra}
+        processed, waiting, bundle = [], None, None
+        for day in sessions:
+            live = str(day) == session
+            as_of = now if live else datetime.combine(day, base.CATCH_UP_AS_OF, scan.IST)
+            required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
+            if state["pending"]:
+                required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
+            try:
+                listing = None if live else base.seed_listing_snapshot(day)
+                bundle = data_bundle(as_of, day, required, holidays)
+                if missing := fill_opens_missing(state, bundle, day):
+                    raise DataNotReady(f"No {day} open for pending targets {', '.join(missing[:5])}; retry later.")
+            except (DataNotReady, base.DataNotReady) as exc:
+                waiting = {"date": str(day), "reason": str(exc)}
+                break
+            before = state["pending"]
+            state, record = advance(state, bundle, as_of, holidays, order_time=max(now, datetime.now(UTC)))
+            new = state["pending"] if state["pending"] and state["pending"]["signal_date"] == str(day) else None
+            if new and before and before.get("fill_date") and before["fill_date"] > str(day):
+                record["issues"].append(f"Unfilled targets from signal {before['signal_date']} superseded by this "
+                                        "newer signal (catch-up spanned two signal days).")
+            if not live:
+                record["catch_up"] = {"as_of_ist": as_of.isoformat(),
+                                      "recorded_at_ist": datetime.now(scan.IST).isoformat(),
+                                      "listing_snapshot": listing}
+            manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
+            db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
+            db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+            db.commit()
+            base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
+            processed.append((record, bundle))
+            db.execute("BEGIN IMMEDIATE")
         db.commit()
-        base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
         export(db, directory, manifest)
-    return {"status": "updated", "date": record["date"], "issues": record["issues"],
-            "rebalance_day": record["rebalance_day"], "v4_decision": record["v4_decision"],
-            "official_close_fallbacks": [row["symbol"] for row in
-                                         bundle["data_issues"].get("official_close_fallbacks", [])],
-            "daily": record["daily"], **extra}
+    if not processed:
+        return {"status": "waiting_for_data", **waiting, "written": False, **extra}
+    record, bundle = processed[-1]
+    outcome = {"status": "updated", "date": record["date"], "issues": record["issues"],
+               "rebalance_day": record["rebalance_day"], "v4_decision": record["v4_decision"],
+               "official_close_fallbacks": [row["symbol"] for row in
+                                            bundle["data_issues"].get("official_close_fallbacks", [])],
+               "daily": record["daily"], **extra}
+    if len(processed) > 1 or "catch_up" in record:
+        outcome["sessions_recorded"] = [item[0]["date"] for item in processed]
+    if waiting:
+        outcome["waiting_for_data"] = waiting
+    return outcome
 
 
 if __name__ == "__main__":

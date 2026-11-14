@@ -401,3 +401,45 @@ def test_pinned_amendment_is_recorded_once_and_nothing_else_is_accepted(tmp_path
     monkeypatch.setattr(v4, "AMENDMENTS", ({**entry, "version": "v4-c"},))
     with pytest.raises(ValueError, match="Frozen code/config changed"):
         v4.run(ist("2026-11-12T08:00:00"))
+
+def test_catch_up_over_month_end_records_every_session_and_saves_the_order_now(tmp_path, monkeypatch):
+    monkeypatch.setattr(v4, "OUTPUT", tmp_path)
+    monkeypatch.setattr(v4, "official_calendar", lambda now: (HOLIDAYS, {}))
+    monkeypatch.setattr(v4.base, "seed_listing_snapshot", lambda day: str(day))
+    calls, missing = [], {}
+
+    def fake_bundle(now, session, required=(), holidays=None):
+        calls.append(str(session))
+        if str(session) in missing:
+            raise v4.DataNotReady("provider gap")
+        return bundle(str(session))
+
+    monkeypatch.setattr(v4, "data_bundle", fake_bundle)
+    config = {**v4.DESIGNS, "decision_close": "2026-11-11"}
+    digest, hashes = v4.base.fingerprint(config, v4.code_sources())
+    directory = tmp_path / "versions" / "v4-test"
+    directory.mkdir(parents=True)
+    (directory / "manifest.json").write_text(json.dumps(
+        {"version": "v4-test", "sha256_config_and_code": digest, "config": config, "code_sha256": hashes}))
+    (tmp_path / "active.json").write_text(json.dumps({"version": "v4-test"}))
+    state = fresh_state()
+    state["pending"] = v4.make_pending(state, bundle(), ist("2026-11-11T19:00:00"), HOLIDAYS, initial=True)
+    with v4.connect(directory) as db:
+        db.execute("INSERT INTO state VALUES(1,?)", (json.dumps(state),))
+    assert v4.run(ist("2026-11-12T19:00:00"))["status"] == "updated"
+    missing["2026-11-25"] = True
+    waiting = v4.run(ist("2026-12-02T10:00:00"))
+    assert waiting["sessions_recorded"][-1] == "2026-11-24" and waiting["waiting_for_data"]["date"] == "2026-11-25"
+    missing.clear()
+    outcome = v4.run(ist("2026-12-02T11:00:00"))
+    assert outcome["sessions_recorded"] == ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01"]
+    with v4.connect(directory) as db:
+        days = [row[0] for row in db.execute("SELECT date FROM days ORDER BY date")]
+        final = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
+    expected = [str(d.date()) for d in pd.bdate_range("2026-11-12", "2026-12-01")]
+    assert days == expected and set(expected) <= set(final["v0_forward_returns"])
+    assert final["pending"]["signal_date"] == "2026-11-30" and final["pending"]["fill_date"] == "2026-12-03"
+    assert final["pending"]["created_at_ist"].startswith("2026-12-02T11:00")
+    assert final["decisions"][-1]["signal_date"] == "2026-11-30"
+    assert v4.run(ist("2026-12-02T12:00:00"))["status"] == "already_recorded"
+    assert calls.count("2026-11-26") == 1

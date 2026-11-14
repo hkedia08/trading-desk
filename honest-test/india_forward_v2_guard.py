@@ -2,7 +2,8 @@
 
 When the latest completed NSE session's official bhavcopy or the provider's closes for NIFTYBEES and the
 held/pending symbols are not published yet, return ``waiting_for_data`` (exit 0) and write nothing.
-Otherwise delegate unchanged to ``india_forward_paper.run``. This file is deliberately not imported by any
+Otherwise delegate unchanged to ``india_forward_paper.run``
+(which also catches up earlier missed sessions, amendment 1). This file is deliberately not imported by any
 frozen runner, so the V2 (and V4) code fingerprints, rules, parameters, accounts and history are unchanged.
 """
 
@@ -112,8 +113,9 @@ def run(now=None):
     directory = _active_directory()
     manifest = json.loads((directory / "manifest.json").read_text())
     digest, hashes = base.fingerprint(manifest["config"], base.code_sources())
-    if digest != manifest["sha256_config_and_code"] or hashes != manifest["code_sha256"]:
-        return base.run(now)  # Let the frozen runner raise its own refusal.
+    accepted = base.accepted_record(manifest)
+    if digest != accepted["sha256_config_and_code"] or hashes != accepted["code_sha256"]:
+        return base.run(now)  # The runner records a pinned approved amendment, or raises its own refusal.
     holidays = official_calendar(now)
     local = now.astimezone(scan.IST)
     hours = base.session_hours(local.date(), holidays)

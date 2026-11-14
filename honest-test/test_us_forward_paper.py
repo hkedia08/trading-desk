@@ -224,3 +224,85 @@ def test_non_required_raw_failures_do_not_block_but_required_history_does(monkey
     monkeypatch.setattr(forward, "fetch_adjusted", failed_required)
     with pytest.raises(ValueError, match="Required top-liquidity/ETF/held history failed GOOD"):
         forward.bundle(now("2026-11-07T16:00:00+05:30"), cutoff, True)
+
+US_DAYS = pd.DatetimeIndex([day for day in pd.bdate_range("2026-11-02", "2026-12-04")
+                            if str(day.date()) not in CALENDAR["holidays"]])
+
+
+def us_catch_up(tmp_path, monkeypatch, state_changes=None, missing=None):
+    monkeypatch.setattr(forward, "OUTPUT", tmp_path)
+    config = {"basis": "total_return_proxy"}
+    digest, hashes = forward.fingerprint(config, forward.code_sources())
+    directory = tmp_path / "versions" / "test"
+    directory.mkdir(parents=True)
+    (tmp_path / "active.json").write_text(json.dumps({"version": "test"}))
+    (directory / "manifest.json").write_text(json.dumps(
+        {"version": "test", "config": config, "sha256_config_and_code": digest, "code_sha256": hashes}))
+    accounts = forward.accounts()
+    for name, symbol in (("core80_satellite20", "SPY"), ("etf_dual_momentum", "BIL"), ("SPY_buy_hold", "SPY")):
+        accounts[name].update(cash=0., units={symbol: 1_000.}, marks={symbol: 100.})
+    state = {"freeze_at_ist": "2026-11-07T16:00:00+05:30", "accounts": accounts, "start_date": "2026-11-09",
+             "last_date": "2026-11-25", "pending": None, **(state_changes or {})}
+    with forward.connect(directory) as db:
+        db.execute("INSERT INTO state VALUES(1,?)", (json.dumps(state),))
+    monkeypatch.setattr(forward, "calendar_snapshot", lambda now: (CALENDAR, {}))
+    cutoffs = []
+
+    def fake_bundle(now, cutoff, selection, required=()):
+        cutoffs.append((str(cutoff.date()), selection))
+        index = US_DAYS[US_DAYS <= cutoff]
+        prices = 100. + np.arange(len(index))
+        frames = {symbol: pd.DataFrame({"Close": prices, "Open": prices - .5, "AdjustedClose": prices,
+                                        "AdjustedOpen": prices - .5, "Volume": 1e6}, index=index)
+                  for symbol in forward.ETF_SYMBOLS}
+        for symbol in (missing or {}).get(str(cutoff.date()), []):
+            frames[symbol].loc[cutoff, ["Close", "AdjustedClose"]] = np.nan
+        return {"date": str(cutoff.date()), "histories": frames, "sources": {}, "issues": [], "universe": {}}
+
+    def fake_targets(state, data, now, calendar, initial=False):
+        cutoff = pd.Timestamp(data["date"])
+        return {"signal_date": data["date"], "created_at_ist": now.astimezone(forward.IST).isoformat(),
+                "fill_date": str(forward.future_open(now, calendar)), "weights": {"core80_satellite20": {"SPY": .9}},
+                "anchors": {"SPY": float(data["histories"]["SPY"].at[cutoff, "Close"])},
+                "cost_rates": {"SPY": .0005}, "initial": initial}, []
+
+    monkeypatch.setattr(forward, "bundle", fake_bundle)
+    monkeypatch.setattr(forward, "pending_targets", fake_targets)
+    return directory, cutoffs
+
+
+def us_days(directory):
+    with forward.connect(directory) as db:
+        return [row[0] for row in db.execute("SELECT date FROM days ORDER BY date")], \
+            json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
+
+
+def test_us_catch_up_spans_month_end_without_backdated_fills(tmp_path, monkeypatch):
+    directory, cutoffs = us_catch_up(tmp_path, monkeypatch)
+    outcome = forward.run(now("2026-12-02T12:00:00+05:30"))
+    assert outcome["sessions_recorded"] == ["2026-11-27", "2026-11-30", "2026-12-01"]
+    assert cutoffs == [("2026-11-27", False), ("2026-11-30", True), ("2026-12-01", False)]
+    days, state = us_days(directory)
+    assert state["pending"]["signal_date"] == "2026-11-30" and state["pending"]["fill_date"] == "2026-12-02"
+    assert state["pending"]["created_at_ist"] == "2026-12-02T12:00:00+05:30"
+    assert forward.run(now("2026-12-02T13:00:00+05:30"))["status"] == "already_recorded"
+    outcome = forward.run(now("2026-12-03T12:00:00+05:30"))
+    assert outcome["date"] == "2026-12-02" and "sessions_recorded" not in outcome
+    trades = pd.read_csv(directory / "trades.csv")
+    assert set(trades["date"]) == {"2026-12-02"} and set(trades["signal_date"]) == {"2026-11-30"}
+
+
+def test_us_catch_up_waits_on_incomplete_session(tmp_path, monkeypatch):
+    directory, _ = us_catch_up(tmp_path, monkeypatch, missing={"2026-11-30": ["BIL"]})
+    outcome = forward.run(now("2026-12-02T12:00:00+05:30"))
+    assert outcome["sessions_recorded"] == ["2026-11-27"] and outcome["waiting_for_data"]["date"] == "2026-11-30"
+    days, state = us_days(directory)
+    assert days == ["2026-11-27"] and state["pending"] is None
+
+
+def test_us_pinned_amendment_matches_the_frozen_ledger():
+    active = json.loads((forward.OUTPUT / "active.json").read_text())
+    manifest = json.loads((forward.OUTPUT / "versions" / active["version"] / "manifest.json").read_text())
+    _, hashes = forward.fingerprint(manifest["config"], forward.code_sources())
+    assert hashes == forward.accepted_record(manifest)["code_sha256"] or \
+        forward.pending_amendment(manifest, active["version"], hashes) is not None
