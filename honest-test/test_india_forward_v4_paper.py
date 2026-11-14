@@ -277,3 +277,127 @@ def test_daily_command_freezes_once_and_waits_without_writing_when_data_incomple
     with pytest.raises(ValueError, match="already exists"):
         v4.freeze(ist("2026-11-12T06:00:00"))
     assert len(list((tmp_path / "versions").iterdir())) == 1
+
+def bhav_row(frame, day, close=None, prev=None, opening=None):
+    prior = frame.loc[frame.index < day].iloc[-1]
+    return {"CLOSE_PRICE": str(close if close is not None else frame.at[day, "Close"]),
+            "PREV_CLOSE": str(prev if prev is not None else prior["Close"]),
+            "OPEN_PRICE": str(opening if opening is not None else frame.at[day, "Open"]), "TTL_TRD_QNTY": "1234"}
+
+
+def official_sources(monkeypatch, histories, rows):
+    day, prev = pd.Timestamp("2026-11-11"), pd.Timestamp("2026-11-10")
+    sessions = {prev: {}, day: rows}
+    monkeypatch.setattr(v4.scan, "load_official", lambda *a, **k: ([], None, None, sessions, {}))
+    monkeypatch.setattr(v4.base, "official_liquidity", lambda u, s: (day, pd.Series(1e9, index=STOCKS), STOCKS))
+    monkeypatch.setattr(v4.scan, "fetch_many",
+                        lambda items, refresh=False: ({i["symbol"]: histories[i["symbol"]].copy() for i in items},
+                                                      [], {}))
+    return day
+
+
+def test_official_close_fallback_fills_only_the_decision_bar_and_guards_corporate_actions():
+    full = bundle()["histories"]["S01"]
+    day, prev = pd.Timestamp("2026-11-11"), pd.Timestamp("2026-11-10")
+    broken = full.copy()
+    broken.loc[day, ["Close", "AdjustedClose", "AdjustedOpen"]] = np.nan
+    patched, detail = v4.official_close_fallback(broken, day, prev, bhav_row(full, day))
+    pd.testing.assert_frame_equal(patched.loc[:prev], full.loc[:prev])
+    assert patched.at[day, "Close"] == pytest.approx(full.at[day, "Close"])
+    assert patched.at[day, "AdjustedClose"] == pytest.approx(full.at[day, "AdjustedClose"])
+    assert detail["open_source"] == "yahoo"
+    absent = full.drop(index=day)
+    patched, detail = v4.official_close_fallback(absent, day, prev, bhav_row(full, day, opening=99.5))
+    assert patched.index[-1] == day and patched.at[day, "Open"] == 99.5 and detail["open_source"] == "nse"
+    split = bhav_row(full, day, prev=full.at[prev, "Close"] / 2)
+    assert v4.official_close_fallback(broken, day, prev, split)[0] is None
+    gap = broken.drop(index=prev)
+    assert "previous official session" in v4.official_close_fallback(gap, day, prev, bhav_row(full, day))[1]
+    assert v4.official_close_fallback(broken, day, prev, None)[0] is None
+
+
+def test_data_bundle_fills_from_bhavcopy_and_waits_when_an_etf_bar_is_unusable(monkeypatch):
+    good = bundle()["histories"]
+    day = pd.Timestamp("2026-11-11")
+    broken = {s: f.copy() for s, f in good.items()}
+    for s in [*STOCKS[:12], "NIFTYBEES", "LIQUIDBEES"]:
+        broken[s].loc[day, ["Close", "AdjustedClose", "AdjustedOpen"]] = np.nan
+    rows = {s: bhav_row(good[s], day) for s in [*STOCKS[:12], "NIFTYBEES", "LIQUIDBEES"]}
+    official_sources(monkeypatch, broken, rows)
+    result = v4.data_bundle(ist("2026-11-14T15:00:00"), day.date(), holidays=HOLIDAYS)
+    used = {row["symbol"] for row in result["data_issues"]["official_close_fallbacks"]}
+    assert used == {*STOCKS[:12], "NIFTYBEES", "LIQUIDBEES"}
+    assert result["regime_close"].loc[day] == pytest.approx(good["NIFTYBEES"].at[day, "Close"])
+    for key in ("momentum", "vol63", "complete", "jump"):
+        pd.testing.assert_series_equal(result["features"][key].loc[day, STOCKS],
+                                       model_features(good)[key].loc[day, STOCKS], check_names=False)
+    rows["LIQUIDBEES"] = bhav_row(good["LIQUIDBEES"], day, prev=good["LIQUIDBEES"]["Close"].iloc[-2] * 1.02)
+    official_sources(monkeypatch, broken, rows)
+    with pytest.raises(v4.DataNotReady, match="LIQUIDBEES"):
+        v4.data_bundle(ist("2026-11-14T15:00:00"), day.date(), holidays=HOLIDAYS)
+
+
+def model_features(histories):
+    frame = {k: pd.DataFrame({s: f[c] for s, f in histories.items()})
+             for k, c in (("adj", "AdjustedClose"), ("raw", "Close"), ("vol", "Volume"))}
+    return v4.model.features(frame["adj"], frame["raw"], frame["vol"])
+
+
+def test_parity_on_complete_yahoo_bundle_fallback_never_changes_data_or_targets(monkeypatch):
+    good = bundle()["histories"]
+    day = pd.Timestamp("2026-11-11")
+    official_sources(monkeypatch, good, {})
+    plain = v4.data_bundle(ist("2026-11-14T15:00:00"), day.date(), holidays=HOLIDAYS)
+    skewed = {s: bhav_row(f, day, close=f.at[day, "Close"] * 1.3) for s, f in good.items()}
+    official_sources(monkeypatch, good, skewed)
+    with_rows = v4.data_bundle(ist("2026-11-14T15:00:00"), day.date(), holidays=HOLIDAYS)
+    assert with_rows["data_issues"]["official_close_fallbacks"] == []
+    for symbol, frame in good.items():
+        pd.testing.assert_frame_equal(with_rows["histories"][symbol], frame)
+    for key, frame in plain["features"].items():
+        pd.testing.assert_frame_equal(with_rows["features"][key], frame)
+    now = ist("2026-11-14T15:00:00")
+    a = v4.make_pending(fresh_state(seed_vol=.3), plain, now, HOLIDAYS, initial=True)
+    b = v4.make_pending(fresh_state(seed_vol=.3), with_rows, now, HOLIDAYS, initial=True)
+    assert a["weights"] == b["weights"] and a["v4_decision"] == b["v4_decision"]
+
+
+def test_pinned_amendment_is_recorded_once_and_nothing_else_is_accepted(tmp_path, monkeypatch):
+    monkeypatch.setattr(v4, "OUTPUT", tmp_path)
+    monkeypatch.setattr(v4, "official_calendar", lambda now: (HOLIDAYS, {}))
+    config = {**v4.DESIGNS, "decision_close": "2026-11-11"}
+    digest, hashes = v4.base.fingerprint(config, v4.code_sources())
+    old = {**hashes, "india_forward_v4_paper.py": "0" * 64}
+
+    def setup(name, frozen_hashes):
+        directory = tmp_path / "versions" / name
+        directory.mkdir(parents=True)
+        (directory / "manifest.json").write_text(json.dumps(
+            {"version": name, "sha256_config_and_code": "f" * 64, "config": config, "code_sha256": frozen_hashes}))
+        (tmp_path / "active.json").write_text(json.dumps({"version": name}))
+        state = fresh_state()
+        with v4.connect(directory) as db:
+            db.execute("INSERT INTO state VALUES(1,?)", (json.dumps(state),))
+        return directory
+
+    entry = {"id": 1, "version": "v4-a", "changed_files": ["india_forward_v4_paper.py"],
+             "from_code_sha256": {"india_forward_v4_paper.py": "0" * 64}, "reason": "test", "change": "test"}
+    monkeypatch.setattr(v4, "AMENDMENTS", (entry,))
+    directory = setup("v4-a", old)
+    first = v4.run(ist("2026-11-12T08:00:00"))
+    assert first["status"] == "skip" and first["amendment_recorded"] == 1
+    manifest = json.loads((directory / "manifest.json").read_text())
+    (record,) = manifest["amendments"]
+    assert record["code_sha256"] == hashes and record["sha256_config_and_code"] == digest
+    assert manifest["code_sha256"] == old and manifest["config"] == config
+    assert (directory / "amendments" / "1" / "code" / "india_forward_v4_paper.py").exists()
+    assert "amendment_recorded" not in v4.run(ist("2026-11-12T09:00:00"))
+    assert len(json.loads((directory / "manifest.json").read_text())["amendments"]) == 1
+    setup("v4-b", {**old, "india_momentum.py": "1" * 64})
+    monkeypatch.setattr(v4, "AMENDMENTS", ({**entry, "version": "v4-b"},))
+    with pytest.raises(ValueError, match="Frozen code/config changed"):
+        v4.run(ist("2026-11-12T08:00:00"))
+    setup("v4-c", {**hashes, "india_forward_v4_paper.py": "2" * 64})
+    monkeypatch.setattr(v4, "AMENDMENTS", ({**entry, "version": "v4-c"},))
+    with pytest.raises(ValueError, match="Frozen code/config changed"):
+        v4.run(ist("2026-11-12T08:00:00"))

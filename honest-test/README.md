@@ -1293,6 +1293,28 @@ observation of an already-counted trial, so the DSR count stays at 106.
 .\.venv\Scripts\python.exe -B -m pytest -q .\honest-test\test_india_forward_v4_paper.py
 ```
 
+**Amendment 1 (14 November 2026, user-approved; no refreeze).** Yahoo returned null 13-Nov closes for about 40
+of the top-200 (including NIFTYBEES and LIQUIDBEES) for more than 40 hours. The official NSE bhavcopy had every
+close, matching Yahoo to within 1e-7 wherever both existed. Because only the latest session is processed, a
+gap that outlasts the next close loses that row and could skip a month-end rebalance. From amendment 1:
+
+* **Decision-session bar only:** if Yahoo lacks the close, use the bhavcopy `CLOSE_PRICE` (already loaded by
+  the same run and published after that close, so no look-ahead). AdjustedClose = previous Yahoo
+  AdjustedClose × close / previous Yahoo close. Open = Yahoo open, else bhavcopy `OPEN_PRICE`.
+* **Guard:** the fallback is used only if Yahoo's last close is the previous official session and NSE
+  `PREV_CLOSE` matches it within 0.5%; otherwise (e.g. a split/bonus day) the symbol stays missing and the
+  usual 10% / waiting rules apply. Earlier history and all lookbacks remain Yahoo.
+* **Missing ETF bar:** a missing, unusable NIFTYBEES or LIQUIDBEES bar now returns `waiting_for_data`
+  instead of an error.
+* **Known approximation:** a same-day ex-dividend drop on a fallback bar is not adjusted (small).
+* **What is unchanged:** frozen config, manifest SHA-256, accounts, ledger rows and V4 parameters. The runner
+  pins the approved change (`AMENDMENTS`: only `india_forward_v4_paper.py` may change, starting from its
+  frozen hash). On its first run it records the amendment once in the version `manifest.json` (new code
+  hashes, reason, time), archives the code under `versions/<v4-...>/amendments/1/code/`, and then accepts only
+  those hashes. Any other code change is still refused.
+* **Tests:** a parity test shows that on complete Yahoo data the bundle, features and targets are identical
+  even when bhavcopy rows disagree. Daily reports list every fallback and rejection.
+
 ## Intraday research: India NSE + U.S. (13 November 2026; 8 new trials, DSR count now 114)
 
 Pre-registered, research/paper-only test of four classic intraday rules (opening-range breakout, Gao-Han-Li-Zhou
