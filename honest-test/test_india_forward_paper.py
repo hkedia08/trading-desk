@@ -418,3 +418,24 @@ def test_missing_niftybees_session_waits_instead_of_failing(tmp_path, monkeypatc
     outcome = forward.run(timestamp("2026-11-27T19:00:00"))
     assert outcome["status"] == "waiting_for_data" and refetched == ["NIFTYBEES.NS"]
     assert ledger_days(directory) == []
+
+def test_orders_are_stamped_at_commit_and_never_fill_at_an_open_that_began_before_saving():
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE days (date TEXT PRIMARY KEY, json TEXT NOT NULL)")
+    db.execute("CREATE TABLE state (id INTEGER PRIMARY KEY, json TEXT NOT NULL)")
+    pending = {"signal_date": "2026-11-30", "fill_date": "2026-12-01", "created_at_ist": "2026-12-01T09:14:00+05:30",
+               "weights": {}}
+    record = {"date": "2026-11-30", "pending": dict(pending), "issues": [], "daily": []}
+    db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record)))
+    db.execute("INSERT INTO state VALUES(1,?)", (json.dumps({}),))
+    state = {"pending": pending}
+    forward.finalize_new_orders(db, state, [record], timestamp("2026-12-01T09:20:00"),
+                                lambda day, saved: forward.first_open_after(day, saved, HOLIDAYS))
+    assert state["pending"]["fill_date"] == "2026-12-02"
+    assert state["pending"]["created_at_ist"] == "2026-12-01T09:20:00+05:30"
+    stored = json.loads(db.execute("SELECT json FROM days").fetchone()[0])
+    assert stored["pending"]["fill_date"] == "2026-12-02" and "finalized at commit" in stored["issues"][0]
+    untouched = {"pending": {"signal_date": "2026-11-27", "fill_date": "2026-12-01"}}
+    forward.finalize_new_orders(db, untouched, [record], timestamp("2026-12-01T09:20:00"), lambda *a: None)
+    assert untouched["pending"]["fill_date"] == "2026-12-01"

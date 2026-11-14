@@ -2,10 +2,10 @@
   "v2-20261108T172659-0f688cf31e0a/1": {
     "ledger": "india-forward",
     "approved": "2026-11-14, by the user via the coordinating chat",
-    "sha256_config_and_code": "c22c9a973cff4ba46a67e9d950e99e90c569d8e3f42e053660f9ff1ceb769090",
+    "sha256_config_and_code": "9da87bbe86b42311fe3a74400ac7c1a16f57cca657050247eca389c711d1cea2",
     "code_sha256": {
       "audit_momentum_data.py": "258b9435031dead56feef40cb135728ef1dd5b8bc1377d0f2537f1cde6debd01",
-      "india_forward_paper.py": "754ef456a1cb128939d519c91cbb75a143a6e9527f39fd2b14ec569075f8575b",
+      "india_forward_paper.py": "f5e88105525a55df50be5dcad4802bc9e31fe6f83e1f6179295aa38dc2839b8b",
       "india_market_scan.py": "707cfd551378cc7db1add8ae510cff6507a856fe3b062fb677ca7f3658a02c8f",
       "india_momentum.py": "69d235fcc19d2a43bc9c6e34c13072d2667194d40bab845c9da1d2366e1e99d6",
       "momentum_improvements.py": "d84573b088b65693d7523bc0c2f88faabe5183ea94e9f16720cf091fc8b73257",
@@ -17,24 +17,24 @@
   "20261108T181106-6633ad399979/1": {
     "ledger": "us-forward",
     "approved": "2026-11-14, by the user via the coordinating chat",
-    "sha256_config_and_code": "8407ca08913c5730b898b74390157bce2b6f7c3ba9139e8d08ad9f6cdd8c3b91",
+    "sha256_config_and_code": "e468c4fe550c2dab01698ecb310e55b0f6276511ce49e4e389ecb33b7bc915a8",
     "code_sha256": {
       "audit_momentum_data.py": "258b9435031dead56feef40cb135728ef1dd5b8bc1377d0f2537f1cde6debd01",
       "momentum_improvements.py": "d84573b088b65693d7523bc0c2f88faabe5183ea94e9f16720cf091fc8b73257",
       "momentum_portfolio.py": "b6ce377840eca332bf9ded782e099eb99d073a8ea5b5db271e3e7ed3140488b3",
       "paper_signals.py": "3e6e3af19979b6d408f95028ffd6c00b9764990a8746c31f870f81b251096edc",
-      "us_forward_paper.py": "5725ba64e7879d709db368d542cb12f763e5fa2cb94c23e2cb5e9e1bb32b8663",
+      "us_forward_paper.py": "f82d1d010d2cccf7010f0c34006c00aee16561390a079ad927321bc1e375942e",
       "us_market_scan.py": "80e606c5c9cce1a2a66ffb2033fed406650ea7efd8b9e8767a810792c95bf318"
     }
   },
   "v4-20261112T034026-6be3071ee7cf/2": {
     "ledger": "india-forward-v4",
     "approved": "2026-11-14, by the user via the coordinating chat",
-    "sha256_config_and_code": "8532b6b34875c42fd13b0833d0ff3cf07750b5800f6995b0e2b28b1cdd31c37f",
+    "sha256_config_and_code": "cf97906b8b0513bfda4b67ff4b886d88d126636ddee3f721a9209308caab21a1",
     "code_sha256": {
       "audit_momentum_data.py": "258b9435031dead56feef40cb135728ef1dd5b8bc1377d0f2537f1cde6debd01",
-      "india_forward_paper.py": "754ef456a1cb128939d519c91cbb75a143a6e9527f39fd2b14ec569075f8575b",
-      "india_forward_v4_paper.py": "e5c2f3507deb91a1ac67b79bcbd28ac0942da3a77a5e4edf6f880dd3714066a6",
+      "india_forward_paper.py": "f5e88105525a55df50be5dcad4802bc9e31fe6f83e1f6179295aa38dc2839b8b",
+      "india_forward_v4_paper.py": "ba8a8c0b74eca472dfaa2cb9020e77c00ef5873b22eb4faf2df9e4dcbaab3c9e",
       "india_market_scan.py": "707cfd551378cc7db1add8ae510cff6507a856fe3b062fb677ca7f3658a02c8f",
       "india_momentum.py": "69d235fcc19d2a43bc9c6e34c13072d2667194d40bab845c9da1d2366e1e99d6",
       "momentum_improvements.py": "d84573b088b65693d7523bc0c2f88faabe5183ea94e9f16720cf091fc8b73257",
