@@ -520,14 +520,25 @@ still dated 6 November, the first hypothetical fill is Monday 9 November at
 the next valid open; the runner persists the actual verified date and never
 backdates a fill.
 
-Daily execution, normally at **19:00 IST**:
+Daily execution, normally at **19:00 IST**, through the operational guard
+also used by the session automation:
 
 ```powershell
-.\.venv\Scripts\python.exe -B .\honest-test\india_forward_paper.py
+.\.venv\Scripts\python.exe -B .\honest-test\india_forward_v2_guard.py
 ```
 
-The already configured daily session automation invokes this command.
-It checks [NSE's official cash-market holiday API](https://www.nseindia.com/api/holiday-master?type=trading),
+When a completed NSE session's official bhavcopy, or the provider close for
+NIFTYBEES/held/pending names, isn't published yet, the guard returns
+`waiting_for_data` with exit 0 and writes nothing (it opens the ledger
+read-only). In every other case it delegates to the frozen runner unchanged,
+so real errors still exit non-zero. The guard isn't part of the frozen
+`code_sources`; the V2 (and V4) config/code hashes are unchanged and no new
+version was needed. Readiness probes don't write data caches or calendar
+snapshots either. The runner records only the current session, not backfills.
+There is no V2 row for 10 Nov 2026: NSE's official calendar lists that date as
+Diwali-Balipratipada, a trading holiday, not a missing trading session.
+
+The frozen runner itself checks [NSE's official cash-market holiday API](https://www.nseindia.com/api/holiday-master?type=trading),
 keeps hashed daily calendar snapshots, skips non-session/incomplete dates,
 refreshes the batched NSE scan and Yahoo histories on completed trading days,
 then atomically updates all three accounts. Unknown holiday-year coverage
