@@ -808,6 +808,8 @@ def run(now=None):
             db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
             db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
             processed.append((record, bundle))
+        base.finalize_new_orders(db, state, [item[0] for item in processed], now,
+                                 lambda day, saved: fill_session(day, saved, holidays), state.get("decisions"))
         db.commit()  # One transaction: the write lock is held for the whole catch-up (no interleaved runner).
         if processed:
             base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))

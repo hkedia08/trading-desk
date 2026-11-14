@@ -691,6 +691,34 @@ def session_bundle(as_of, day, state, holidays, live):
     return bundle
 
 
+def finalize_new_orders(db, state, records, now, fill_date, decisions=None):
+    """Stamp orders created in this run at commit time and give them the first open after that (no backdating).
+
+    Called immediately before the run's single commit, so an order can never fill at an open that began
+    before it was durably saved.
+    """
+    pending = state.get("pending")
+    signal_days = {record["date"] for record in records}
+    if not pending or pending.get("signal_date") not in signal_days:
+        return
+    saved = max(now, datetime.now(timezone.utc))
+    before = pending.get("fill_date")
+    pending["created_at_ist"] = saved.astimezone(scan.IST).isoformat()
+    fill = fill_date(pd.Timestamp(pending["signal_date"]).date(), saved)
+    pending["fill_date"] = str(fill) if fill else None
+    for decision in decisions or []:
+        if decision.get("signal_date") == pending["signal_date"]:
+            decision["fill_date"] = pending["fill_date"]
+    for record in records:
+        if (record.get("pending") or {}).get("signal_date") == pending["signal_date"]:
+            record["pending"] = pending
+            if record["date"] == pending["signal_date"] and pending["fill_date"] != before:
+                record["issues"].append(f"Order timestamp finalized at commit {pending['created_at_ist']}; "
+                                        f"fills at the {pending['fill_date']} open.")
+            db.execute("UPDATE days SET json=? WHERE date=?", (json.dumps(record, allow_nan=False), record["date"]))
+    db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc)
     active = json.loads((OUTPUT / "active.json").read_text())
@@ -743,6 +771,7 @@ def run(now=None):
             db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
             db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
             processed.append(record)
+        finalize_new_orders(db, state, processed, now, lambda day, saved: first_open_after(day, saved, holidays))
         db.commit()  # One transaction: the write lock is held for the whole catch-up (no interleaved runner).
         if processed:
             atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
