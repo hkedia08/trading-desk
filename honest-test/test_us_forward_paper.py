@@ -303,6 +303,6 @@ def test_us_catch_up_waits_on_incomplete_session(tmp_path, monkeypatch):
 def test_us_pinned_amendment_matches_the_frozen_ledger():
     active = json.loads((forward.OUTPUT / "active.json").read_text())
     manifest = json.loads((forward.OUTPUT / "versions" / active["version"] / "manifest.json").read_text())
-    _, hashes = forward.fingerprint(manifest["config"], forward.code_sources())
+    digest, hashes = forward.fingerprint(manifest["config"], forward.code_sources())
     assert hashes == forward.accepted_record(manifest)["code_sha256"] or \
-        forward.pending_amendment(manifest, active["version"], hashes) is not None
+        forward.pending_amendment(manifest, active["version"], hashes, digest) is not None

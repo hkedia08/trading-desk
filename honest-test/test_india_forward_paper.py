@@ -370,9 +370,9 @@ def test_pinned_amendment_matches_the_frozen_v2_ledger_and_is_recorded_once(tmp_
     active = json.loads((forward.ROOT / "india-forward" / "active.json").read_text())
     manifest = json.loads((forward.ROOT / "india-forward" / "versions" / active["version"] / "manifest.json")
                           .read_text())
-    _, hashes = forward.fingerprint(manifest["config"], forward.code_sources())
+    digest, hashes = forward.fingerprint(manifest["config"], forward.code_sources())
     accepted = forward.accepted_record(manifest)["code_sha256"]
-    assert hashes == accepted or forward.pending_amendment(manifest, active["version"], hashes) is not None
+    assert hashes == accepted or forward.pending_amendment(manifest, active["version"], hashes, digest) is not None
     directory, _, _ = catch_up_ledger(tmp_path, monkeypatch)
     stored = json.loads((directory / "manifest.json").read_text())
     stored["code_sha256"] = {**stored["code_sha256"], "india_forward_paper.py": "0" * 64}
@@ -381,6 +381,15 @@ def test_pinned_amendment_matches_the_frozen_v2_ledger_and_is_recorded_once(tmp_
     entry = {"id": 1, "version": "test", "changed_files": ["india_forward_paper.py"],
              "from_code_sha256": {"india_forward_paper.py": "0" * 64}}
     monkeypatch.setattr(forward, "AMENDMENTS", (entry,))
+    pins = tmp_path / "pins.json"
+    monkeypatch.setattr(forward, "AMENDMENT_PINS", pins)
+    with pytest.raises(ValueError, match="Frozen code/config changed"):
+        forward.run(timestamp("2026-11-28T09:00:00"))  # approved file set but no pinned destination
+    digest, hashes = forward.fingerprint(stored["config"], forward.code_sources())
+    pins.write_text(json.dumps({"test/1": {"sha256_config_and_code": "e" * 64, "code_sha256": hashes}}))
+    with pytest.raises(ValueError, match="Frozen code/config changed"):
+        forward.run(timestamp("2026-11-28T09:30:00"))  # destination differs from the pin
+    pins.write_text(json.dumps({"test/1": {"sha256_config_and_code": digest, "code_sha256": hashes}}))
     assert forward.run(timestamp("2026-11-28T10:00:00"))["amendment_recorded"] == 1
     assert "amendment_recorded" not in forward.run(timestamp("2026-11-28T11:00:00"))
     recorded = json.loads((directory / "manifest.json").read_text())
@@ -391,3 +400,21 @@ def test_pinned_amendment_matches_the_frozen_v2_ledger_and_is_recorded_once(tmp_
     (directory / "manifest.json").write_text(json.dumps(recorded))
     with pytest.raises(ValueError, match="Frozen code/config changed"):
         forward.run(timestamp("2026-11-28T12:00:00"))
+
+
+def test_catch_up_signal_older_than_fifteen_sessions_still_gets_a_future_open():
+    assert forward.first_open_after(date(2026, 11, 30), timestamp("2026-12-28T10:00:00"), HOLIDAYS) == date(2026, 12, 29)
+    assert forward.first_open_after(date(2026, 11, 30), timestamp("2026-12-01T09:00:00"), HOLIDAYS) == date(2026, 12, 1)
+    assert forward.first_open_after(date(2026, 11, 30), timestamp("2026-11-30T19:00:00"), HOLIDAYS) == date(2026, 12, 1)
+
+
+def test_missing_niftybees_session_waits_instead_of_failing(tmp_path, monkeypatch):
+    directory, _, refetched = catch_up_ledger(tmp_path, monkeypatch)
+
+    def missing(*args):
+        raise ValueError("NIFTYBEES is missing the official completed session 2026-11-27.")
+
+    monkeypatch.setattr(forward, "data_bundle", missing)
+    outcome = forward.run(timestamp("2026-11-27T19:00:00"))
+    assert outcome["status"] == "waiting_for_data" and refetched == ["NIFTYBEES.NS"]
+    assert ledger_days(directory) == []

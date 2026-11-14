@@ -226,7 +226,7 @@ def fill_session(signal_date, now, holidays):
     Returns None when that session lies in a year the official calendar does not cover yet (December
     signals); the fill date is then resolved by the first run whose calendar covers the new year.
     """
-    candidate = signal_date
+    candidate = max(signal_date, now.astimezone(scan.IST).date() - timedelta(days=1))
     for _ in range(15):
         try:
             candidate = base.next_session(candidate, holidays)
@@ -385,7 +385,7 @@ def data_bundle(now, session, required_symbols=(), holidays=None):
     if holidays:
         calendar = calendar[~calendar.isin([pd.Timestamp(day) for day in holidays if str(day) not in base.SPECIAL])]
     if decision_date not in calendar:
-        raise ValueError(f"NIFTYBEES is missing the official completed session {decision_date.date()}.")
+        raise DataNotReady(f"NIFTYBEES is missing the official completed session {decision_date.date()}.")
     adjusted = pd.DataFrame({symbol: frame.AdjustedClose.reindex(calendar) for symbol, frame in histories.items()})
     raw = pd.DataFrame({symbol: frame.Close.reindex(calendar) for symbol, frame in histories.items()})
     volume = pd.DataFrame({symbol: frame.Volume.reindex(calendar) for symbol, frame in histories.items()})
@@ -728,7 +728,10 @@ def verify_code(directory, version, manifest):
     for entry in AMENDMENTS:
         if (entry["id"] == len(recorded) + 1 and entry["version"] == version and set(hashes) == set(previous)
                 and changed == set(entry["changed_files"])
-                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())
+                and (entry["id"] == 1 or ((pin := base.approved_pin(version, entry["id"])) is not None
+                                          and pin["sha256_config_and_code"] == digest
+                                          and pin["code_sha256"] == hashes))):
             folder = directory / "amendments" / str(entry["id"]) / "code"
             for name, body in sources.items():
                 folder.mkdir(parents=True, exist_ok=True)
@@ -804,11 +807,10 @@ def run(now=None):
             manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
             db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
             db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
-            db.commit()
-            base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
             processed.append((record, bundle))
-            db.execute("BEGIN IMMEDIATE")
-        db.commit()
+        db.commit()  # One transaction: the write lock is held for the whole catch-up (no interleaved runner).
+        if processed:
+            base.atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
         export(db, directory, manifest)
     if not processed:
         return {"status": "waiting_for_data", **waiting, "written": False, **extra}
