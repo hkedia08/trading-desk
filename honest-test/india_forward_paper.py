@@ -7,6 +7,8 @@ import csv
 import hashlib
 import io
 import json
+import re
+import shutil
 import sqlite3
 import sys
 import urllib.request
@@ -55,6 +57,30 @@ DESIGNS = {
     "failure_policy": "Non-required scan failures are reported but do not block. Required Yahoo failures attempt "
                       "NSE archive fallback; raw-only NSE history cannot replace adjusted total-return history.",
 }
+
+
+CATCH_UP_AS_OF = time(23, 59)
+MAX_MISSING_TOP_SHARE = 0.10
+# Approved post-freeze code amendments (operational only). Each may change only the listed files, starting from the
+# pinned hashes of the currently accepted code; run() records it once in the version manifest with archived code and
+# then accepts only the amended hashes. Frozen config, accounts, ledger rows and strategy parameters never change.
+AMENDMENTS = (
+    {"id": 1, "version": "v2-20261108T172659-0f688cf31e0a",
+     "approved": "2026-11-14, by the user via the coordinating chat",
+     "changed_files": ["india_forward_paper.py"],
+     "from_code_sha256": {"india_forward_paper.py":
+                          "ca44533c5a739e550f2c5795a00303026096f5ca56efa530a2012dace9d4978e"},
+     "reason": "A run that misses a completed session lost that session's row forever (marks were chained across the "
+               "gap) and a missed month-end signal day silently skipped that month's rebalance.",
+     "change": "Catch-up: each run processes every completed, unrecorded post-freeze session in date order, each with "
+               "data as of that session (official bhavcopies ending that day; Yahoo histories truncated to it; no "
+               "market scan). An order that existed before a missed session's open still fills at that open. A "
+               "month-end signal reached only by catch-up is computed from that close but saved now and fills at "
+               "the first open after it is saved (never a backdated fill). Any session whose bhavcopy, required "
+               "closes/opens, ETF closes on a signal day, or more than 10% of top-200 closes on a signal day are "
+               "missing returns waiting_for_data and stops (later sessions wait). Strategy rules, parameters, "
+               "accounts unchanged."},
+)
 
 
 def canonical(value):
@@ -204,8 +230,12 @@ def resolve_fetch_failures(histories, failures, required_symbols, fallback=nse_a
     return optional, fallback_attempts
 
 
-def data_bundle(now, required_symbols=(), holidays=None):
-    summary = scan.run(refresh=True, now=now, include_current_weekend=True)
+def data_bundle(now, required_symbols=(), holidays=None, catch_up=False):
+    if catch_up:
+        # Past session: no live market scan (it would mix in later data); everything below is truncated to `now`.
+        summary = {"catch_up": True, "failed_symbols": []}
+    else:
+        summary = scan.run(refresh=True, now=now, include_current_weekend=True)
     universe, _, _, sessions, provenance = scan.load_official(
         now, include_current_weekend=True, session_count=63)
     decision_date, official_adv63, top_symbols = official_liquidity(universe, sessions)
@@ -488,40 +518,225 @@ def freeze(now, new_version=False):
             "first_fill": state["pending"]["fill_date"], "issues": issues}
 
 
+class DataNotReady(Exception):
+    """A completed session's data is not (yet) complete; nothing is written for it or any later session."""
+
+
+def accepted_record(manifest):
+    """The code fingerprint currently accepted for a version: its last recorded amendment, else the freeze."""
+    recorded = manifest.get("amendments", [])
+    return recorded[-1] if recorded else manifest
+
+
+def pending_amendment(manifest, version, hashes, amendments=None):
+    """The single approved amendment matching the current code hashes, if any (pure; writes nothing)."""
+    accepted = accepted_record(manifest)
+    previous = accepted["code_sha256"]
+    changed = {name for name in hashes if hashes[name] != previous.get(name)} | (set(previous) - set(hashes))
+    for entry in AMENDMENTS if amendments is None else amendments:
+        if (entry["id"] == len(manifest.get("amendments", [])) + 1 and entry["version"] == version
+                and set(hashes) == set(previous) and changed == set(entry["changed_files"])
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+            return entry
+    return None
+
+
+def verify_code(directory, version, manifest):
+    """Accept the accepted code, or record one pinned approved amendment (code archived); otherwise refuse."""
+    sources = code_sources()
+    digest, hashes = fingerprint(manifest["config"], sources)
+    accepted = accepted_record(manifest)
+    if digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]:
+        return manifest, None
+    entry = pending_amendment(manifest, version, hashes)
+    if entry is None:
+        raise ValueError("Frozen code/config changed. Refusing this ledger; a separately authorized new version or "
+                         "a pinned, approved amendment is required.")
+    folder = directory / "amendments" / str(entry["id"]) / "code"
+    for name, body in sources.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(body)
+    record = {**entry, "recorded_at_ist": datetime.now(scan.IST).isoformat(), "sha256_config_and_code": digest,
+              "code_sha256": hashes, "previous_sha256_config_and_code": accepted["sha256_config_and_code"],
+              "config_unchanged": True, "archived_code": folder.relative_to(directory).as_posix()}
+    manifest = {**manifest, "amendments": [*manifest.get("amendments", []), record]}
+    atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
+    return manifest, record
+
+
+def completed_sessions_after(after, now, holidays):
+    """Official sessions strictly after ``after`` (ISO date) whose close is at or before ``now``, oldest first."""
+    last, day, out = now.astimezone(scan.IST).date(), pd.Timestamp(after).date() + timedelta(days=1), []
+    while day <= last:
+        hours = session_hours(day, holidays)
+        if hours and now >= datetime.combine(day, hours[1], scan.IST):
+            out.append(day)
+        day += timedelta(days=1)
+    return out
+
+
+def first_open_after(day, now, holidays):
+    """First session after ``day`` whose open is after ``now`` (catch-up orders never fill at a past open)."""
+    candidate = day
+    for _ in range(15):
+        candidate = next_session(candidate, holidays)
+        if now < datetime.combine(candidate, session_hours(candidate, holidays)[0], scan.IST):
+            return candidate
+    raise ValueError("No future verified session open in calendar.")
+
+
+LISTING_FILES = ("EQUITY_L.csv", "eq_etfseclist.csv")
+
+
+def seed_listing_snapshot(day):
+    """As-of listing files for a past session: that day's snapshot if saved, else a copy of the latest earlier one.
+
+    Never lets load_official download today's (later) listings into a past session's snapshot.
+    """
+    root, target = scan.CACHE / "official", scan.CACHE / "official" / str(day)
+    if all((target / name).exists() for name in LISTING_FILES):
+        return str(day)
+    earlier = sorted(path for path in root.iterdir() if path.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.name)
+                     and path.name < str(day) and all((path / name).exists() for name in LISTING_FILES)) \
+        if root.is_dir() else []
+    if not earlier:
+        raise DataNotReady(f"No official listing snapshot on or before {day}; refusing to use later listings.")
+    target.mkdir(parents=True, exist_ok=True)
+    for name in (*LISTING_FILES, "ind_nifty500list.csv"):
+        if (earlier[-1] / name).exists() and not (target / name).exists():
+            shutil.copyfile(earlier[-1] / name, target / name)
+    return earlier[-1].name
+
+
+def readiness(bundle, state, day, holidays):
+    """(missing symbols, reason) for a session; reason None when every needed close/open is present."""
+    date = pd.Timestamp(day)
+    pending = state.get("pending")
+    fills = bool(pending and pending["fill_date"] == str(day))
+    signal = month_end(day, holidays) or (not state.get("start_date") and not fills)
+
+    def usable(symbol, fields):
+        frame = bundle["histories"].get(symbol)
+        return (frame is not None and date in frame.index
+                and all(np.isfinite(frame.at[date, field]) and frame.at[date, field] > 0 for field in fields))
+
+    needed = {symbol: ("Close", "AdjustedClose") for account in state["accounts"].values()
+              for symbol in account["units"]}
+    needed["NIFTYBEES"] = ("Close", "AdjustedClose")
+    if fills:
+        needed.update({symbol: ("Close", "AdjustedClose", "AdjustedOpen")
+                       for weights in pending["weights"].values() for symbol in weights})
+    if signal:
+        needed.update({symbol: needed.get(symbol, ("Close", "AdjustedClose")) for symbol in model.ETFS})
+    missing = sorted(symbol for symbol, fields in needed.items() if not usable(symbol, fields))
+    if missing:
+        return missing, (f"No usable {day} provider bar for required {', '.join(missing[:5])} "
+                         f"({len(missing)} symbols).")
+    if signal:
+        top = list(bundle.get("stock_symbols", []))
+        absent = [symbol for symbol in top if not usable(symbol, ("Close", "AdjustedClose"))]
+        if len(absent) > MAX_MISSING_TOP_SHARE * max(len(top), 1):
+            return absent, (f"Signal day {day}: no provider close for {len(absent)}/{len(top)} liquidity candidates "
+                            f"(e.g. {', '.join(absent[:5])}).")
+    return [], None
+
+
+def session_bundle(as_of, day, state, holidays, live):
+    """As-of data for one completed session, re-fetching missing provider bars once; DataNotReady if incomplete."""
+    required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
+    if state["pending"]:
+        required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
+    listing = None if live else seed_listing_snapshot(day)
+    first = None
+    for attempt in (0, 1):
+        bundle = data_bundle(as_of, required, holidays, not live or attempt == 1)
+        first = first or bundle
+        if bundle["date"] != str(day):
+            raise DataNotReady(f"Official NSE bhavcopy for {day} not yet published (latest {bundle['date']}).")
+        missing, reason = readiness(bundle, state, day, holidays)
+        if reason is None:
+            break
+        if attempt == 0:
+            for symbol in missing:
+                try:
+                    scan.fetch_history(symbol + ".NS", refresh=True)
+                except (OSError, ValueError, KeyError, IndexError, TypeError):
+                    pass
+    else:
+        raise DataNotReady(reason)
+    bundle["scan"] = first["scan"]
+    if listing and listing != str(day):
+        bundle.setdefault("data_issues", {})["listing_snapshot_copied_from"] = listing
+    return bundle
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc)
     active = json.loads((OUTPUT / "active.json").read_text())
     directory = OUTPUT / "versions" / active["version"]
-    manifest = json.loads((directory / "manifest.json").read_text())
-    digest, hashes = fingerprint(manifest["config"], code_sources())
-    if digest != manifest["sha256_config_and_code"] or hashes != manifest["code_sha256"]:
-        raise ValueError("Frozen code/config changed. Refusing this ledger; a separately authorized new version is required.")
     holidays, _ = official_calendar(now)
     local = now.astimezone(scan.IST)
     hours = session_hours(local.date(), holidays)
-    if not hours or local.time() < hours[1]:
-        return {"status": "skip", "reason": "Non-trading day or session not completed.", "date": str(local.date())}
+    today_done = bool(hours) and local.time() >= hours[1]
     with connect(directory) as db:
         db.execute("BEGIN IMMEDIATE")
-        if db.execute("SELECT 1 FROM days WHERE date=?", (str(local.date()),)).fetchone():
-            export(db, directory, manifest)
-            return {"status": "already_recorded", "date": str(local.date())}
+        manifest, amendment = verify_code(directory, active["version"],
+                                          json.loads((directory / "manifest.json").read_text()))
+        extra = {"amendment_recorded": amendment["id"]} if amendment else {}
         state = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
-        if str(local.date()) <= state["freeze_date"]:
-            return {"status": "skip", "reason": "No pre-freeze or same-day backdating."}
-        required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
-        if state["pending"]:
-            required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
-        bundle = data_bundle(now, required, holidays)
-        state, record = advance(state, bundle, now, holidays)
-        manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
-        db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
-        db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+        sessions = completed_sessions_after(state.get("last_date") or state["freeze_date"], now, holidays)
+        if not sessions:
+            if not today_done:
+                return {"status": "skip", "reason": "Non-trading day or session not completed.",
+                        "date": str(local.date()), **extra}
+            if db.execute("SELECT 1 FROM days WHERE date=?", (str(local.date()),)).fetchone():
+                export(db, directory, manifest)
+                return {"status": "already_recorded", "date": str(local.date()), **extra}
+            return {"status": "skip", "reason": "No pre-freeze or same-day backdating.", **extra}
+        processed, waiting = [], None
+        for day in sessions:
+            live = today_done and day == local.date()
+            as_of = now if live else datetime.combine(day, CATCH_UP_AS_OF, scan.IST)
+            try:
+                bundle = session_bundle(as_of, day, state, holidays, live)
+            except DataNotReady as exc:
+                waiting = {"date": str(day), "reason": str(exc)}
+                break
+            before = state["pending"]
+            state, record = advance(state, bundle, as_of, holidays)
+            new = state["pending"] if state["pending"] and state["pending"]["signal_date"] == str(day) else None
+            if new and before and before["fill_date"] > str(day):
+                record["issues"].append(f"Unfilled targets from signal {before['signal_date']} superseded by this "
+                                        "newer signal (catch-up spanned two signal days).")
+            if not live:
+                saved = max(now, datetime.now(timezone.utc))
+                record["catch_up"] = {"as_of_ist": as_of.isoformat(), "recorded_at_ist": saved.astimezone(scan.IST)
+                                      .isoformat()}
+                if new:
+                    new["created_at_ist"] = saved.astimezone(scan.IST).isoformat()
+                    new["fill_date"] = str(first_open_after(day, saved, holidays))
+                    record["issues"].append(f"Catch-up signal from the {day} close; orders saved "
+                                            f"{new['created_at_ist']} fill at the {new['fill_date']} open "
+                                            "(never at a past open).")
+            manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
+            db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
+            db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+            db.commit()
+            atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
+            processed.append(record)
+            db.execute("BEGIN IMMEDIATE")
         db.commit()
-        atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
         export(db, directory, manifest)
-    return {"status": "updated", "date": record["date"], "issues": record["issues"],
-            "rebalance_day": record["rebalance_day"], "daily": record["daily"]}
+    if not processed:
+        return {"status": "waiting_for_data", **waiting, "written": False, **extra}
+    last = processed[-1]
+    outcome = {"status": "updated", "date": last["date"], "issues": last["issues"],
+               "rebalance_day": last["rebalance_day"], "daily": last["daily"], **extra}
+    if len(processed) > 1 or "catch_up" in last:
+        outcome["sessions_recorded"] = [record["date"] for record in processed]
+    if waiting:
+        outcome["waiting_for_data"] = waiting
+    return outcome
 
 
 if __name__ == "__main__":

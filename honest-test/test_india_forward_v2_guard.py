@@ -120,7 +120,9 @@ def test_guard_does_not_change_frozen_code_hashes():
     manifest = json.loads((forward.ROOT / "india-forward" / "versions" / active["version"]
                            / "manifest.json").read_text())
     digest, hashes = forward.fingerprint(manifest["config"], sources)
-    assert digest == manifest["sha256_config_and_code"] and hashes == manifest["code_sha256"]
+    accepted = forward.accepted_record(manifest)
+    assert (digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]) or \
+        forward.pending_amendment(manifest, active["version"], hashes) is not None
 
 
 @pytest.mark.parametrize("code", [403, 404, 429])

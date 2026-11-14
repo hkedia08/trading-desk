@@ -52,6 +52,21 @@ DESIGNS = {
     "risk": "Paper only; no proven edge, survivor/free-data bias; no tax, broker or live orders.",
 }
 ETF_SYMBOLS = [*model.ETF_RISK, "BIL"]
+# Approved post-freeze code amendments (operational only); see india_forward_paper.AMENDMENTS for the mechanism.
+AMENDMENTS = (
+    {"id": 1, "version": "20261108T181106-6633ad399979",
+     "approved": "2026-11-14, by the user via the coordinating chat",
+     "changed_files": ["us_forward_paper.py"],
+     "from_code_sha256": {"us_forward_paper.py": "c7f535c05427d83a2013adfcaf297a1da0190f5fb116a0f474fad73305daacf8"},
+     "reason": "A run that misses a completed U.S. session lost that session's row forever (marks were chained "
+               "across the gap) and a missed month-end signal day silently skipped that month's rebalance.",
+     "change": "Catch-up: each run processes every completed, unrecorded post-freeze session in date order, each "
+               "with adjusted histories and the liquidity universe truncated to that session. An order that existed "
+               "before a missed session's open still fills at that open. A month-end signal reached only by catch-up "
+               "is computed from that close but saved now and fills at the first U.S. open after it is saved (never "
+               "a backdated fill). A session whose SPY, held, filled-target or (signal day) ETF bars are missing "
+               "returns waiting_for_data and stops. Strategy rules, parameters, accounts unchanged."},
+)
 
 
 def canonical(value):
@@ -566,38 +581,160 @@ def freeze(new_version=False):
             "first_fill": state["pending"]["fill_date"], "issues": issues}
 
 
+class DataNotReady(Exception):
+    """A completed session's data is not (yet) complete; nothing is written for it or any later session."""
+
+
+def accepted_record(manifest):
+    recorded = manifest.get("amendments", [])
+    return recorded[-1] if recorded else manifest
+
+
+def pending_amendment(manifest, version, hashes, amendments=None):
+    previous = accepted_record(manifest)["code_sha256"]
+    changed = {name for name in hashes if hashes[name] != previous.get(name)} | (set(previous) - set(hashes))
+    for entry in AMENDMENTS if amendments is None else amendments:
+        if (entry["id"] == len(manifest.get("amendments", [])) + 1 and entry["version"] == version
+                and set(hashes) == set(previous) and changed == set(entry["changed_files"])
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+            return entry
+    return None
+
+
+def verify_code(directory, version, manifest):
+    sources = code_sources()
+    digest, hashes = fingerprint(manifest["config"], sources)
+    accepted = accepted_record(manifest)
+    if digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]:
+        return manifest, None
+    entry = pending_amendment(manifest, version, hashes)
+    if entry is None:
+        raise ValueError("Frozen config/code changed; separately authorized new ledgers or a pinned, approved "
+                         "amendment required.")
+    folder = directory / "amendments" / str(entry["id"]) / "code"
+    for name, body in sources.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(body)
+    record = {**entry, "recorded_at_ist": datetime.now(IST).isoformat(), "sha256_config_and_code": digest,
+              "code_sha256": hashes, "previous_sha256_config_and_code": accepted["sha256_config_and_code"],
+              "config_unchanged": True, "archived_code": folder.relative_to(directory).as_posix()}
+    manifest = {**manifest, "amendments": [*manifest.get("amendments", []), record]}
+    atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
+    return manifest, record
+
+
+def completed_sessions_after(state, now, calendar):
+    """Unrecorded completed post-freeze sessions, oldest first (U.S. exchange dates)."""
+    freeze_at = datetime.fromisoformat(state["freeze_at_ist"])
+    day = (pd.Timestamp(state["last_date"]).date() + timedelta(days=1) if state.get("last_date")
+           else freeze_at.astimezone(NY).date())
+    last, out = latest_completed(now, calendar), []
+    while day <= last:
+        session = hours(day, calendar)
+        if session and datetime.combine(day, session[0], NY) > freeze_at:
+            out.append(day)
+        day += timedelta(days=1)
+    return out
+
+
+def readiness(data, state, day, calendar):
+    cutoff = pd.Timestamp(day)
+    pending = state.get("pending")
+    fills = bool(pending and pending["fill_date"] == str(day))
+    needed = {symbol: ("AdjustedClose", "Close") for account in state["accounts"].values()
+              for symbol in account["units"]}
+    needed["SPY"] = ("AdjustedClose", "Close")
+    if fills:
+        needed.update({symbol: ("AdjustedClose", "Close", "AdjustedOpen")
+                       for weights in pending["weights"].values() for symbol in weights})
+    if is_month_end(day, calendar):
+        needed.update({symbol: needed.get(symbol, ("AdjustedClose", "Close")) for symbol in ETF_SYMBOLS})
+
+    def usable(symbol, fields):
+        frame = data["histories"].get(symbol)
+        return (frame is not None and cutoff in frame.index
+                and all(np.isfinite(frame.at[cutoff, field]) and frame.at[cutoff, field] > 0 for field in fields))
+
+    missing = sorted(symbol for symbol, fields in needed.items() if not usable(symbol, fields))
+    return (f"No usable {day} provider bar for {', '.join(missing[:5])} ({len(missing)} symbols)."
+            if missing else None)
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc)
     active = json.loads((OUTPUT / "active.json").read_text())
     directory = OUTPUT / "versions" / active["version"]
-    manifest = json.loads((directory / "manifest.json").read_text())
-    digest, hashes = fingerprint(manifest["config"], code_sources())
-    if digest != manifest["sha256_config_and_code"] or hashes != manifest["code_sha256"]:
-        raise ValueError("Frozen config/code changed; separately authorized new ledgers required.")
     calendar, _ = calendar_snapshot(now)
     cutoff = latest_completed(now, calendar)
     with connect(directory) as db:
         db.execute("BEGIN IMMEDIATE")
+        manifest, amendment = verify_code(directory, active["version"],
+                                          json.loads((directory / "manifest.json").read_text()))
+        extra = {"amendment_recorded": amendment["id"]} if amendment else {}
         state = json.loads(db.execute("SELECT json FROM state WHERE id=1").fetchone()[0])
         if datetime.combine(cutoff, hours(cutoff, calendar)[0], NY) <= datetime.fromisoformat(state["freeze_at_ist"]):
-            return {"status": "skip", "reason": "No completed post-freeze session.", "date": str(cutoff)}
-        if db.execute("SELECT 1 FROM days WHERE date=?", (str(cutoff),)).fetchone():
+            return {"status": "skip", "reason": "No completed post-freeze session.", "date": str(cutoff), **extra}
+        sessions = completed_sessions_after(state, now, calendar)
+        if not sessions:
             export(db, directory, manifest)
-            return {"status": "already_recorded", "date": str(cutoff)}
-        required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
-        if state["pending"]:
-            required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
-        initial_needs_new_target = (not state["start_date"] and
-                                   (not state["pending"] or state["pending"]["fill_date"] < str(cutoff)))
-        selection = initial_needs_new_target or is_month_end(cutoff, calendar)
-        data = bundle(now, pd.Timestamp(cutoff), selection, required)
-        state, record = advance(state, data, now, calendar)
-        db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
-        db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+            return {"status": "already_recorded", "date": str(cutoff), **extra}
+        processed, waiting = [], None
+        for day in sessions:
+            live = day == cutoff
+            close = datetime.combine(day, hours(day, calendar)[1], NY)
+            as_of = now if live else close + timedelta(minutes=1)
+            required = {symbol for account in state["accounts"].values() for symbol in account["units"]}
+            if state["pending"]:
+                required |= {symbol for weights in state["pending"]["weights"].values() for symbol in weights}
+            initial_needs_new_target = (not state["start_date"] and
+                                       (not state["pending"] or state["pending"]["fill_date"] < str(day)))
+            selection = initial_needs_new_target or is_month_end(day, calendar)
+            try:
+                try:
+                    data = bundle(now, pd.Timestamp(day), selection, required)
+                except ValueError as exc:
+                    if "SPY completed close unavailable" in str(exc):
+                        raise DataNotReady(f"{day}: {exc}") from exc
+                    raise
+                reason = readiness(data, state, day, calendar)
+                if reason:
+                    raise DataNotReady(reason)
+            except DataNotReady as exc:
+                waiting = {"date": str(day), "reason": str(exc)}
+                break
+            before = state["pending"]
+            state, record = advance(state, data, as_of, calendar)
+            new = state["pending"] if state["pending"] and state["pending"]["signal_date"] == str(day) else None
+            if new and before and before["fill_date"] > str(day):
+                record["issues"].append(f"Unfilled targets from signal {before['signal_date']} superseded by this "
+                                        "newer signal (catch-up spanned two signal days).")
+            if not live:
+                saved = max(now, datetime.now(timezone.utc))
+                record["catch_up"] = {"as_of_ist": as_of.astimezone(IST).isoformat(),
+                                      "recorded_at_ist": saved.astimezone(IST).isoformat()}
+                if new:
+                    new["created_at_ist"] = saved.astimezone(IST).isoformat()
+                    new["fill_date"] = str(future_open(saved, calendar))
+                    record["issues"].append(f"Catch-up signal from the {day} close; targets saved "
+                                            f"{new['created_at_ist']} fill at the {new['fill_date']} U.S. open "
+                                            "(never at a past open).")
+            db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
+            db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
+            db.commit()
+            processed.append(record)
+            db.execute("BEGIN IMMEDIATE")
         db.commit()
         export(db, directory, manifest)
-    return {"status": "updated", "date": record["date"], "issues": record["issues"],
-            "rebalance_day": record["rebalance_day"], "daily": record["daily"]}
+    if not processed:
+        return {"status": "waiting_for_data", **waiting, "written": False, **extra}
+    last = processed[-1]
+    outcome = {"status": "updated", "date": last["date"], "issues": last["issues"],
+               "rebalance_day": last["rebalance_day"], "daily": last["daily"], **extra}
+    if len(processed) > 1 or "catch_up" in last:
+        outcome["sessions_recorded"] = [record["date"] for record in processed]
+    if waiting:
+        outcome["waiting_for_data"] = waiting
+    return outcome
 
 
 if __name__ == "__main__":
