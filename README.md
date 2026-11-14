@@ -213,6 +213,9 @@ benchmark into separate versioned INR10 lakh paper accounts, then records
 only future pre-signaled next-open fills and daily marks. Run it daily after
 close; the session automation is scheduled for 19:00 IST. Config/code hashes,
 idempotent ledgers and daily reports live in `honest-test\india-forward`.
+The automation runs V2 via `honest-test\india_forward_v2_guard.py`, which
+exits 0 with `waiting_for_data` (writing nothing) when the bhavcopy or
+provider closes aren't published yet; frozen hashes are unchanged.
 See the forward-test section in `honest-test\README.md` for initialization,
 calendar handling (including 8 November Muhurat), commands and limitations.
 
