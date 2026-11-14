@@ -522,21 +522,36 @@ class DataNotReady(Exception):
     """A completed session's data is not (yet) complete; nothing is written for it or any later session."""
 
 
+AMENDMENT_PINS = ROOT / "forward_amendment_pins.json"
+
+
+def approved_pin(version, entry_id):
+    """Exact approved destination fingerprint for an amendment (config+code digest and per-file code hashes).
+
+    Kept in a separate, reviewed JSON file because a source file cannot contain its own hash. Without a matching
+    pin an amendment is never accepted, so extra edits inside an approved file (or config edits) are refused.
+    """
+    pins = json.loads(AMENDMENT_PINS.read_text()) if AMENDMENT_PINS.exists() else {}
+    return pins.get(f"{version}/{entry_id}")
+
+
 def accepted_record(manifest):
     """The code fingerprint currently accepted for a version: its last recorded amendment, else the freeze."""
     recorded = manifest.get("amendments", [])
     return recorded[-1] if recorded else manifest
 
 
-def pending_amendment(manifest, version, hashes, amendments=None):
-    """The single approved amendment matching the current code hashes, if any (pure; writes nothing)."""
+def pending_amendment(manifest, version, hashes, digest, amendments=None):
+    """The single approved amendment whose pinned destination equals the current code, if any (pure)."""
     accepted = accepted_record(manifest)
     previous = accepted["code_sha256"]
     changed = {name for name in hashes if hashes[name] != previous.get(name)} | (set(previous) - set(hashes))
     for entry in AMENDMENTS if amendments is None else amendments:
         if (entry["id"] == len(manifest.get("amendments", [])) + 1 and entry["version"] == version
                 and set(hashes) == set(previous) and changed == set(entry["changed_files"])
-                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())
+                and (pin := approved_pin(version, entry["id"])) is not None
+                and pin["sha256_config_and_code"] == digest and pin["code_sha256"] == hashes):
             return entry
     return None
 
@@ -548,7 +563,7 @@ def verify_code(directory, version, manifest):
     accepted = accepted_record(manifest)
     if digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]:
         return manifest, None
-    entry = pending_amendment(manifest, version, hashes)
+    entry = pending_amendment(manifest, version, hashes, digest)
     if entry is None:
         raise ValueError("Frozen code/config changed. Refusing this ledger; a separately authorized new version or "
                          "a pinned, approved amendment is required.")
@@ -577,7 +592,7 @@ def completed_sessions_after(after, now, holidays):
 
 def first_open_after(day, now, holidays):
     """First session after ``day`` whose open is after ``now`` (catch-up orders never fill at a past open)."""
-    candidate = day
+    candidate = max(day, now.astimezone(scan.IST).date() - timedelta(days=1))
     for _ in range(15):
         candidate = next_session(candidate, holidays)
         if now < datetime.combine(candidate, session_hours(candidate, holidays)[0], scan.IST):
@@ -649,13 +664,19 @@ def session_bundle(as_of, day, state, holidays, live):
     listing = None if live else seed_listing_snapshot(day)
     first = None
     for attempt in (0, 1):
-        bundle = data_bundle(as_of, required, holidays, not live or attempt == 1)
-        first = first or bundle
-        if bundle["date"] != str(day):
-            raise DataNotReady(f"Official NSE bhavcopy for {day} not yet published (latest {bundle['date']}).")
-        missing, reason = readiness(bundle, state, day, holidays)
-        if reason is None:
-            break
+        try:
+            bundle = data_bundle(as_of, required, holidays, not live or attempt == 1)
+        except ValueError as exc:
+            if "NIFTYBEES is missing the official completed session" not in str(exc):
+                raise
+            missing, reason = ["NIFTYBEES"], str(exc)
+        else:
+            first = first or bundle
+            if bundle["date"] != str(day):
+                raise DataNotReady(f"Official NSE bhavcopy for {day} not yet published (latest {bundle['date']}).")
+            missing, reason = readiness(bundle, state, day, holidays)
+            if reason is None:
+                break
         if attempt == 0:
             for symbol in missing:
                 try:
@@ -721,11 +742,10 @@ def run(now=None):
             manifest.setdefault("data_issues_by_date", {})[record["date"]] = bundle.get("data_issues", {})
             db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
             db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
-            db.commit()
-            atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
             processed.append(record)
-            db.execute("BEGIN IMMEDIATE")
-        db.commit()
+        db.commit()  # One transaction: the write lock is held for the whole catch-up (no interleaved runner).
+        if processed:
+            atomic_text(directory / "manifest.json", json.dumps(manifest, indent=2))
         export(db, directory, manifest)
     if not processed:
         return {"status": "waiting_for_data", **waiting, "written": False, **extra}

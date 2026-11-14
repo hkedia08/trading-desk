@@ -443,3 +443,17 @@ def test_catch_up_over_month_end_records_every_session_and_saves_the_order_now(t
     assert final["decisions"][-1]["signal_date"] == "2026-11-30"
     assert v4.run(ist("2026-12-02T12:00:00"))["status"] == "already_recorded"
     assert calls.count("2026-11-26") == 1
+
+
+def test_old_catch_up_signal_fills_at_the_first_future_open_and_amendment_2_is_pinned():
+    assert v4.fill_session(date(2026, 11, 30), ist("2026-12-28T10:00:00"), HOLIDAYS) == date(2026, 12, 29)
+    if not (v4.ROOT / "india-forward-v4" / "active.json").exists():
+        pytest.skip("V4 ledger is not tracked in git; checked where the live ledger exists")
+    active = json.loads((v4.ROOT / "india-forward-v4" / "active.json").read_text())
+    manifest = json.loads((v4.ROOT / "india-forward-v4" / "versions" / active["version"] / "manifest.json")
+                          .read_text())
+    digest, hashes = v4.base.fingerprint(manifest["config"], v4.code_sources())
+    accepted = (manifest.get("amendments") or [manifest])[-1]
+    pin = v4.base.approved_pin(active["version"], 2)
+    assert hashes == accepted["code_sha256"] or (pin["sha256_config_and_code"] == digest
+                                                 and pin["code_sha256"] == hashes)

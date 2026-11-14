@@ -585,18 +585,33 @@ class DataNotReady(Exception):
     """A completed session's data is not (yet) complete; nothing is written for it or any later session."""
 
 
+AMENDMENT_PINS = ROOT / "forward_amendment_pins.json"
+
+
+def approved_pin(version, entry_id):
+    """Exact approved destination fingerprint for an amendment (config+code digest and per-file code hashes).
+
+    Kept in a separate, reviewed JSON file because a source file cannot contain its own hash. Without a matching
+    pin an amendment is never accepted, so extra edits inside an approved file (or config edits) are refused.
+    """
+    pins = json.loads(AMENDMENT_PINS.read_text()) if AMENDMENT_PINS.exists() else {}
+    return pins.get(f"{version}/{entry_id}")
+
+
 def accepted_record(manifest):
     recorded = manifest.get("amendments", [])
     return recorded[-1] if recorded else manifest
 
 
-def pending_amendment(manifest, version, hashes, amendments=None):
+def pending_amendment(manifest, version, hashes, digest, amendments=None):
     previous = accepted_record(manifest)["code_sha256"]
     changed = {name for name in hashes if hashes[name] != previous.get(name)} | (set(previous) - set(hashes))
     for entry in AMENDMENTS if amendments is None else amendments:
         if (entry["id"] == len(manifest.get("amendments", [])) + 1 and entry["version"] == version
                 and set(hashes) == set(previous) and changed == set(entry["changed_files"])
-                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())):
+                and all(previous.get(name) == value for name, value in entry["from_code_sha256"].items())
+                and (pin := approved_pin(version, entry["id"])) is not None
+                and pin["sha256_config_and_code"] == digest and pin["code_sha256"] == hashes):
             return entry
     return None
 
@@ -607,7 +622,7 @@ def verify_code(directory, version, manifest):
     accepted = accepted_record(manifest)
     if digest == accepted["sha256_config_and_code"] and hashes == accepted["code_sha256"]:
         return manifest, None
-    entry = pending_amendment(manifest, version, hashes)
+    entry = pending_amendment(manifest, version, hashes, digest)
     if entry is None:
         raise ValueError("Frozen config/code changed; separately authorized new ledgers or a pinned, approved "
                          "amendment required.")
@@ -720,10 +735,8 @@ def run(now=None):
                                             "(never at a past open).")
             db.execute("INSERT INTO days VALUES(?,?)", (record["date"], json.dumps(record, allow_nan=False)))
             db.execute("UPDATE state SET json=? WHERE id=1", (json.dumps(state, allow_nan=False),))
-            db.commit()
             processed.append(record)
-            db.execute("BEGIN IMMEDIATE")
-        db.commit()
+        db.commit()  # One transaction: the write lock is held for the whole catch-up (no interleaved runner).
         export(db, directory, manifest)
     if not processed:
         return {"status": "waiting_for_data", **waiting, "written": False, **extra}
