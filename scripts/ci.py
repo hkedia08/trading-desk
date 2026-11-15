@@ -1,15 +1,16 @@
 #!/usr/bin/env python
 """Local CI: lock check + ruff + mypy + pytest (same gates as .github/workflows/ci.yml).
 
+Research tests live in the separate research repository (its own scripts/ci.py).
+
 Usage: python scripts/ci.py [--install] [--fix] [--no-tests] [--cov]
 Exit code is non-zero if any gate fails. Runs every gate even after a failure.
---install first runs: pip install -c requirements.lock -e ".[dev,research,ui]" (the pinned, tested versions).
+--install first runs: pip install -c requirements.lock -e ".[dev,ui]" (the pinned, tested versions).
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import subprocess
 import sys
 import time
@@ -30,14 +31,14 @@ def run(name: str, cmd: list[str]) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--install", action="store_true",
-                    help="pip install -c requirements.lock -e .[dev,research,ui] into this interpreter first")
+                    help="pip install -c requirements.lock -e .[dev,ui] into this interpreter first")
     ap.add_argument("--fix", action="store_true", help="let ruff apply safe fixes")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("--cov", action="store_true", help="collect coverage (needs pytest-cov)")
     args = ap.parse_args()
     py = sys.executable
     if args.install and not run("install (pinned)", [py, "-m", "pip", "install", "--disable-pip-version-check",
-                                                      "-c", "requirements.lock", "-e", ".[dev,research,ui]"]):
+                                                      "-c", "requirements.lock", "-e", ".[dev,ui]"]):
         return 1
     paths = [p for p in LINT_PATHS if (ROOT / p).exists()]
     results = {
@@ -54,13 +55,6 @@ def main() -> int:
         if args.cov:
             cmd += ["--cov=trading_system", "--cov-report=term-missing:skip-covered"]
         results["pytest"] = run("pytest", cmd)
-        research = sorted(p.name for p in (ROOT / "honest-test").glob("test_*.py"))
-        if research and importlib.util.find_spec("backtesting") is not None:
-            results["research"] = run("research tests", [py, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                                                         "--rootdir", "honest-test",
-                                                         *[f"honest-test/{n}" for n in research]])
-        elif research:
-            print("\n=== research tests: SKIPPED (pip install backtesting to run honest-test/test_*.py)")
     print("\nSummary: " + ", ".join(f"{k}={'ok' if v else 'FAILED'}" for k, v in results.items()))
     return 0 if all(results.values()) else 1
 

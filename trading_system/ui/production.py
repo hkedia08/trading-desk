@@ -74,13 +74,12 @@ class UiConfig:
 
     @classmethod
     def from_settings(cls, settings: Any, *, research_dir: Path | None = None, refresh_seconds: int = 60) -> UiConfig:
-        home = Path(settings.paths.home).resolve()
         return cls(
             environment=settings.environment,
             mode=settings.mode.value,
             state_dir=Path(settings.paths.state_dir).resolve(),
             report_dir=Path(settings.paths.report_dir).resolve(),
-            research_dir=(research_dir or home / "honest-test").resolve(),
+            research_dir=(research_dir or settings.paths.research_dir).resolve(),
             markets=tuple(m.value for m in settings.markets),
             benchmarks=dict(settings.benchmarks),
             heartbeat_file=Path(settings.heartbeat_file).resolve(),

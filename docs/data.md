@@ -376,7 +376,7 @@ holdings that vanish get the official `delisted.xlsx` record. The Nasdaq Trader 
 website corporate actions, stock history) but wraps NSE's cookie-session website APIs and duplicates the
 official archives used here; not added as a dependency. NSEpy is broken and unused.
 
-**Research use.** `honest-test/survivorship_bias.py` re-runs the frozen India and U.S. stock-momentum rules
+**Research use.** `honest-test/survivorship_bias.py` (research repository) re-runs the frozen India and U.S. stock-momentum rules
 on these point-in-time universes to quantify survivorship bias (new research trials; see the research
 README).
 

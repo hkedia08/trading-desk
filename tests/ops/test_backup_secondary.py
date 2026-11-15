@@ -48,15 +48,16 @@ def _home(tmp_path: Path) -> Path:
     (state / "reference" / "http_cache" / "page.html").write_text("cached", encoding="utf-8")
     (home / "var" / "paper" / "logs").mkdir(parents=True)
     (home / "var" / "paper" / "logs" / "trading-system.jsonl").write_text("{}\n", encoding="utf-8")
+    research = tmp_path / "trading-research" / "honest-test"  # the research repo next to the checkout
     for ledger in ("india-forward", "us-forward"):
-        d = home / "honest-test" / ledger
+        d = research / ledger
         (d / "reports").mkdir(parents=True)
         (d / "ledger.csv").write_text("date,equity\n2026-11-06,1000000\n", encoding="utf-8")
         (d / "reports" / "summary.md").write_text("# ok\n", encoding="utf-8")
         (d / "__pycache__").mkdir()
         (d / "__pycache__" / "x.cpython-312.pyc").write_bytes(b"\0")
-    (home / "honest-test" / ".us-forward-cache").mkdir()
-    (home / "honest-test" / ".us-forward-cache" / "bars.parquet").write_bytes(b"cache")
+    (research / ".us-forward-cache").mkdir()
+    (research / ".us-forward-cache" / "bars.parquet").write_bytes(b"cache")
     (home / ".env").write_text("TS_SEC_CONTACT=Jane Doe jane@example.com\n", encoding="utf-8")
     return home
 
@@ -79,8 +80,8 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     manifest = verify_backup(res.secondary)
     files = set(manifest["files"])  # type: ignore[arg-type]
     assert {"var/paper/state/markets/IN/oms.sqlite", "var/paper/state/markets/IN/oms_audit.jsonl",
-            "var/paper/logs/trading-system.jsonl", "honest-test/india-forward/ledger.csv",
-            "honest-test/us-forward/reports/summary.md"} <= files
+            "var/paper/logs/trading-system.jsonl", "india-forward/ledger.csv",
+            "us-forward/reports/summary.md"} <= files  # research ledgers outside home: rooted at the folder name
     assert ".env" not in files  # secrets are never archived by default
     assert not [f for f in files if "cache" in f.lower() or f.endswith(".pyc")], files
 
@@ -90,9 +91,10 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     restored = sqlite3.connect(target / "var/paper/state/markets/IN/oms.sqlite")
     assert restored.execute("SELECT id FROM runs").fetchall() == [("daily-IN-1",)]
     restored.close()
-    for rel in ("honest-test/us-forward/ledger.csv", "var/paper/state/markets/IN/oms_audit.jsonl"):
-        assert hashlib.sha256((target / rel).read_bytes()).digest() == \
-            hashlib.sha256((home / rel).read_bytes()).digest()
+    research = tmp_path / "trading-research" / "honest-test"
+    audit = "var/paper/state/markets/IN/oms_audit.jsonl"
+    for rel, original in (("us-forward/ledger.csv", research / "us-forward" / "ledger.csv"), (audit, home / audit)):
+        assert hashlib.sha256((target / rel).read_bytes()).digest() == hashlib.sha256(original.read_bytes()).digest()
 
 
 def test_secondary_retention_and_disable(tmp_path: Path) -> None:
@@ -196,8 +198,20 @@ def test_default_secondary_is_in_the_user_profile_outside_the_repo(tmp_path: Pat
     settings = load_settings("paper", environ=base_env(tmp_path))
     assert settings.backup_secondary_dir == Path.home() / "TradingSystemBackups"
     assert not settings.backup_secondary_dir.is_relative_to(tmp_path)
-    assert [p.as_posix().split("/")[-2:] for p in settings.paths.backup_extra] == [
-        ["honest-test", "india-forward"], ["honest-test", "india-forward-v4"], ["honest-test", "us-forward"]]
+    research = (tmp_path / ".." / "trading-research" / "honest-test").resolve()  # sibling research repository
+    assert settings.paths.research_dir.resolve() == research
+    assert [p.resolve() for p in settings.paths.backup_extra] == [
+        research / "india-forward", research / "india-forward-v4", research / "us-forward"]
+
+
+def test_research_dir_is_configurable_and_used_by_the_dashboard(tmp_path: Path) -> None:
+    from trading_system.ui.production import UiConfig
+
+    elsewhere = tmp_path / "research" / "honest-test"
+    settings = load_settings("paper", environ=base_env(tmp_path, TS__PATHS__RESEARCH_DIR=str(elsewhere)))
+    assert settings.paths.research_dir == elsewhere
+    assert UiConfig.from_settings(settings).research_dir == elsewhere.resolve()
+    assert UiConfig.from_settings(settings, research_dir=tmp_path / "cli").research_dir == (tmp_path / "cli").resolve()
 
 
 def test_missing_home_directory_disables_the_copy_instead_of_failing(tmp_path: Path,

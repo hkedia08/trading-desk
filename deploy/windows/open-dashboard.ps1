@@ -5,7 +5,8 @@
 .DESCRIPTION
     - Uses the repository's .venv (same interpreter as the scheduled tasks) unless -PythonExe is given.
     - Sets TS_ENV (default paper) and TS_HOME (default: repository root) like run-task.ps1, so the
-      dashboard reads var\<env>\state and honest-test\ of this checkout.
+      dashboard reads var\<env>\state of this checkout and the research forward tests from [paths] research_dir
+      (default ..\trading-research\honest-test; shown as a dash when missing).
     - If a dashboard is already answering on the port it just opens the browser. If the port is held by a
       hung dashboard of this system (/healthz fails 3 times) it is stopped and restarted; any other
       program on the port is never touched (error instead).

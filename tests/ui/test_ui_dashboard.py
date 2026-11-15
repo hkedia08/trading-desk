@@ -238,6 +238,7 @@ def test_empty_state_everything_missing(tmp_path: Path) -> None:
             assert r.status_code == 200, path
             assert "page could not be built" not in r.text
         assert "No fills yet" in c.get("/orders").text
+        assert "research —" in c.get("/").text  # a missing research repository is shown as "—", never an error
     assert not (tmp_path / "state").exists(), "the dashboard must never create state directories"
 
 

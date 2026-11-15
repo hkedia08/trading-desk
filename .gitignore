@@ -12,13 +12,7 @@ __pycache__/
 .india-market-cache/
 .cache/
 *-data-cache/
-/honest-test/india-forward/calendars/
-/honest-test/india-forward/errors/
-/honest-test/india-forward-v4/calendars/
-/honest-test/india-forward-v4/errors/
-/honest-test/india-forward-v4/freeze.lock
-/honest-test/us-forward/calendars/
-/honest-test/us-forward/errors/
+*.egg-info/
 .coverage
 .coverage.*
 htmlcov/
@@ -44,8 +38,6 @@ id_ed25519
 *.sqlite-wal
 *.sqlite-shm
 
-# Independent third-party clone; retain its own Git history
-/backtesting.py/
 
 # Ops runtime state (ledgers, logs, reports, backups) - back up with 'python -m trading_system backup'
 /var/

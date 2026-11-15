@@ -32,8 +32,12 @@ deploy\windows\open-dashboard.ps1 -Install             # first time: pip install
 # Any OS, from the repository root (TS_HOME / TS_ENV / --env work as for every command)
 python -m pip install -c requirements.lock -e ".[ui]"
 python -m trading_system ui                    # opens the browser
-python -m trading_system ui --port 8790 --no-browser --refresh-seconds 30 --research-dir D:\honest-test
+python -m trading_system ui --port 8790 --no-browser --refresh-seconds 30 --research-dir D:\trading-research\honest-test
 ```
+
+The Research views read the separate research repository: `[paths] research_dir` (default
+`../trading-research/honest-test`, relative to the checkout; `TS__PATHS__RESEARCH_DIR` or `--research-dir`
+override). If the folder is missing the header shows `research —` and the research panels show empty states.
 
 Optional: keep it running (not registered automatically; run it yourself if you want it). The task starts
 the dashboard at logon, on resume from sleep and every 5 minutes as a watchdog: if `/healthz` does not
@@ -81,13 +85,13 @@ repeat visits 40–250 ms.
 
 | View | What it shows | Source (read-only) |
 |---|---|---|
-| **Desk** (`/`) | Per market (IN/US): equity, today's P&L, return since start, benchmark (NIFTYBEES/SPY) and excess return, drawdown, unrealised/realised P&L; limit gauges (gross exposure vs the drawdown-adjusted cap, largest single name vs its cap, cash vs the minimum buffer, drawdown vs the first de-risk level, daily loss vs its limit); equity vs benchmark, underwater chart and holdings treemap (size = weight, colour = unrealised P&L %, labels with ▲/▼); top-10 concentration and effective N. Order blotter with status chips, alerts, data-freshness (held prices vs the exchange's latest completed session), run feed timeline, maintenance job health grid, kill-switch state, and the three forward research ledgers as small multiples | broker/OMS DBs, `ops.sqlite`, `market_data.sqlite`, risk `state.json` + packaged `risk_<m>.toml`, `KILL_SWITCH.json`, `heartbeat.json`, `maintenance.json`, exchange calendars, `honest-test/` |
+| **Desk** (`/`) | Per market (IN/US): equity, today's P&L, return since start, benchmark (NIFTYBEES/SPY) and excess return, drawdown, unrealised/realised P&L; limit gauges (gross exposure vs the drawdown-adjusted cap, largest single name vs its cap, cash vs the minimum buffer, drawdown vs the first de-risk level, daily loss vs its limit); equity vs benchmark, underwater chart and holdings treemap (size = weight, colour = unrealised P&L %, labels with ▲/▼); top-10 concentration and effective N. Order blotter with status chips, alerts, data-freshness (held prices vs the exchange's latest completed session), run feed timeline, maintenance job health grid, kill-switch state, and the three forward research ledgers as small multiples | broker/OMS DBs, `ops.sqlite`, `market_data.sqlite`, risk `state.json` + packaged `risk_<m>.toml`, `KILL_SWITCH.json`, `heartbeat.json`, `maintenance.json`, exchange calendars, `[paths] research_dir` |
 | **Positions** | Sortable/filterable blotter: symbol, type, exposure group, strategy, qty, avg cost, last (+ date, source), market value, weight, unrealised amount and %, **days held** (calendar days since the fill that opened the position; "—" when no opening fill is recorded). Holdings treemap, sector/ETF exposure bars (U.S. stocks by GICS sector from the cached S&P 500 list; ETFs by what they track; NSE industry data is not cached, so India stocks are one group), top-1/5/10 weight, HHI and effective N | `paper_broker.sqlite` positions + marks, latest bars, OMS fills/orders, `reference/US/sp500/sp500-current.csv` |
 | **Orders & Trades** | Filters (market, strategy, status incl. *open*, side, date range, symbol/order id); status chart; pending next-open (MOO) orders with the session they fill at; per-order lifecycle timeline, risk decision and broker ids; fills with price, notional, fees (fee breakdown on hover) and realized P&L; reconciliation and EOD statements | `oms.sqlite` orders/order_events/fills/reconciliations, broker fills `fee_items`, risk `audit.jsonl`, `reports/statements/<M>/eod_*.json` |
 | **Performance** | Equity vs benchmark (rebased to 100), drawdown, monthly-returns heatmap, daily P&L, attribution by strategy and sleeve (ETF vs stock) | `ops.sqlite` equity series, bars, fills |
 | **Risk & Data** | Kill switch, limit usage bars (as on the Desk, plus positions and orders today), risk engine state, approvals/rejections/downsizes, skipped targets (e.g. whole-share skips), quality gate results, data-quality warnings, market-data cache coverage, source coverage of the latest data refresh, corporate actions under review, optional sources configured / not configured, kill-switch audit | risk `state.json`/`audit.jsonl`, packaged `risk_<m>.toml`, `steps` outputs, `events`, `market_data.sqlite`, `markets/<M>/corporate_action_review.json` |
 | **Runs & Alerts** | Run timeline (one mark per run, shape + colour = status; click to inspect), run history, duration chart, step timeline (Gantt) and outputs for any run, retries and data-pending runs, missed runs, maintenance job health grid, data sources per market, optional sources, alert/event log with severity filter | `ops.sqlite` runs/steps/events, `maintenance.json`, `missed_runs.json` |
-| **Research** | Small multiples of the forward paper tests — India V2, India **V4 test vs V0 control vs NIFTYBEES**, U.S. V2 — each rebased to 100 at its starting capital and labelled **SEPARATE RESEARCH LEDGERS**; per test: accounts vs benchmark, pending first fill, trades, latest report; earlier versions listed as **archived / superseded**. Backtests (`india-momentum`, `momentum-improvements`, `survivorship-bias`, `us-strategy-research` holdout), all marked **BACKTEST · HYPOTHETICAL** with caveats | `honest-test/*` (CSV/JSON/ledger.sqlite, read-only) |
+| **Research** | Small multiples of the forward paper tests — India V2, India **V4 test vs V0 control vs NIFTYBEES**, U.S. V2 — each rebased to 100 at its starting capital and labelled **SEPARATE RESEARCH LEDGERS**; per test: accounts vs benchmark, pending first fill, trades, latest report; earlier versions listed as **archived / superseded**. Backtests (`india-momentum`, `momentum-improvements`, `survivorship-bias`, `us-strategy-research` holdout), all marked **BACKTEST · HYPOTHETICAL** with caveats | `[paths] research_dir` = research repo `honest-test/*` (CSV/JSON/ledger.sqlite, read-only) |
 
 Empty states explain what will appear and when (e.g. "No fills yet — first fills are expected when
 the next run settles the 32 pending market-on-open orders"). If a database is locked or unreadable the
@@ -117,7 +121,7 @@ Rendered from **synthetic sample data** (test fixture, not the real account):
 ## Code
 
 `trading_system/ui/`: `readonly.py` (read-only SQLite/JSON/CSV access), `production.py` (paper system
-view models), `research.py` (honest-test view models), `pages.py` (per-page data), `cache.py`
+view models), `research.py` (research-repository view models), `pages.py` (per-page data), `cache.py`
 (in-memory fingerprint/TTL cache), `app.py` (FastAPI,
 GET-only, security headers), `server.py` (loopback-only launcher), `templates/` (Jinja2),
 `static/` (CSS, JS, vendored ECharts). The older static `report` dashboard and the optional Streamlit

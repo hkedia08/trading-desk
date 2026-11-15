@@ -107,7 +107,7 @@ class PathsConfig:
     report_dir: Path
     backup_dir: Path
     backup_extra: tuple[Path, ...]
-
+    research_dir: Path  # research repository's honest-test/ (read-only dashboard view; may be missing)
     @property
     def state_db(self) -> Path:
         return self.state_dir / "ops.sqlite"
@@ -474,6 +474,7 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             report_dir=_rel(paths["report_dir"], home),
             backup_dir=_rel(paths["backup_dir"], home),
             backup_extra=tuple(_rel(p, home) for p in paths.get("backup_extra", [])),
+            research_dir=_rel(paths.get("research_dir") or "../trading-research/honest-test", home),
         )
         lg = data["logging"]
         logging_cfg = LoggingConfig(

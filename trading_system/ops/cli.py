@@ -162,7 +162,8 @@ def build_parser() -> argparse.ArgumentParser:
     ui = sub.add_parser("ui", help="read-only local web dashboard on 127.0.0.1 (needs the [ui] extra)")
     ui.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
     ui.add_argument("--no-browser", action="store_true", help="do not open a browser window")
-    ui.add_argument("--research-dir", type=Path, help="honest-test directory (default: <home>/honest-test)")
+    ui.add_argument("--research-dir", type=Path,
+                    help="research honest-test directory (default: [paths] research_dir, the research repository)")
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
 
     from trading_system.secrets import SECRETS

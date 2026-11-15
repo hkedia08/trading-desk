@@ -19,6 +19,6 @@ ruff>=0.6
 mypy>=1.10
 pre-commit>=3.7
 
-# Research tests (honest-test/test_*.py)
+# Research extra (used by the separate research repository's venv)
 backtesting>=0.6
 lightgbm>=4.0

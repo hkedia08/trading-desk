@@ -2,7 +2,7 @@
 
 A paper-first, production-grade personal trading system for Indian (NSE) and U.S. equities/ETFs.
 It runs the frozen research strategies as **separate paper accounts** (the research forward ledgers
-in `honest-test/` are never touched), with real free market data, a risk engine, an order management
+in the separate research repository are never touched), with real free market data, a risk engine, an order management
 system, a local paper broker, scheduling, alerting and dashboards.
 
 > **Paper only.** LIVE trading is not wired in this build: no packaged configuration or factory path
@@ -15,13 +15,13 @@ system, a local paper broker, scheduling, alerting and dashboards.
 `trading_system/core` owns the shared immutable models and structural protocols (standard library
 only; market-data frames have a date index and `open, high, low, close, adj_close, volume`; order
 timestamps are timezone-aware). These contracts do not authorize live trading. Keep frozen research
-ledger contents and strategy versions in `honest-test/` unchanged.
+ledger contents and strategy versions in the research repository (`../trading-research/honest-test/`) unchanged.
 
 | Package | Responsibility | Docs |
 |---|---|---|
 | `trading_system/core` | Frozen contracts: `Instrument`, `Order`, `Fill`, `AccountSnapshot`, `TargetWeight`, `RiskDecision`; protocols `MarketDataProvider`, `Broker`, `RiskEngine`, `Strategy` | — |
 | `trading_system/data` | Free data providers (official-first NSE bhavcopy adjusted from verified actions, Yahoo, Nasdaq; optional keyed Tiingo / Alpaca market data), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine with cross-checks, universes; free reference data (NSE delisted list + bhavcopy archives -> point-in-time universe, BSE corporate actions, Nifty TRI, S&P 500 PIT membership, SEC EDGAR fundamentals/delistings, NSE XBRL quarterly financials) | [data.md](data.md) |
-| `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners | [strategies.md](strategies.md) |
+| `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners (in the research repository) | [strategies.md](strategies.md) |
 | `trading_system/oms` | Planner (targets → orders), order state machine, idempotency, risk forwarding, ledger, reconciliation, EOD statements | [broker.md](broker.md) |
 | `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), `DhanBroker` (DhanHQ sandbox / dry-run), `KiteBroker` (dry-run), `AlpacaBroker` (paper), `IBKRBroker` (paper via IB Gateway), audit log, rate limiters | [broker.md](broker.md) |
 | `trading_system/risk` | `DefaultRiskEngine` (pre-trade + portfolio controls, latching kill switch, hash-chained audit), LRS tracker | [risk.md](risk.md) |
@@ -29,7 +29,7 @@ ledger contents and strategy versions in `honest-test/` unchanged.
 | `trading_system/ui` | Read-only local web dashboard (`python -m trading_system ui`, 127.0.0.1, GET-only, `mode=ro` SQLite) | [ui.md](ui.md) |
 | `trading_system/app` | **Integration**: `components_factory` wiring everything per market; packaged app/risk configs; maintenance jobs | this file |
 | `trading_system/live_guard.py` | The single LIVE confirmation secret (`TS_LIVE_CONFIRM`) | — |
-| `honest-test/` | Research, backtests and the **frozen** forward paper ledgers (read-only for the system) | `honest-test/README.md` |
+| research repository (`C:\Users\harshkedia\Downloads\trading-research`) | Research, backtests and the **frozen** forward paper ledgers in its `honest-test/`; separate Git repo and venv; production never imports it (the dashboard reads `[paths] research_dir`, backups include `paths.backup_extra`) | its `README.md` |
 
 ## System diagram
 
@@ -187,7 +187,7 @@ checklist below.
 | Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
 | Off-machine backups (OneDrive/NAS) of `var/backups` | Two local copies: `var/backups` + `[backup] secondary_dir` (point it at a second drive) |
 | Corporate actions beyond splits/bonuses/cash dividends (rights, spin-offs, mergers) | Detected on holdings (BSE, SEC filings) by `corporate_action_watch`: the holding is frozen, alerted and listed on the dashboard for manual review (`review-actions resolve`); their terms are never booked automatically |
-| Survivorship bias in universes (current listings only) | Production still ranks current listings. Research now has point-in-time NSE (incl. delisted) and S&P 500 universes; bias quantified in `honest-test/survivorship-bias/`. U.S. delisted-stock prices still need a paid/signup source |
+| Survivorship bias in universes (current listings only) | Production still ranks current listings. Research now has point-in-time NSE (incl. delisted) and S&P 500 universes; bias quantified in the research repository's `honest-test/survivorship-bias/`. U.S. delisted-stock prices still need a paid/signup source |
 
 ## Compliance and tax notes (informational — verify with your broker and a CA)
 

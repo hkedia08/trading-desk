@@ -1,5 +1,0 @@
-date,nifty_close,nifty_change_percent,five_day_average,twenty_day_average,signal_at_close,paper_position_at_close,paper_equity_rs,paper_daily_change_rs,paper_return_from_week_start_percent
-2026-11-02,23440.8,1.68,22975.85,22757.95,No new signal,long,101653.17,1550.8,1.55
-2026-11-03,23810.85,1.58,23188.07,22820.71,No new signal,long,103133.37,1480.2,3.03
-2026-11-04,23960.6,0.63,23440.42,22879.93,No new signal,long,103732.37,599.0,3.63
-2026-11-05,24536.6,2.4,23760.39,22976.61,No new signal,long,106036.37,2304.0,5.93

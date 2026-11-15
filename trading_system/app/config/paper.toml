@@ -1,6 +1,6 @@
 # Packaged PAPER (and BACKTEST) application wiring. Override any key with a user TOML file
 # referenced by `pipeline.app_config` in the ops config (or TS__PIPELINE__APP_CONFIG).
-# Paper accounts are SEPARATE from the frozen research forward ledgers in honest-test/.
+# Paper accounts are SEPARATE from the frozen research forward ledgers in the separate research repository (../trading-research/honest-test/).
 #
 # Each market runs ONE paper account whose target portfolio is the allocation-weighted sum of
 # its sleeves (trading_system.strategies.SleeveAllocator). Rebalance: last session of each month
