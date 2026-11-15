@@ -58,7 +58,7 @@ Severity: **H** high, **M** medium, **L** low.
 | 19 | L | dup | Smaller duplicates: `_sha256_hex` (kite/dhan); `ZoneInfo("Asia/Kolkata")` ×4; the "previous session" lookup in `app/data` vs `app/factory` (different failure behaviour); six try/except "safe alert" wrappers; same-named `_decimal` parsers with different semantics. | Deferred. Low value or behaviour-relevant; listed for opportunistic cleanup. |
 | 20 | L | tests | Some identical helpers are copied across test files: `holdings_of` ×3, `ist` ×5, `Alerts` ×2, `Clock` ×2, `base_env` ×2, and near-identical `FakeTransport`/`CountingLimiter`/`make_order` in three broker tests. | **Fixed** for `holdings_of` (moved into `strategy_fixtures`). The rest are 2–7-line helpers in directories that share no module; left as is. |
 | 21 | L | logging | Loggers are named by hard-coded strings rather than `__name__` (all match except `ui/app.py`, which uses `"trading_system.ui"`). `ops/config.py` creates its logger inline. | Left as is: the names are consistent, and changing them could break log filters. |
-| 22 | L | repo hygiene | The repository root holds about 30 one-off research files: `check_nifty_*.py`, `demo.py`, CSV/JSON results. The README documents them. | Deferred. **Proposal P11**: move them under `research/`, and update the README. |
+| 22 | L | repo hygiene | The repository root holds about 30 one-off research files: `check_nifty_*.py`, `demo.py`, CSV/JSON results. The README documents them. | **Done (15 Nov 2026)**: moved with `honest-test/` and `all-index-month/` into the separate research repository `C:\Users\harshkedia\Downloads\trading-research` (history preserved). |
 | 23 | L | docs | `README.md` said the repository had no commits. | **Fixed**. |
 
 ### `honest-test/` (report only, no changes)
@@ -88,4 +88,4 @@ Severity: **H** high, **M** medium, **L** low.
 | P8 | Read risk configs with `utf-8-sig`. | Small behaviour change (accepts a BOM). |
 | P9 | `deploy/windows/common.ps1` with `Import-DotEnv`, dot-sourced by `run-task.ps1` and `open-dashboard.ps1`. | Deploy behaviour; needs a dashboard restart and testing. |
 | P10 | Delete the unreferenced public functions in finding 18. | Public API removal. |
-| P11 | Move the root research one-offs into `research/` and update the README. | Repository reorganisation; paths in docs change. |
+| P11 | ~~Move the root research one-offs into `research/` and update the README.~~ Done: research split into its own repository. | Repository reorganisation; paths in docs change. |

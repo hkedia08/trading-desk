@@ -444,8 +444,9 @@ tick (no separate task/timer); `backup` / `maintenance --job backup` run it now.
 
 **Contents:** `var/<env>/state` (OMS/broker/risk/ops ledgers, calendars,
 universes, reference data), `var/<env>/logs`, the alert log and
-`paths.backup_extra` (default: the frozen research forward ledgers
-`honest-test/india-forward`, `honest-test/india-forward-v4` and `honest-test/us-forward`). `<home>/.env` is
+`paths.backup_extra` (default: the frozen research forward ledgers in the separate research repository
+next to this checkout: `../trading-research/honest-test/india-forward`, `…/india-forward-v4` and
+`…/us-forward`; archived under `india-forward/`, `india-forward-v4/`, `us-forward/`). `<home>/.env` is
 **not** included unless `[backup] include_env_file = true`. Re-creatable caches (`__pycache__`,
 `.pytest_cache`, `*-cache`/`*_cache` directories, `*.pyc`, SQLite WAL/SHM,
 lock and temp files) are excluded.

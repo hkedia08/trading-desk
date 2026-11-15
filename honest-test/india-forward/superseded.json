@@ -1,8 +1,0 @@
-{
-  "20261107T152756-16d19d8bf6e3": {
-    "status": "superseded",
-    "superseded_by": "v2-20261108T172659-0f688cf31e0a",
-    "reason": "V1 aborted on non-required Yahoo history failures; no fills were recorded. V2 preserves the strategy and starts fresh accounts with the required-symbol failure policy.",
-    "superseded_at_ist": "2026-11-08T17:26:59.813399+05:30"
-  }
-}

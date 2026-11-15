@@ -1,19 +1,15 @@
-"""Deterministic synthetic market fixtures, a fake MarketDataProvider and research-runner adapters.
+"""Deterministic synthetic market fixtures and a fake MarketDataProvider (self-contained; no research imports).
 
-Research modules live in ``honest-test/`` (hyphenated, not a package).  They are imported read-only with
-bytecode writing disabled so nothing is written into the frozen research directory.
+Parity against the frozen research runners lives in the separate research repository (``tests/parity``),
+which keeps the research-adapter version of this module.
 """
 
 from __future__ import annotations
 
-import importlib
 import math
-import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
-from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -29,8 +25,6 @@ from trading_system.strategies.instruments import (
     us_instrument,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
-HONEST = ROOT / "honest-test"
 IST = ZoneInfo("Asia/Kolkata")
 NY = ZoneInfo("America/New_York")
 START = date(2024, 9, 2)
@@ -70,45 +64,21 @@ SHORT_START = date(2026, 1, 5)
 STALE_END = date(2026, 5, 20)
 
 
-# --------------------------------------------------------------------------- research import
-_research: SimpleNamespace | None = None
-
-
-def research() -> SimpleNamespace:
-    """Import the frozen research modules without writing bytecode into ``honest-test``."""
-    global _research
-    if _research is None:
-        if str(HONEST) not in sys.path:
-            sys.path.append(str(HONEST))
-        previous = sys.dont_write_bytecode
-        sys.dont_write_bytecode = True
-        try:
-            modules: dict[str, ModuleType] = {
-                name: importlib.import_module(name)
-                for name in ("india_momentum", "momentum_improvements", "momentum_portfolio",
-                             "india_forward_paper", "us_forward_paper")
-            }
-        finally:
-            sys.dont_write_bytecode = previous
-        _research = SimpleNamespace(
-            india=modules["india_momentum"], improvements=modules["momentum_improvements"],
-            portfolio=modules["momentum_portfolio"], india_forward=modules["india_forward_paper"],
-            us_forward=modules["us_forward_paper"],
-        )
-    return _research
-
-
 # --------------------------------------------------------------------------- calendars
+IN_SPECIAL_SESSIONS = {date(2026, 11, 8)}  # Sunday Muhurat session (NSE circular CMTR76941)
+
+
+def _days() -> Iterable[date]:
+    return (START + timedelta(days=offset) for offset in range((END - START).days + 1))
+
+
 def india_sessions() -> list[date]:
-    forward = research().india_forward
-    days = (START + timedelta(days=offset) for offset in range((END - START).days + 1))
-    return [day for day in days if forward.session_hours(day, IN_HOLIDAYS)]
+    return [day for day in _days()
+            if day in IN_SPECIAL_SESSIONS or (day.weekday() < 5 and day not in IN_HOLIDAYS)]
 
 
 def us_sessions() -> list[date]:
-    forward = research().us_forward
-    days = (START + timedelta(days=offset) for offset in range((END - START).days + 1))
-    return [day for day in days if forward.hours(day, US_CALENDAR)]
+    return [day for day in _days() if day.weekday() < 5 and str(day) not in US_CALENDAR["holidays"]]
 
 
 # --------------------------------------------------------------------------- fake provider
@@ -197,20 +167,6 @@ class Fixture:
     @property
     def stock_symbols(self) -> list[str]:
         return [item.symbol for item in self.stocks]
-
-    def research_histories(self, exclude: Iterable[str] = ()) -> dict[str, pd.DataFrame]:
-        """Research-style frames (Open, Close, AdjustedClose, Volume) for every symbol with data."""
-        skip = set(exclude)
-        return {
-            symbol: pd.DataFrame({"Open": frame["open"], "Close": frame["close"],
-                                  "AdjustedClose": frame["adj_close"], "Volume": frame["volume"]})
-            for symbol, frame in self.frames.items() if symbol not in skip
-        }
-
-    def month_ends(self, after: int = 260) -> list[date]:
-        """Month-end sessions with enough history, ending before the fixture's final month."""
-        positions = research().portfolio.monthly_signal_dates(pd.DatetimeIndex(self.sessions))
-        return [self.sessions[position] for position in positions if position >= after][:-2]
 
 
 def _stock_frames(rng: np.random.Generator, sessions: list[date], symbols: list[str], special: dict[str, str], *,
@@ -310,106 +266,5 @@ def us_fixture(*, stocks: int = 530, seed: int = 11, defensive_drift: float = 0.
                    {"USS003": quality_error("USS003", Market.US)})
 
 
-# --------------------------------------------------------------------------- research runners
-def research_india_pending(fixture: Fixture, signal: date, *, stock_symbols: Sequence[str],
-                           momentum_units: Iterable[str] = (), etf_units: Iterable[str] = (),
-                           initial: bool = False, exclude: Iterable[str] = (),
-                           capture: dict | None = None) -> tuple[dict, list[str]]:
-    """Call ``india_forward_paper.make_pending`` with a bundle assembled exactly like ``data_bundle``."""
-    r = research()
-    histories = fixture.research_histories(exclude)
-    when = pd.Timestamp(signal)
-    calendar = histories["NIFTYBEES"].dropna(subset=["Open", "Close"]).index
-    calendar = calendar[calendar <= when]
-    calendar = calendar[~calendar.isin([pd.Timestamp(day) for day in IN_HOLIDAYS
-                                        if str(day) not in r.india_forward.SPECIAL])]
-    adjusted = pd.DataFrame({symbol: frame.AdjustedClose.reindex(calendar) for symbol, frame in histories.items()})
-    raw = pd.DataFrame({symbol: frame.Close.reindex(calendar) for symbol, frame in histories.items()})
-    volume = pd.DataFrame({symbol: frame.Volume.reindex(calendar) for symbol, frame in histories.items()})
-    bundle = {"date": str(signal), "histories": histories, "features": r.india.features(adjusted, raw, volume),
-              "stock_symbols": list(stock_symbols)}
-    if capture is not None:
-        capture.update(bundle)
-    state = {"accounts": {
-        "stock_momentum": {"units": dict.fromkeys(momentum_units, 1.0)},
-        "etf_dual_momentum": {"units": dict.fromkeys(etf_units, 1.0)},
-        "NIFTYBEES_buy_hold": {"units": {}},
-    }}
-    now = datetime.combine(signal, time(19, 0), IST)
-    return r.india_forward.make_pending(state, bundle, now, IN_HOLIDAYS, initial=initial)
-
-
-def research_us_pending(fixture: Fixture, signal: date, *, core_units: Iterable[str] = (),
-                        etf_units: Iterable[str] = (), initial: bool = False,
-                        exclude: Iterable[str] = (), capture: dict | None = None) -> tuple[dict, list[str]]:
-    """Call ``us_forward_paper.pending_targets`` with data assembled exactly like ``us_forward_paper.bundle``."""
-    r = research()
-    cutoff = pd.Timestamp(signal)
-    skip = set(exclude)
-    stock_set = set(fixture.stock_symbols)
-    raw = {symbol: frame.loc[:cutoff] for symbol, frame in fixture.frames.items()
-           if symbol in stock_set and symbol not in skip and cutoff in frame.index}
-    prices = pd.DataFrame({symbol: frame.close for symbol, frame in raw.items()})
-    volumes = pd.DataFrame({symbol: frame.volume for symbol, frame in raw.items()})
-    adv = (prices * volumes).rolling(63, min_periods=63).mean()
-    selected = list(adv.loc[cutoff].loc[prices.loc[cutoff].ge(10) & adv.loc[cutoff].notna()]
-                    .sort_values(ascending=False, kind="stable").head(500).index)
-    core_units = list(core_units)
-    needed = sorted(set(r.us_forward.ETF_SYMBOLS) | set(core_units) | set(etf_units) | set(selected))
-    every = fixture.research_histories()
-    histories = {symbol: every[symbol].loc[:cutoff] for symbol in needed}
-    calendar = histories["SPY"].index
-    adjusted = pd.DataFrame({symbol: histories[symbol].AdjustedClose.reindex(calendar) for symbol in selected})
-    raw_prices = prices.reindex(index=calendar, columns=selected)
-    raw_volumes = volumes.reindex(index=calendar, columns=selected)
-    flags = pd.DataFrame(False, index=calendar, columns=selected)
-    refreshed = pd.DataFrame({symbol: histories[symbol].Close.reindex(calendar) for symbol in selected})
-    returns = refreshed.pct_change(fill_method=None)
-    flags |= returns.gt(.5) | returns.lt(-.6)
-    data = {"date": str(signal), "histories": histories,
-            "stock_features": r.improvements.stock_features(adjusted, raw_prices, raw_volumes, flags)}
-    if capture is not None:
-        capture.update(data)
-    state = {"accounts": {
-        "etf_dual_momentum": {"units": dict.fromkeys(etf_units, 1.0)},
-        "core80_satellite20": {"units": dict.fromkeys([*core_units, "SPY"], 1.0)},
-        "SPY_buy_hold": {"units": {}},
-    }}
-    now = datetime.combine(signal, time(18, 0), NY)
-    return r.us_forward.pending_targets(state, data, now, US_CALENDAR, initial=initial)
-
-
 def as_floats(targets: Iterable) -> dict[str, float]:
     return {target.instrument.symbol: float(target.weight) for target in targets}
-
-
-def assert_weights_equal(actual: dict[str, float], expected: dict[str, float], tolerance: float = 1e-9) -> None:
-    assert set(actual) == set(expected), (sorted(set(actual) - set(expected)), sorted(set(expected) - set(actual)))
-    for symbol, weight in expected.items():
-        assert abs(actual[symbol] - weight) <= tolerance, (symbol, actual[symbol], weight)
-
-
-def check_special_exclusions(fixture: Fixture, special: dict[str, str], rankings: dict[date, list[str]]) -> None:
-    """Every injected data defect keeps its symbol out of the momentum ranking while it should."""
-    count = len(fixture.sessions)
-    jump_day, split_day = fixture.sessions[count - 200], fixture.sessions[count - 260]
-    by_kind = {kind: symbol for symbol, kind in special.items()}
-    seen_before_jump = False
-    for signal, ranking in rankings.items():
-        ranked = set(ranking)
-        for kind in ("short", "low_price", "wild", "dq_fail"):
-            if kind in by_kind:
-                assert by_kind[kind] not in ranked, (signal, kind)
-        if "flat" in by_kind and signal >= fixture.sessions[count - 300 + 63]:
-            assert by_kind["flat"] not in ranked, signal
-        if signal >= jump_day:
-            assert by_kind["jump_up"] not in ranked, signal
-        else:
-            seen_before_jump |= by_kind["jump_up"] in ranked
-        if signal >= split_day:
-            assert by_kind["split"] not in ranked, signal
-        if signal >= GAP_DAY:
-            assert by_kind["gap"] not in ranked, signal
-        if signal > STALE_END:
-            assert by_kind["stale"] not in ranked, signal
-    assert seen_before_jump  # the jump filter, not a generic defect, removes it later

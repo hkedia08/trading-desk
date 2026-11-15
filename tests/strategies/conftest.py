@@ -5,12 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from strategy_fixtures import Fixture, india_fixture, research, us_fixture
-
-
-@pytest.fixture(scope="session")
-def honest() -> object:
-    return research()
+from strategy_fixtures import Fixture, india_fixture, us_fixture
 
 
 @pytest.fixture(scope="session")

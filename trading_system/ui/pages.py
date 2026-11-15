@@ -77,7 +77,7 @@ class Pages:
                 "environment": self.cfg.environment,
                 "mode": self.cfg.mode, "markets": list(self.cfg.markets), "now": self.prod.now().isoformat(),
                 "refresh_seconds": self.cfg.refresh_seconds, "state_dir": str(self.cfg.state_dir),
-                "research_dir": str(self.cfg.research_dir)}
+                "research_dir": str(self.cfg.research_dir) if self.cfg.research_dir.is_dir() else "—"}
 
     # ------------------------------------------------------------------ shared pieces
 

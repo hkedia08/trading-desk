@@ -1,11 +1,14 @@
-"""Rebalance cadence: month-end parity with the research calendars and the rebalance_due rules."""
+"""Rebalance cadence: month-end signals on the exchange calendars and the rebalance_due rules.
+
+Exact parity of these rules with the frozen research calendars is tested in the research repository.
+"""
 
 from __future__ import annotations
 
 from datetime import date
+from itertools import pairwise
 
-import pandas as pd
-from strategy_fixtures import IN_HOLIDAYS, US_CALENDAR, holdings_of
+from strategy_fixtures import holdings_of
 
 from trading_system.strategies import (
     BuyAndHoldStrategy,
@@ -20,22 +23,16 @@ from trading_system.strategies import (
 )
 
 
-def test_month_end_matches_research_india(india, honest):
-    checked = [day for day in india.sessions if day <= date(2026, 11, 30)]
-    for day in checked:
-        assert month_end_signal(day, india.sessions) == honest.india_forward.month_end(day, IN_HOLIDAYS), day
-    positions = honest.portfolio.monthly_signal_dates(pd.DatetimeIndex(india.sessions))
-    assert month_end_sessions(india.sessions) == [india.sessions[position] for position in positions]
+def test_month_end_is_last_session_of_each_month(india, us):
+    for sessions in (india.sessions, us.sessions):
+        following = dict(pairwise(sessions))
+        checked = [day for day in sessions if day <= date(2026, 11, 30)]
+        expected = [day for day in checked if following[day].month != day.month]
+        assert [day for day in checked if month_end_signal(day, sessions)] == expected
+        assert [day for day in month_end_sessions(sessions) if day <= date(2026, 11, 30)] == expected
     assert date(2026, 3, 30) in month_end_sessions(india.sessions)  # 2026-03-31 is a holiday
-    assert date(2026, 11, 8) in india.sessions  # research special Sunday session is honoured by the fixture
+    assert date(2026, 11, 8) in india.sessions  # the special Sunday (Muhurat) session is a session
     assert not month_end_signal(date(2026, 3, 31), india.sessions)  # holiday, not a session
-
-
-def test_month_end_matches_research_us(us, honest):
-    for day in (day for day in us.sessions if day <= date(2026, 11, 30)):
-        assert month_end_signal(day, us.sessions) == honest.us_forward.is_month_end(day, US_CALENDAR), day
-    positions = honest.portfolio.monthly_signal_dates(pd.DatetimeIndex(us.sessions))
-    assert month_end_sessions(us.sessions) == [us.sessions[position] for position in positions]
 
 
 def test_rebalance_due_only_on_month_end_when_holdings_present(india):

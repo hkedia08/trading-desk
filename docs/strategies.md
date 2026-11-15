@@ -1,11 +1,12 @@
 # Strategies (`trading_system/strategies`)
 
 > **Paper only. These strategies are research ports with no proven edge.** They reproduce the frozen
-> `honest-test/` forward-paper designs so the production pipeline can paper-trade them; nothing here is
+> `honest-test/` forward-paper designs (separate research repository, `../trading-research`) so the production pipeline can paper-trade them; nothing here is
 > evidence that they will make money. Survivorship/free-data bias, small samples and many prior trials
 > (see `honest-test/README.md`) apply unchanged.
 
-The package ports the research logic (it never imports `honest-test`; only tests do, to prove parity):
+The package ports the research logic (it never imports `honest-test`; the parity tests that do live in the research
+repository's `tests/parity`):
 
 | Research source | Port |
 |---|---|

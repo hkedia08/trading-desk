@@ -137,7 +137,7 @@ docker compose ps                      # scheduler health = `python -m trading_s
   `VOLUME /data`, `HEALTHCHECK` = `health --max-age-minutes 15`, default `CMD` = `scheduler`.
   Build context is the repo root, filtered by [`Dockerfile.dockerignore`](docker/Dockerfile.dockerignore)
   (allow-list: `pyproject.toml`, `README.md`, `trading_system/`), so `.git`, `.venv`, `var/`,
-  `honest-test/`, research CSV/JSON files and `.env` never enter the build. Requires BuildKit
+  research files and `.env` never enter the build. Requires BuildKit
   (default in current Docker).
 * **`scheduler`** – long-running loop (same tick logic: due market runs + maintenance jobs),
   `restart: unless-stopped`, read-only root fs + tmpfs `/tmp`, all capabilities dropped, data in the

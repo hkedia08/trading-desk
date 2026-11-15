@@ -1,4 +1,5 @@
-"""Read-only view models of the research artefacts in ``honest-test/``.
+"""Read-only view models of the research artefacts in the research repository's ``honest-test/``
+(``[paths] research_dir``; every view degrades to "missing" when the folder is absent).
 
 * Forward paper tests (``india-forward``, ``india-forward-v4``, ``us-forward``): the active version is shown
   live; superseded versions are listed as archived. Ledgers are only read.

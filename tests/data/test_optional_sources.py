@@ -100,45 +100,6 @@ def test_tiingo_request_budget() -> None:
 # ------------------------------------------------------------------ Alpaca market data
 
 
-def _survivorship() -> Any:
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "honest-test"))
-    import survivorship_bias
-
-    return survivorship_bias
-
-
-def test_survivorship_tiingo_fill_is_optional_capped_and_cached(tmp_path: Any) -> None:
-    sb = _survivorship()
-    histories, status = sb.tiingo_fill(["AAPL"], tmp_path, environ={})
-    assert histories == {} and status["status"] == "not configured" and status["requested"] == 0
-
-    def session() -> FakeSession:
-        return FakeSession({"daily/AAPL/prices": FakeResponse(200, json.dumps(tiingo_rows()).encode()),
-                            "daily/GONE/prices": FakeResponse(404, b'{"detail":"Error: Ticker not found"}'),
-                            "daily/MORE/prices": FakeResponse(200, json.dumps(tiingo_rows()).encode())})
-
-    first = session()
-    histories, status = sb.tiingo_fill(["AAPL", "GONE", "MORE"], tmp_path, cap=2, provider=tiingo(first))
-    assert sorted(histories) == ["AAPL"] and len(first.calls) == 2
-    assert (status["requested"], status["filled"], status["no_data"], status["deferred_by_cap"]) == (2, 1, 1, 1)
-    frame = histories["AAPL"]
-    assert list(frame.columns) == ["Open", "Close", "Volume", "AdjustedClose", "AdjustedOpen"]
-    assert frame.index[-1] == pd.Timestamp("2026-11-05")  # research END cutoff
-    assert frame.loc["2026-11-02", "Close"] == pytest.approx(100.0)  # split-adjusted like Yahoo Close
-    assert frame.loc["2026-11-02", "AdjustedOpen"] == pytest.approx(100.0 * 99.75 / 100.0)
-    second = session()
-    histories, status = sb.tiingo_fill(["AAPL", "GONE", "MORE"], tmp_path, cap=2, provider=tiingo(second))
-    assert sorted(histories) == ["AAPL", "MORE"] and len(second.calls) == 1  # only MORE was new
-    assert status["from_cache"] == 2 and status["no_data"] == 1
-    limited = FakeSession({"tiingo": FakeResponse(429, b"")})
-    histories, status = sb.tiingo_fill(["NEW1", "NEW2"], tmp_path, cap=5, provider=tiingo(limited))
-    assert histories == {} and status["stopped"] and status["deferred_by_cap"] == 2
-    assert not list(tmp_path.glob("NEW*"))  # a refusal is never cached as "no data"
-
-
 def test_store_backed_reads_only_its_own_corporate_actions(tmp_path: Any) -> None:
     from trading_system.data.providers.composite import StoreBackedProvider
     from trading_system.data.store import BarStore

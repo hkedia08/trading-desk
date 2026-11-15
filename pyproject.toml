@@ -23,7 +23,7 @@ yaml = ["PyYAML>=6"]          # YAML risk configs (TOML/JSON need nothing extra)
 keyring = ["keyring>=24"]
 dashboard = ["streamlit>=1.30"]
 ui = ["fastapi>=0.110", "uvicorn>=0.29", "Jinja2>=3.1"]  # read-only local web dashboard: python -m trading_system ui
-research = ["backtesting>=0.6", "lightgbm>=4.0"]  # honest-test research scripts/tests (backtesting is AGPL-3.0; research only)
+research = ["backtesting>=0.6", "lightgbm>=4.0"]  # for the separate research repo's venv (backtesting is AGPL-3.0; research only)
 ibkr = ["ib_async>=2.0.1,!=2.1.0"]  # IBKRBroker (PAPER only) via IB Gateway/TWS; 2.1.0 caps tzdata<2026 (conflicts with the lock)
 dev = [
     "pytest>=8",
@@ -64,7 +64,7 @@ filterwarnings = ["error::DeprecationWarning:trading_system.*"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["honest-test", "all-index-month", "backtesting.py", "var", "*.ipynb"]
+extend-exclude = ["var", "*.ipynb"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "DTZ",
@@ -96,7 +96,7 @@ allow-dict-calls-with-keyword-arguments = true  # dict(name=..., timeout=...) op
 [tool.mypy]
 python_version = "3.12"
 packages = ["trading_system"]
-exclude = ["^honest-test/", "^all-index-month/", "^var/"]
+exclude = ["^var/"]
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true

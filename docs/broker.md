@@ -85,7 +85,7 @@ values come from the single dated registry `trading_system/reference/rates.toml`
 `rate_staleness` job alerts (never edits) when a rate is overdue for re-verification or a source
 page changed. See [reference-rates.md](reference-rates.md).
 
-**India delivery (CNC), Zerodha schedule** - mirrors `honest-test/india_momentum.trade_cost`:
+**India delivery (CNC), Zerodha schedule** - mirrors the research repository's `honest-test/india_momentum.trade_cost`:
 zero brokerage; STT 0.1% buy and sell on stocks (rounded to the rupee as on contract notes),
 equity ETFs 0.001% sell only, gold/liquid/international ETFs none; stamp duty 0.015% buy;
 NSE transaction charge 0.00307% (BSE 0.00375%); SEBI INR10/crore; IPFT INR0.01/crore (NSE);
