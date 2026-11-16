@@ -49,13 +49,14 @@ def _home(tmp_path: Path) -> Path:
     (home / "var" / "paper" / "logs").mkdir(parents=True)
     (home / "var" / "paper" / "logs" / "trading-system.jsonl").write_text("{}\n", encoding="utf-8")
     research = tmp_path / "trading-research" / "honest-test"  # the research repo next to the checkout
-    for ledger in ("india-forward", "us-forward"):
+    for ledger in ("india-forward", "india-forward-lv", "us-forward"):
         d = research / ledger
         (d / "reports").mkdir(parents=True)
         (d / "ledger.csv").write_text("date,equity\n2026-11-06,1000000\n", encoding="utf-8")
         (d / "reports" / "summary.md").write_text("# ok\n", encoding="utf-8")
         (d / "__pycache__").mkdir()
         (d / "__pycache__" / "x.cpython-312.pyc").write_bytes(b"\0")
+    (research / "india-forward-lv" / "daily.lock").write_text("pid 1\n", encoding="utf-8")  # runner lock
     (research / ".us-forward-cache").mkdir()
     (research / ".us-forward-cache" / "bars.parquet").write_bytes(b"cache")
     (home / ".env").write_text("TS_SEC_CONTACT=Jane Doe jane@example.com\n", encoding="utf-8")
@@ -81,7 +82,9 @@ def test_backup_is_copied_verified_to_the_secondary_location_and_restores(tmp_pa
     files = set(manifest["files"])  # type: ignore[arg-type]
     assert {"var/paper/state/markets/IN/oms.sqlite", "var/paper/state/markets/IN/oms_audit.jsonl",
             "var/paper/logs/trading-system.jsonl", "india-forward/ledger.csv",
-            "us-forward/reports/summary.md"} <= files  # research ledgers outside home: rooted at the folder name
+            "us-forward/reports/summary.md", "india-forward-lv/ledger.csv",
+            "india-forward-lv/reports/summary.md"} <= files  # research ledgers outside home: rooted at the folder name
+    assert not [f for f in files if f.endswith(".lock")], files
     assert ".env" not in files  # secrets are never archived by default
     assert not [f for f in files if "cache" in f.lower() or f.endswith(".pyc")], files
 
@@ -201,7 +204,8 @@ def test_default_secondary_is_in_the_user_profile_outside_the_repo(tmp_path: Pat
     research = (tmp_path / ".." / "trading-research" / "honest-test").resolve()  # sibling research repository
     assert settings.paths.research_dir.resolve() == research
     assert [p.resolve() for p in settings.paths.backup_extra] == [
-        research / "india-forward", research / "india-forward-v4", research / "us-forward"]
+        research / "india-forward", research / "india-forward-v4", research / "india-forward-lv",
+        research / "us-forward"]
 
 
 def test_research_dir_is_configurable_and_used_by_the_dashboard(tmp_path: Path) -> None:

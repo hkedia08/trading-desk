@@ -172,6 +172,7 @@ def test_research_page_labels_v2_archived_v1_and_backtests(client: Any) -> None:
     fws = {f["spec"]["key"]: f for f in data["forward"]}
     assert fws["us-forward"]["exists"] is False  # absent in the fixture
     assert fws["india-forward-v4"]["exists"] is False
+    assert fws["india-forward-lv"]["exists"] is False
     assert data["charts"]["bt-india-momentum"]["backtest"] is True
 
 
@@ -640,3 +641,34 @@ def test_nse_sessions_follow_the_ist_date_not_the_utc_hour(env: dict[str, Any]) 
     assert prod.market_sessions()["IN"]["holiday"] == "weekend"
     now[0] = datetime(2026, 11, 8, 18, 40, tzinfo=UTC)  # Mon 00:10 IST, same UTC hour
     assert prod.market_sessions()["IN"]["holiday"] is None
+
+
+def test_lv_forward_ledger_card_shows_dashes_before_the_first_marked_day(env: dict[str, Any], client: Any) -> None:
+    fw = env["research"] / "india-forward-lv"
+    vdir = fw / "versions" / "lv-20261116T182517-abc"
+    vdir.mkdir(parents=True)
+    (fw / "active.json").write_text(json.dumps({"version": vdir.name}), encoding="utf-8")
+    (vdir / "manifest.json").write_text(json.dumps({"version": vdir.name, "sha256_config_and_code": "b" * 64,
+                                                    "config": {"version_label": "lv", "capital_inr_per_account":
+                                                               1000000}}), encoding="utf-8")
+    accounts = {n: {"cash": 1000000.0, "equity": 1000000.0, "high": 1000000.0, "units": {}, "marks": {}}
+                for n in ("lv_low_volatility", "v0_control", "NIFTYBEES_buy_hold")}
+    (vdir / "state.json").write_text(json.dumps({
+        "freeze_date": "2026-11-16", "start_date": None, "last_date": None, "accounts": accounts,
+        "pending": {"signal_date": "2026-11-16", "fill_date": "2026-11-17",
+                    "weights": {"lv_low_volatility": {"A": 0.5}}}}),
+        encoding="utf-8")
+    (vdir / "daily.csv").write_text("date,account,equity_inr\n", encoding="utf-8")
+    before = {p: p.stat().st_mtime_ns for p in fw.rglob("*") if p.is_file()}
+
+    fwd = {f["spec"]["key"]: f for f in client.get("/api/research").json()["forward"]}["india-forward-lv"]
+    assert fwd["label"] == "LV · current" and fwd["marked"] is False and not fwd["series"]
+    acct = {a["name"]: a for a in fwd["accounts"]}
+    assert set(acct) == {"lv_low_volatility", "v0_control", "NIFTYBEES_buy_hold"}
+    assert all(a["return"] is None and a["excess"] is None and a["drawdown"] is None for a in acct.values())
+    for path in ("/", "/research"):
+        html = client.get(path).text
+        card = html.split("India LV forward paper test (low volatility)")[1].split('<div class="sm">')[0]
+        assert "LV low-volatility factor" in card and "first fill at the 17 Nov 2026 open" in card, path
+        assert "0.00%" not in card and "—" in card, path
+    assert {p: p.stat().st_mtime_ns for p in fw.rglob("*") if p.is_file()} == before

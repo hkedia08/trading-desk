@@ -350,7 +350,8 @@ stderr. All alerts are also stored as events (dashboard) and in `alerts.jsonl`.
 `deploy\windows\open-dashboard.ps1`) serves a read-only console on
 <http://127.0.0.1:8787/>: overview, positions, order lifecycle and fills,
 performance vs benchmark, risk & data quality, runs & alerts, and the research
-forward tests/backtests. Auto-refresh 60 s, IST times, lakh/crore INR. It opens
+forward tests (India V2, V4, LV low-volatility and U.S. V2 ledgers from `[paths] research_dir`)
+and backtests. Auto-refresh 60 s, IST times, lakh/crore INR. It opens
 every database read-only, has GET routes only and binds 127.0.0.1, so it can never
 trade or touch the kill switch. Needs the `[ui]` extra
 (`pip install -c requirements.lock -e ".[ui]"`). Keep it running with
@@ -445,8 +446,9 @@ tick (no separate task/timer); `backup` / `maintenance --job backup` run it now.
 **Contents:** `var/<env>/state` (OMS/broker/risk/ops ledgers, calendars,
 universes, reference data), `var/<env>/logs`, the alert log and
 `paths.backup_extra` (default: the frozen research forward ledgers in the separate research repository
-next to this checkout: `../trading-research/honest-test/india-forward`, `…/india-forward-v4` and
-`…/us-forward`; archived under `india-forward/`, `india-forward-v4/`, `us-forward/`). `<home>/.env` is
+next to this checkout: `../trading-research/honest-test/india-forward`, `…/india-forward-v4`,
+`…/india-forward-lv` and `…/us-forward`; archived under `india-forward/`, `india-forward-v4/`,
+`india-forward-lv/`, `us-forward/`). `<home>/.env` is
 **not** included unless `[backup] include_env_file = true`. Re-creatable caches (`__pycache__`,
 `.pytest_cache`, `*-cache`/`*_cache` directories, `*.pyc`, SQLite WAL/SHM,
 lock and temp files) are excluded.
