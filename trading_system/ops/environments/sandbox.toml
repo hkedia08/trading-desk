@@ -3,6 +3,17 @@
 state_dir = "var/sandbox/state"
 log_dir = "var/sandbox/logs"
 report_dir = "var/sandbox/reports"
+# Own archive folder: retention (keep_last / max_archives) counts every archive in a folder, so sandbox backups
+# must never share var/backups with (and push out) the paper archives. The research ledgers are the paper
+# environment's to back up.
+backup_dir = "var/sandbox/backups"
+backup_extra = []
 
 [notifications]
 min_level = "INFO"
+
+# The sandbox usually runs as the paper environment's companion ([companion] environments = ["sandbox"] in
+# config.paper.toml): the same U.S. session, 10 minutes after the paper run (09:00 IST), so the sandbox tick
+# that follows the paper tick trades the session the paper account just traded. Catch-up: until 18:10 IST.
+[schedule.US]
+run_time = "09:10"

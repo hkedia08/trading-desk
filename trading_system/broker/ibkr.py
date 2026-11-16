@@ -314,6 +314,10 @@ def _gateway_listening(host: str, port: int, timeout: float = 1.0) -> bool:
 class IBKRBroker:
     """IBKR PAPER adapter implementing the :class:`~trading_system.core.interfaces.Broker` protocol."""
 
+    # IBKR moves cash without fills (FX revaluation of a non-USD base under ``convert_base``, dividends,
+    # withholding, interest): the OMS adopts it when positions agree (OrderManager.sync_ledger_cash).
+    ledger_cash_sync = True
+
     def __init__(
         self,
         *,

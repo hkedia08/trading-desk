@@ -312,6 +312,16 @@ class AlertManager:
                    body, run_id, {"session_date": str(session_date), "reason": reason,
                                   "retry_every": str(retry_every), "cutoff": str(cutoff)})
 
+    def broker_unavailable(self, *, market: str, run_id: str | None, session_date: Any, reason: str,
+                           cutoff: Any) -> None:
+        """A daily run skipped because its broker is unavailable: sent once per session, not per retry."""
+        body = (f"session: {session_date}\nreason: {reason}\n"
+                f"No orders were sent and nothing switched to another broker. The run is retried on every "
+                f"scheduler tick until {cutoff}; after that the session is not traded.")
+        self._emit("broker_unavailable", "WARNING", market, f"Run skipped: broker unavailable for session "
+                   f"{session_date}", body, run_id, {"session_date": str(session_date), "reason": reason,
+                                                     "cutoff": str(cutoff)})
+
     def reconcile_break(self, *, market: str, run_id: str | None, breaks: Sequence[str]) -> None:
         self._emit("reconcile", "ERROR", market, "Reconciliation breaks detected",
                    "\n".join(f"- {b}" for b in breaks), run_id, {"breaks": list(breaks)})

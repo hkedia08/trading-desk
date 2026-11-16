@@ -132,7 +132,7 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `status [--json]` | Kill switch, health, last *completed* tick (and whether a tick is in progress), runs in progress (market, session, step), last/next run per market, maintenance job state |
 | `kill-switch on\|off\|status --reason TEXT` | Halt / resume order sending |
 | `reconcile --market M [--date D]` | Reconcile with the broker and snapshot positions |
-| `report [--output PATH] [--refresh MARKET]` | Write the static HTML dashboard |
+| `report [--output PATH] [--refresh MARKET] [--compare [--json]]` | Write the static HTML dashboard; `--compare` instead prints the read-only U.S. comparison IBKR paper (sandbox) vs simulator (paper): return %, per-fill slippage, rejected orders, holdings differences |
 | `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
@@ -268,6 +268,37 @@ without submitted orders. Consequences:
   the SQLite run lock (`in_progress`) refuses the second; the Windows task also
   uses `MultipleInstancesPolicy=IgnoreNew`.
 
+### Sandbox companion: the U.S. strategy on IBKR paper alongside the simulator
+
+`[companion] environments = ["sandbox"]` (set in the user's `config.paper.toml`, next to the user
+`config.toml`) makes every paper tick, **after** its own market runs, maintenance and heartbeat, start
+`python -m trading_system --env sandbox scheduler --once` as a separate process. Nothing else changes for
+paper: the companion has its own `var/sandbox/` (state, OMS ledger, risk state, kill switch, run locks,
+logs, `market_data.sqlite`), its output goes to `var/sandbox/logs/task-companion.log`, and its result never
+changes the paper tick's exit code. A crash or config error of the companion is only logged; a companion
+still running after `[companion] timeout_minutes` (60) is killed (the next tick reaps its run as abandoned).
+Only `sandbox` can be a companion (never `live`), and a companion never starts companions itself.
+
+* **What runs**: the sandbox environment with `[trading] markets = ["US"]` (user `config.sandbox.toml`) and
+  the user app config `ibkr-sandbox-app.toml` (`[US] broker = "ibkr_paper"`, paper account `DUR346129`,
+  `fx_mode = "convert_base"`, no fallback broker, whole shares only because the IBKR API refuses
+  fractional orders). Same strategy, sleeves and `risk_us.toml` limits as paper; orders are sized from the
+  IBKR account's own equity.
+* **When**: the sandbox U.S. run time is **09:10 IST** (packaged `environments/sandbox.toml`), so the first
+  paper tick after the 09:00 paper run (normally the 09:15 tick) runs it for the same completed session.
+  Catch-up until 18:10 IST, before the next U.S. open (19:00 / 20:00 IST).
+* **IB Gateway not running / logged out**: the run is `skipped` (no orders, no other broker tried), one
+  WARNING per session ("Run skipped: broker unavailable"), retried on every tick until 18:10 IST; if it is
+  still unavailable then, one "not traded: broker still unavailable" alert. The paper runs are unaffected.
+* **Inspect**: `python -m trading_system --env sandbox status`, `... --env sandbox schedule`,
+  `python -m trading_system report --compare` (IBKR vs simulator) and the dashboard's Performance page.
+  Halt only the IBKR side with `python -m trading_system --env sandbox kill-switch on --reason "..."`
+  (the paper kill switch does not stop the sandbox and vice versa). Turn the companion off by removing
+  `config.paper.toml` (or `environments = []`).
+
+See [brokers-onboarding.md](brokers-onboarding.md#24-running-the-us-strategy-on-ibkr-paper-alongside-the-simulator)
+for sizing, fractional/min-size rules, the INR-base cash handling and the IB Gateway login routine.
+
 ## Maintenance jobs (self-health)
 
 Every tick runs the due jobs registered in `trading_system/app/jobs/*`
@@ -334,6 +365,8 @@ runs); `health` fails when it is older than `[health] stale_after_minutes` (30).
 | Data-quality gate failed | ERROR | all |
 | Waiting for official data (once per session; retried every 30 min) | WARNING | all |
 | Session not traded: official data still missing at the cutoff | WARNING | all |
+| Run skipped: broker unavailable, e.g. IB Gateway logged out (once per session; retried every tick) | WARNING | all |
+| Session not traded: broker still unavailable at the cutoff | WARNING | all |
 | Strategy target(s) withheld by the target data-quality check | WARNING | all |
 | Reconciliation breaks | ERROR | all |
 | Daily summary | INFO (WARNING if not succeeded) | console/file; email/webhook from WARNING |
@@ -433,6 +466,25 @@ data credentials use `trading_system`.
 
 If the token cannot be refreshed before the run, engage the kill switch so the
 run reports `blocked` instead of failing mid-way.
+
+### IB Gateway login routine (IBKR paper sandbox)
+
+The IBKR side needs IB Gateway running and logged into the **paper** account; this system never stores or
+types your IBKR password (no IBC / auto-login).
+
+* **Daily, before 09:10 IST**: make sure IB Gateway is running and logged in (paper, API port 4002). With
+  *Configure → Settings → Lock and Exit → Auto restart* enabled, the Gateway restarts itself once a day without
+  a new login; set the restart time to **10:30 IST** (after the 09:10 run, before the U.S. open). This is a
+  precaution: the run reads the previous U.S. session's fills through the API's execution reports, which only
+  cover recent executions, so it is best not to restart the Gateway between the U.S. open and the 09:10 run.
+  Fills the API no longer reports show up as a position mismatch in reconciliation (kill switch of the
+  sandbox only), never as silent errors.
+* **Weekly (after IBKR's weekend reset, typically Sunday), and after any 2FA prompt**: IBKR requires a full
+  manual login: start IB Gateway → *IB API* + *Paper Trading* → username/password (+ 2FA). Do it on Sunday or
+  Monday before 09:10 IST.
+* **Check** at any time (no orders): `python -m trading_system broker check --market US --env sandbox`.
+* **If you forgot**: the run is skipped with one WARNING and retried every 15 minutes until 18:10 IST; logging
+  in any time before then still trades that session. Paper runs never wait for the Gateway.
 
 ### Backups
 

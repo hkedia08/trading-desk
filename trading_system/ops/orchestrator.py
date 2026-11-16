@@ -215,6 +215,25 @@ class Orchestrator:
                                  cutoff="the catch-up cutoff" if cutoff is None
                                  else cutoff.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z"))
 
+    def _alert_unavailable(self, kind: str, market: Market, run_id: str, session_date: date, reason: str) -> None:
+        """A daily run skipped because its broker/components are unavailable (e.g. IB Gateway not logged in).
+
+        Daily skips are retried on every tick until the catch-up cutoff; alert once per session (WARNING), not
+        per tick. Other run kinds keep the plain INFO notice."""
+        if kind != "daily":
+            self.alerts.info("Run skipped", reason, market=market.value)
+            return
+        earlier = [r for r in self.store.session_attempts("daily", market.value, session_date, self.mode.value)
+                   if r.run_id != run_id and r.summary.get("components_unavailable")]
+        if earlier:
+            log.info("still unavailable (%d earlier skip(s) this session); not re-alerting", len(earlier))
+            return
+        cutoff = self._data_pending_cutoff(market, session_date)
+        until = ("the catch-up cutoff" if cutoff is None
+                 else cutoff.astimezone(self.settings.display_timezone).strftime("%Y-%m-%d %H:%M %Z"))
+        self.alerts.broker_unavailable(market=market.value, run_id=run_id, session_date=session_date,
+                                       reason=reason, cutoff=until)
+
     def _build_components(self, market: Market, session_date: date) -> Components:
         """Call the factory; pass ``session_date`` only if the factory accepts it."""
         try:
@@ -281,8 +300,8 @@ class Orchestrator:
             except ComponentsUnavailableError as exc:
                 reason = f"components unavailable: {exc}"
                 log.warning("run skipped: %s", reason)
-                self.alerts.info("Run skipped", reason, market=market.value)
-                self.store.finish_run(run_id, SKIPPED, summary={"reason": reason})
+                self.store.finish_run(run_id, SKIPPED, summary={"reason": reason, "components_unavailable": True})
+                self._alert_unavailable(kind, market, run_id, session_date, reason)
                 if self.heartbeat is not None:
                     self.heartbeat.beat("idle", run_id=run_id, market=market.value, last_status=SKIPPED)
                 return RunOutcome(SKIPPED, kind, market.value, run_id, session_date, reason)
@@ -367,7 +386,8 @@ class Scheduler:
 
     def __init__(self, orchestrator: Orchestrator, *, poll_seconds: int,
                  sleep: Callable[[float], None] | None = None, maintenance: bool | None = None,
-                 maintenance_runner: Callable[[datetime], Mapping[str, Any]] | None = None) -> None:
+                 maintenance_runner: Callable[[datetime], Mapping[str, Any]] | None = None,
+                 after_tick: Callable[[], Any] | None = None) -> None:
         self.orchestrator = orchestrator
         self.poll_seconds = poll_seconds
         self._wake = threading.Event()
@@ -376,7 +396,11 @@ class Scheduler:
         settings = orchestrator.settings
         self.maintenance = settings.maintenance_enabled if maintenance is None else maintenance
         self._maintenance_runner = maintenance_runner
+        # Runs after this tick's markets, maintenance and heartbeat (e.g. the sandbox companion process);
+        # its errors are logged only and never change this tick's outcome.
+        self._after_tick = after_tick
         self.last_maintenance: dict[str, Any] = {}
+        self.last_after_tick: Any = None
         self.tick_errors = 0
 
     def stop(self, *_: Any) -> None:
@@ -424,6 +448,11 @@ class Scheduler:
                 maintenance_ran={k: bool(v.get("ok")) for k, v in self.last_maintenance.items()
                                  if isinstance(v, Mapping)},
                 next_runs={k: (v[1].isoformat() if v else None) for k, v in self.orchestrator.next_runs().items()})
+        if self._after_tick is not None:
+            try:
+                self.last_after_tick = self._after_tick()
+            except Exception:
+                log.exception("after-tick hook failed (ignored; this tick's outcome is unchanged)")
         return outcomes
 
     def seconds_until_next(self) -> float:

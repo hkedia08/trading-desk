@@ -510,6 +510,41 @@ class OrderManager:
         return errors
 
     # ------------------------------------------------------------------ reporting
+    def sync_ledger_cash(self, *, max_fraction: Decimal = Decimal("0.05")) -> dict[str, object] | None:
+        """Adopt the broker's cash into the ledger for brokers whose cash moves without fills.
+
+        Opt-in per broker (``ledger_cash_sync = True``; IBKR paper): an INR-base account reported in USD
+        (``fx_mode = convert_base``) revalues every day with USD/INR, and dividends, withholding and interest are
+        booked by the broker, not by fills. Only when every position agrees *exactly* (so no fill is missing) and
+        the difference is at most ``max_fraction`` of equity; larger differences stay for reconciliation to flag.
+        Audited as a ``cash_sync`` ledger adjustment."""
+        if not getattr(self.broker, "ledger_cash_sync", False) or not self.store.ledger_seeded():
+            return None
+        account = self.broker.get_account()
+        diff = account.cash - self.store.ledger_cash()
+        if abs(diff) < Decimal("0.01"):
+            return None
+        ledger = {p.instrument.symbol: Decimal(p.quantity) for p in self.store.ledger_positions() if p.quantity}
+        broker = {p.instrument.symbol: Decimal(p.quantity) for p in account.positions if p.quantity}
+        if ledger != broker:
+            self._log("ledger_cash_sync_skipped", reason="positions differ", cash_difference=str(diff))
+            return None
+        if abs(diff) > abs(account.equity) * max_fraction:
+            self._log("ledger_cash_sync_skipped", reason=f"difference above {max_fraction:%} of equity",
+                      cash_difference=str(diff))
+            return None
+        fx = getattr(self.broker, "last_fx", None)
+        detail: dict[str, object] = {"broker_cash": str(account.cash), "as_of": account.as_of.isoformat()}
+        if fx is not None:
+            detail["fx"] = (f"{getattr(fx, 'rate', '?')} from {getattr(fx, 'source', '?')} "
+                            f"dated {getattr(fx, 'as_of', '?')}")
+        result = self.store.apply_cash_adjustment(
+            f"cash_sync:{account.as_of.isoformat()}:{diff}", diff, detail=detail,
+            reason="broker cash moved without fills (FX revaluation of non-USD base cash, dividends, interest)")
+        if result is not None:
+            self._log("ledger_cash_synced", None, adjustment=result)
+        return result
+
     def reconcile(self) -> ReconciliationReport:
         account = self.broker.get_account()
         notes = []
