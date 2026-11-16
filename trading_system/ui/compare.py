@@ -214,6 +214,8 @@ def _holdings(src: CompareSources, side: str, issues: Issues | None) -> tuple[st
 def holdings_comparison(src: CompareSources, issues: Issues | None = None) -> dict[str, Any]:
     ibkr_day, ibkr = _holdings(src, "ibkr", issues)
     sim_day, sim = _holdings(src, "sim", issues)
+    if ibkr_day is None or sim_day is None:  # nothing to compare until both accounts recorded holdings
+        ibkr, sim = {}, {}
     rows: list[dict[str, Any]] = []
     for symbol in sorted(set(ibkr) | set(sim)):
         i, s = ibkr.get(symbol, 0.0), sim.get(symbol, 0.0)
@@ -246,9 +248,9 @@ def build_comparison(src: CompareSources, issues: Issues | None = None) -> dict[
     binding = read_json(src.ibkr_state / "markets" / src.market / "broker_binding.json", issues=issues)
     broker = binding.get("broker") if isinstance(binding, dict) else None
     available = src.ops_db("ibkr").is_file()
-    return {"market": src.market, "available": available, "broker": broker,
-            "sim_state": str(src.sim_state), "ibkr_state": str(src.ibkr_state),
-            "last_run": last_ibkr_run(src, issues) if available else None,
+    last_run = last_ibkr_run(src, issues) if available else None
+    return {"market": src.market, "available": last_run is not None, "broker": broker,
+            "sim_state": str(src.sim_state), "ibkr_state": str(src.ibkr_state), "last_run": last_run,
             "equity": equity_comparison(src, issues), "fills": fill_comparison(src, issues),
             "rejections": rejection_comparison(src, issues), "holdings": holdings_comparison(src, issues)}
 
@@ -269,7 +271,8 @@ def format_text(cmp: Mapping[str, Any], *, limit: int = 15) -> str:
     lines = [f"{cmp['market']} strategy: IBKR paper (sandbox, broker {cmp.get('broker') or 'not bound yet'}) vs "
              "built-in simulator (paper)", "Compared in % terms: the accounts have different capital."]
     if not cmp["available"]:
-        lines.append(f"No sandbox state yet ({cmp['ibkr_state']}): the first IBKR paper run has not happened.")
+        lines.append(f"No IBKR paper run recorded yet ({cmp['ibkr_state']}): the first IBKR paper run has not "
+                     "happened.")
         return "\n".join(lines)
     run = cmp.get("last_run")
     if run:
