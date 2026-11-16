@@ -1,7 +1,8 @@
 """Read-only view models of the research artefacts in the research repository's ``honest-test/``
 (``[paths] research_dir``; every view degrades to "missing" when the folder is absent).
 
-* Forward paper tests (``india-forward``, ``india-forward-v4``, ``us-forward``): the active version is shown
+* Forward paper tests (``india-forward``, ``india-forward-v4``, ``india-forward-lv``, ``us-forward``): the active
+  version is shown
   live; superseded versions are listed as archived. Ledgers are only read.
 * Backtests (``india-momentum``, ``momentum-improvements``, ``survivorship-bias``,
   ``us-strategy-research``): summary tables and equity curves, always labelled as BACKTEST.
@@ -41,6 +42,8 @@ FORWARD = (
     ForwardSpec("india-forward", "India forward paper test", "IN", "INR", "NIFTYBEES_buy_hold", "equity_inr"),
     ForwardSpec("india-forward-v4", "India V4 forward paper test (regime filter + vol target)", "IN", "INR",
                 "NIFTYBEES_buy_hold", "equity_inr"),
+    ForwardSpec("india-forward-lv", "India LV forward paper test (low volatility)", "IN", "INR",
+                "NIFTYBEES_buy_hold", "equity_inr"),
     ForwardSpec("us-forward", "U.S. forward paper test", "US", "USD", "SPY_buy_hold", "equity_usd"),
 )
 
@@ -50,6 +53,7 @@ ACCOUNT_LABELS = {
     "NIFTYBEES_buy_hold": "NIFTYBEES buy & hold (benchmark)",
     "v4_regime_voltarget": "V4 momentum + regime filter + vol target",
     "v0_control": "V0 control (current momentum rules)",
+    "lv_low_volatility": "LV low-volatility factor",
     "core80_satellite20": "80% SPY + 20% momentum satellite",
     "SPY_buy_hold": "SPY buy & hold (benchmark)",
     "liquid_stock_momentum": "Liquid stock momentum",
@@ -234,6 +238,8 @@ class Research:
         # first marked session (after the initial fills), so it is only a fallback.
         capital = num(out["manifest"]["capital"])
         starts: dict[str, float | None] = {}
+        has_marks = bool(series)
+        out["marked"] = has_marks
         for name, acct in st_accounts.items():
             pts = series.get(name) or []
             equity = num(acct.get("equity"), pts[-1][1] if pts else None)
@@ -243,8 +249,9 @@ class Research:
             accounts.append({
                 "name": name, "label": label(name), "benchmark": name == spec.benchmark_account,
                 "equity": equity, "cash": num(acct.get("cash")), "holdings": len(acct.get("units") or {}),
-                "return": (equity / start - 1) if equity is not None and start else None,
-                "drawdown": (equity / high - 1) if equity is not None and high else None,
+                # Before the first marked day the accounts are uninvested cash: no return to report yet.
+                "return": (equity / start - 1) if has_marks and equity is not None and start else None,
+                "drawdown": (equity / high - 1) if has_marks and equity is not None and high else None,
             })
         bench = next((a for a in accounts if a["benchmark"]), None)
         for a in accounts:

@@ -23,7 +23,7 @@ research_dir = "../trading-research/honest-test"
 # Extra files/directories included in backups (ledgers, research paper ledgers, ...). Missing entries are
 # recorded in the archive manifest and skipped. The frozen research forward ledgers are included.
 backup_extra = ["../trading-research/honest-test/india-forward", "../trading-research/honest-test/india-forward-v4",
-                "../trading-research/honest-test/us-forward"]
+                "../trading-research/honest-test/india-forward-lv", "../trading-research/honest-test/us-forward"]
 
 [logging]
 level = "INFO"
