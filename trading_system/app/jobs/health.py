@@ -68,6 +68,7 @@ def check_missed_runs(ctx: JobContext, *, calendar: TradingCalendar | None = Non
         seen = set(alerted.get(market.value, []))
         new: list[tuple[date, datetime]] = []
         gave_up: list[tuple[date, datetime, str]] = []
+        unavailable: list[tuple[date, datetime, str]] = []
         for session, run_at in expired_sessions(schedule, calendar, ctx.now, since=since,
                                                 lookback_days=MISSED_LOOKBACK_DAYS):
             if session.isoformat() in seen:
@@ -75,12 +76,27 @@ def check_missed_runs(ctx: JobContext, *, calendar: TradingCalendar | None = Non
             attempts = store.session_attempts("daily", market.value, session, mode)
             if attempts:
                 latest = attempts[-1]
-                if latest.summary.get("data_pending") and not any(
-                        a.status == "succeeded" or a.orders_submitted for a in attempts):
+                traded = any(a.status == "succeeded" or a.orders_submitted for a in attempts)
+                if latest.summary.get("data_pending") and not traded:
                     gave_up.append((session, run_at, str(latest.summary["data_pending"])))
+                elif latest.summary.get("components_unavailable") and not traded:
+                    unavailable.append((session, run_at, str(latest.summary.get("reason") or "")))
                 continue
             new.append((session, run_at))
         tz = settings.display_timezone
+        for session, run_at, reason in unavailable:
+            cutoff = (run_at + schedule.max_catchup).astimezone(tz)
+            ctx.alerts.maintenance(
+                "WARNING", f"{market.value} session {session} not traded: broker still unavailable at the "
+                f"{cutoff:%H:%M %Z} cutoff",
+                f"Retried on every tick from {run_at.astimezone(tz):%Y-%m-%d %H:%M %Z} until "
+                f"{cutoff:%Y-%m-%d %H:%M %Z}; last reason: {reason}\nNo orders were sent. The next session "
+                "rebalances per schedule.", market=market.value,
+                details={"session": session.isoformat(), "reason": reason, "cutoff": cutoff.isoformat()})
+            found.setdefault(market.value, []).append(session.isoformat())
+            seen.add(session.isoformat())
+        if unavailable:
+            alerted[market.value] = sorted(seen)[-_KEEP_ALERTED:]
         for session, run_at, reason in gave_up:
             cutoff = (run_at + schedule.max_catchup).astimezone(tz)
             ctx.alerts.maintenance(

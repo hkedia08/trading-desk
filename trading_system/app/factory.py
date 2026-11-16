@@ -343,11 +343,34 @@ def build_broker(app: MarketAppConfig, settings: Settings, paths: MarketPaths, a
         except BrokerUnavailableError as exc:
             reasons.append(f"{name}: {exc}")
             continue
+        if name in _SESSION_PROBED:
+            _probe_session(broker, name, app.market)
         if bound is None:
             paths.bind_broker(name, clock())
         return broker
     raise BrokerUnavailableError(f"no usable {app.market.value} sandbox broker, so the run is skipped - "
                                  + " | ".join(reasons))
+
+
+# Brokers whose usability depends on a session the operator logs into (IB Gateway): probed once before use.
+_SESSION_PROBED = frozenset({"ibkr_paper"})
+
+
+def _probe_session(broker: Any, name: str, market: Market) -> None:
+    """Fail closed when the gateway listens but its session cannot be used yet (logged out, login pending, API
+    handshake refused): :class:`BrokerUnavailableError` skips the run (retried on the next tick) and deliberately
+    does **not** try a fallback broker. Non-paper accounts and other errors still raise (the run fails)."""
+    from trading_system.broker.errors import TransientBrokerError
+
+    try:
+        broker.get_account()
+    except TransientBrokerError as exc:
+        with contextlib.suppress(Exception):
+            broker.close()
+        raise BrokerUnavailableError(
+            f"{name}: the gateway is listening but its session is not usable now ({exc}). Log IB Gateway into the "
+            f"PAPER account; the {market.value} run is retried on every tick until the catch-up cutoff. No other "
+            "broker is tried.") from exc
 
 
 def _sleeve_strategy(name: str, market: Market, params: dict[str, Any], universe: Any,

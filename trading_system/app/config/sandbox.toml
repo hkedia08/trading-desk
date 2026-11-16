@@ -6,8 +6,11 @@
 #   US: Alpaca PAPER endpoint (https://paper-api.alpaca.markets); paper keys from the keyring (secrets
 #       alpaca_key_id / alpaca_secret_key, or ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY).
 #       Alternative: IBKR PAPER through IB Gateway (127.0.0.1:4002) - set broker = "ibkr_paper" in a user app
-#       config, e.g.  [US] broker = "ibkr_paper"  /  broker_fallback = "alpaca_paper"  /
-#       [US.broker_options] port = 4002, allow_margin_paper_account = true, fx_mode = "convert_base".
+#       config WITHOUT a broker_fallback (a down Gateway then skips the run instead of binding the state to
+#       Alpaca), e.g.  [US] broker = "ibkr_paper"  /  [US.planner] min_notional = "10",
+#       fractional_shares = false (the IBKR API refuses fractional orders)  /
+#       [US.broker_options] port = 4002, account = "DU...", fx_mode = "convert_base".
+#       docs/brokers-onboarding.md 2.4: running it daily alongside the paper simulator.
 # The first broker that is usable binds the market's sandbox state (markets/<M>/broker_binding.json): the OMS
 # ledger belongs to one broker account, so the system never silently switches accounts afterwards.
 # Check without placing orders:  python -m trading_system broker check --market IN --env sandbox
