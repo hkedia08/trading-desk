@@ -374,6 +374,13 @@ def test_comparison_without_sandbox_state(tmp_path: Path) -> None:
     cmp = build_comparison(src)
     assert not cmp["available"] and "first IBKR paper run has not happened" in format_text(cmp)
     assert not (tmp_path / "s").exists()
+    # Sandbox state created (e.g. by `--env sandbox status`) but no IBKR run/holdings yet: nothing to compare.
+    full = build_states(tmp_path / "full")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    StateStore(empty / "ops.sqlite")
+    cmp = build_comparison(CompareSources(full.sim_state, empty))
+    assert not cmp["available"] and cmp["holdings"]["rows"] == []
 
 
 def test_dashboard_performance_section(tmp_path: Path) -> None:
