@@ -43,13 +43,24 @@ pool_size = 300
 sessions = 63
 min_price = 50
 
+# Sleeve mix change at the November 2026 month-end rebalance (docs/decisions/2026-11-strategy-mix.md):
+# effective_from / effective_until are SIGNAL sessions ([from, until)); 2026-11-30 is the last NSE session
+# of November 2026 (signal at its close, MOO at the 2026-12-01 open). Sessions before it run the old mix
+# exactly as before; a changeover that is not the month-end session fails the run (no orders).
 [[IN.sleeves]]
-strategy = "in_momentum"
+strategy = "in_momentum"         # buffered top-30 momentum, equal weight
 allocation = "0.5"
 
 [[IN.sleeves]]
-strategy = "in_etf_dual_momentum"
+strategy = "in_etf_dual_momentum" # top-3 ETFs above the LIQUIDBEES hurdle, else LIQUIDBEES
 allocation = "0.5"
+effective_until = 2026-11-30     # retired: sold at the 2026-11-30 month-end rebalance
+
+[[IN.sleeves]]
+strategy = "in_buy_hold"         # NIFTYBEES index sleeve
+allocation = "0.5"
+effective_from = 2026-11-30
+params = { rebalance = "month_end" }  # back to 50% at every month-end rebalance; no initial-build trigger
 
 [US]
 strategy_id = "US-core"
@@ -79,10 +90,20 @@ kind = "nasdaq_screener"
 pool_size = 700
 min_price = 10
 
+# Sleeve mix change at the November 2026 month-end rebalance (docs/decisions/2026-11-strategy-mix.md):
+# 2026-11-30 is the last NYSE session of November 2026. U.S. ETF rotation is dropped; the whole account
+# becomes the 80% SPY + 20% momentum-satellite core.
 [[US.sleeves]]
-strategy = "us_core_satellite"
+strategy = "us_core_satellite"   # 80% SPY + 50 momentum stocks x 0.4%
 allocation = "0.5"
+effective_until = 2026-11-30
 
 [[US.sleeves]]
-strategy = "us_etf_dual_momentum"
+strategy = "us_etf_dual_momentum" # top-3 ETFs above the BIL hurdle, else BIL
 allocation = "0.5"
+effective_until = 2026-11-30     # retired: sold at the 2026-11-30 month-end rebalance
+
+[[US.sleeves]]
+strategy = "us_core_satellite"   # same strategy, whole account
+allocation = "1.0"
+effective_from = 2026-11-30

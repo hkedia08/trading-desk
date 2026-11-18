@@ -6,7 +6,7 @@ import dataclasses
 import io
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,7 @@ from trading_system.app.factory import (
     BrokerUnavailableError,
     LiveNotWiredError,
     MarketPaths,
+    _sleeve_strategy,
     build_broker,
     construct_broker,
     read_broker_binding,
@@ -112,6 +113,49 @@ def test_packaged_sandbox_and_paper_wiring() -> None:
     for market in Market:
         paper = load_app_config("paper", market)
         assert paper.broker == "paper" and paper.broker_fallback is None and not paper.broker_options
+
+
+def test_packaged_sleeve_schedule_is_identical_in_paper_and_sandbox() -> None:
+    changeover = date(2026, 11, 30)
+    expected = {
+        Market.IN: [("in_momentum", "0.5", None, None, {}),
+                    ("in_etf_dual_momentum", "0.5", None, changeover, {}),
+                    ("in_buy_hold", "0.5", changeover, None, {"rebalance": "month_end"})],
+        Market.US: [("us_core_satellite", "0.5", None, changeover, {}),
+                    ("us_etf_dual_momentum", "0.5", None, changeover, {}),
+                    ("us_core_satellite", "1.0", changeover, None, {})]}
+    for env in ("paper", "sandbox"):
+        for market in Market:
+            sleeves = load_app_config(env, market).sleeves
+            assert [(s.strategy, str(s.allocation), s.effective_from, s.effective_until, dict(s.params))
+                    for s in sleeves] == expected[market], (env, market)
+
+
+SLEEVE = '[[IN.sleeves]]\nstrategy = "{}"\nallocation = "{}"\n{}\n'
+
+
+@pytest.mark.parametrize(("text", "match"), [
+    (SLEEVE.format("in_momentum", "1", "effective_from = 2026-11-30T00:00:00"), "date-time"),
+    (SLEEVE.format("in_momentum", "1", 'effective_until = "30/11/2026"'), "expected a date"),
+    (SLEEVE.format("in_momentum", "1", "effective_from = 2026-11-30"), "No sleeve is active before"),
+    (SLEEVE.format("in_momentum", "1", "") + SLEEVE.format("in_buy_hold", "0.5", "effective_from = 2026-11-30"),
+     r"sum to 1\.5 > 1 \(active from 2026-11-30\)"),
+])
+def test_sleeve_schedule_validation(tmp_path: Path, text: str, match: str) -> None:
+    with pytest.raises(AppConfigError, match=match):
+        load_app_config("paper", Market.IN, user_file=user_config(tmp_path, text))
+
+
+def test_buy_hold_sleeve_cadence_param() -> None:
+    held: Callable[[], set[str]] = set
+    default = _sleeve_strategy("in_buy_hold", Market.IN, {}, None, held)
+    assert (default.rebalance.month_end, default.rebalance.initial_build) == (False, True)
+    monthly = _sleeve_strategy("in_buy_hold", Market.IN, {"rebalance": "month_end"}, None, held)
+    assert (monthly.rebalance.month_end, monthly.rebalance.initial_build) == (True, False)
+    with pytest.raises(ValueError, match=r"params\.rebalance"):
+        _sleeve_strategy("us_buy_hold", Market.US, {"rebalance": "weekly"}, None, held)
+    with pytest.raises(ValueError, match="frozen"):
+        _sleeve_strategy("in_momentum", Market.IN, {"rebalance": "month_end"}, lambda d: [], held)
 
 
 @pytest.mark.parametrize(("text", "match"), [

@@ -81,8 +81,12 @@ Accounts (packaged `trading_system/app/config/paper.toml`; override with `pipeli
 
 | Market | Paper capital | Sleeves (allocation) |
 |---|---|---|
-| IN | ₹10,00,000 | buffered top-30 stock momentum (50%), ETF dual momentum with LIQUIDBEES hurdle (50%) |
-| US | USD 100,000 | 80% SPY / 20% top-50 stock momentum core-satellite (50%), ETF dual momentum with BIL hurdle (50%) |
+| IN | ₹10,00,000 | buffered top-30 stock momentum (50%), NIFTYBEES re-weighted to 50% at each month end (50%) |
+| US | USD 100,000 | 80% SPY / 20% top-50 stock momentum core-satellite (100%) |
+
+The sleeves above are active from the 2026-11-30 month-end rebalance (dated sleeves, `effective_from` /
+`effective_until`; [decisions/2026-11-strategy-mix.md](decisions/2026-11-strategy-mix.md)). Before it the
+ETF dual momentum sleeves (LIQUIDBEES / BIL hurdle) held 50% of each account and U.S. core-satellite 50%.
 
 The benchmarks (NIFTYBEES, SPY buy-and-hold) are recorded daily and shown on the dashboard; the
 `in_buy_hold`/`us_buy_hold` strategies can also be configured as sleeves.

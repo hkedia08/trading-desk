@@ -10,9 +10,13 @@ from strategy_fixtures import as_floats
 
 from trading_system.core.models import Instrument, TargetWeight
 from trading_system.strategies import (
+    INDIA_DEFENSIVE,
+    INDIA_ETF_RISK,
     BuyAndHoldStrategy,
     IndiaEtfDualMomentumStrategy,
     IndiaMomentumStrategy,
+    RebalancePolicy,
+    Sleeve,
     SleeveAllocator,
     USCoreSatelliteStrategy,
     USEtfDualMomentumStrategy,
@@ -133,3 +137,76 @@ def test_combine_sleeves_rejects_inconsistent_inputs():
     combined = combine_sleeves("c", [("a", Decimal("1"), thirds)])
     assert sum(target.weight for target in combined) <= 1
     assert combine_sleeves("c", []) == []
+
+# ------------------------------------------------------------------ scheduled sleeve mix (dated sleeves)
+
+CHANGEOVER = date(2026, 11, 30)  # last fixture session of November 2026 (NSE 24 Nov / NYSE 26 Nov holidays)
+
+
+def scheduled_india(fixture, holdings):
+    provider = lambda: frozenset(holdings)
+    month_end_hold = RebalancePolicy(month_end=True, initial_build=False)
+    return SleeveAllocator("IN-core", [
+        Sleeve(IndiaMomentumStrategy(fixture.universe(), provider), Decimal("0.5")),
+        Sleeve(IndiaEtfDualMomentumStrategy(provider), Decimal("0.5"), effective_until=CHANGEOVER),
+        Sleeve(BuyAndHoldStrategy(india_instrument("NIFTYBEES"), provider, strategy_id="in_buy_hold",
+                                  rebalance=month_end_hold), Decimal("0.5"), effective_from=CHANGEOVER),
+    ])
+
+
+def test_scheduled_mix_switches_only_at_the_changeover(india):
+    data = india.provider()
+    built = india_core(india).compute_targets(date(2026, 10, 30), data)
+    # Old mix held (momentum + ETF rotation), deliberately WITHOUT NIFTYBEES: the new buy-and-hold sleeve
+    # would be due for an initial build if it existed before the changeover.
+    holdings = {t.instrument.symbol for t in built} - {"NIFTYBEES"}
+    allocator = scheduled_india(india, holdings)
+    assert allocator.changeovers == [CHANGEOVER]
+    for mid_november in (date(2026, 11, 17), date(2026, 11, 27)):
+        assert allocator.target_weights(mid_november, data) == []
+        assert allocator.last_diagnostics["regime"]["sleeves"] == {"in_momentum": "0.5",
+                                                                   "in_etf_dual_momentum": "0.5"}
+    targets = as_floats(allocator.target_weights(CHANGEOVER, data))
+    assert allocator.last_diagnostics["changeover"] is True
+    assert set(allocator.last_diagnostics["sleeves"]) == {"in_momentum", "in_buy_hold"}
+    assert targets["NIFTYBEES"] == pytest.approx(0.5)
+    assert not set(targets) & ({*INDIA_ETF_RISK, INDIA_DEFENSIVE} - {"NIFTYBEES"})
+    assert sum(targets.values()) == pytest.approx(1.0, abs=1e-6)
+    # December: new mix held except NIFTYBEES (e.g. its buy failed): no initial-build trigger mid-month,
+    # back to 50% at the December month end.
+    december = {s for s in targets if s != "NIFTYBEES"}
+    allocator = scheduled_india(india, december)
+    assert allocator.target_weights(date(2026, 12, 15), data) == []
+    assert allocator.last_diagnostics["regime"]["effective_from"] == CHANGEOVER.isoformat()
+    assert allocator.due_sleeves(date(2026, 12, 31), data) == ["in_momentum", "in_buy_hold"]
+    assert as_floats(allocator.target_weights(date(2026, 12, 31), data))["NIFTYBEES"] == pytest.approx(0.5)
+
+
+def test_changeover_must_be_the_month_end_session(india):
+    data = india.provider()
+    allocator = SleeveAllocator("IN-core", [
+        Sleeve(BuyAndHoldStrategy(india_instrument("NIFTYBEES")), Decimal("1"), effective_until=date(2026, 11, 27)),
+        Sleeve(BuyAndHoldStrategy(india_instrument("GOLDBEES")), Decimal("1"), effective_from=date(2026, 11, 27)),
+    ])
+    for session in (date(2026, 11, 17), date(2026, 11, 27), date(2026, 11, 30)):
+        with pytest.raises(ValueError, match="not the last IN session"):
+            allocator.target_weights(session, data)
+    allocator.target_weights(date(2026, 10, 15), data)  # other months are unaffected
+    allocator.target_weights(date(2026, 12, 15), data)
+
+
+def test_schedule_validation_per_period(india):
+    nifty, gold = BuyAndHoldStrategy(india_instrument("NIFTYBEES")), BuyAndHoldStrategy(india_instrument("GOLDBEES"))
+    with pytest.raises(ValueError, match=r"sum to 1\.5 > 1 \(active from 2026-11-30\)"):
+        SleeveAllocator("x", [Sleeve(nifty, Decimal("1")), Sleeve(gold, Decimal("0.5"), effective_from=CHANGEOVER)])
+    with pytest.raises(ValueError, match="No sleeve is active before the first changeover"):
+        SleeveAllocator("x", [Sleeve(nifty, Decimal("1"), effective_from=CHANGEOVER)])
+    with pytest.raises(ValueError, match="unique"):
+        SleeveAllocator("x", [Sleeve(nifty, Decimal("0.5")), Sleeve(nifty, Decimal("0.5"), effective_from=CHANGEOVER)])
+    with pytest.raises(ValueError, match="must be before"):
+        SleeveAllocator("x", [Sleeve(nifty, Decimal("1"), effective_from=CHANGEOVER, effective_until=CHANGEOVER)])
+    # the same strategy id in consecutive, non-overlapping periods is fine (e.g. 0.5 -> 1.0)
+    allocator = SleeveAllocator("x", [Sleeve(nifty, Decimal("0.5"), effective_until=CHANGEOVER),
+                                      Sleeve(gold, Decimal("0.5"), effective_until=CHANGEOVER),
+                                      Sleeve(nifty, Decimal("1"), effective_from=CHANGEOVER)])
+    assert [s.allocation for s in allocator.active_sleeves(CHANGEOVER)] == [Decimal("1")]

@@ -46,8 +46,12 @@ powershell -ExecutionPolicy Bypass -File deploy\windows\open-dashboard.ps1   # s
 
 | Market | Runs at (IST) | Paper account | Sleeves |
 |---|---|---|---|
-| IN | 19:00 each NSE session | ₹10,00,000 | buffered top-30 momentum 50% + ETF dual momentum 50% (vs NIFTYBEES) |
-| US | 09:00 after each U.S. session | USD 100,000 | 80% SPY / 20% momentum core-satellite 50% + ETF dual momentum 50% (vs SPY) |
+| IN | 19:00 each NSE session | ₹10,00,000 | buffered top-30 momentum 50% + NIFTYBEES 50% (vs NIFTYBEES)¹ |
+| US | 09:00 after each U.S. session | USD 100,000 | 80% SPY / 20% momentum core-satellite 100% (vs SPY)¹ |
+
+¹ From the 2026-11-30 month-end rebalance (orders at the 2026-12-01 open). Until then: IN momentum 50% +
+ETF dual momentum 50%; US core-satellite 50% + ETF dual momentum 50%. Why and how to roll back:
+[docs/decisions/2026-11-strategy-mix.md](docs/decisions/2026-11-strategy-mix.md).
 
 Signals use the session close; market-on-open orders fill at the next session's real open in the
 paper broker (with statutory costs and slippage). Rebalances happen at month-end (plus an initial build).

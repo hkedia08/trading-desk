@@ -14,6 +14,7 @@ import copy
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
 from importlib import resources
 from pathlib import Path
@@ -44,6 +45,10 @@ class SleeveConfig:
     strategy: str
     allocation: Decimal
     params: Mapping[str, Any] = field(default_factory=dict)
+    # Scheduled sleeve mix: active for signal sessions in [effective_from, effective_until) (None = unbounded).
+    # A changeover date must be the month-end signal session (checked against the calendar at run time).
+    effective_from: date | None = None
+    effective_until: date | None = None
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,30 @@ def _bool(value: Any, where: str) -> bool:
     raise AppConfigError(f"{where}: expected true or false, got {value!r}")
 
 
+def _date(value: Any, where: str) -> date | None:
+    """A TOML date (``2026-11-30``) or ISO string (``"2026-11-30"``); absent/empty = unbounded."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        raise AppConfigError(f"{where}: expected a date (YYYY-MM-DD), got a date-time {value!r}")
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError as exc:
+        raise AppConfigError(f"{where}: expected a date (YYYY-MM-DD), got {value!r}") from exc
+
+
+def _check_sleeve_schedule(sleeves: tuple[SleeveConfig, ...], where: str) -> None:
+    """Allocations > 0 and <= 1 in total for EVERY period of the (optionally dated) sleeve schedule."""
+    from trading_system.strategies.allocator import schedule_segments
+
+    try:
+        schedule_segments([(sl.strategy, sl.allocation, sl.effective_from, sl.effective_until) for sl in sleeves])
+    except ValueError as exc:
+        raise AppConfigError(f"{where}.sleeves: {exc}") from exc
+
+
 def load_app_config(environment: str, market: Market, *, user_file: str | Path | None = None) -> MarketAppConfig:
     env = "paper" if environment in ("paper", "backtest") else environment
     packaged = PACKAGED_DIR / f"{env}.toml"
@@ -150,13 +179,13 @@ def _build(market: Market, s: Mapping[str, Any], base: Path, source: str) -> Mar
             raise AppConfigError(f"{where}.broker_options must be a table")
         sleeves = tuple(
             SleeveConfig(str(item["strategy"]), _dec(item["allocation"], f"{where}.sleeves.allocation"),
-                         dict(item.get("params", {})))
+                         dict(item.get("params", {})),
+                         _date(item.get("effective_from"), f"{where}.sleeves.effective_from"),
+                         _date(item.get("effective_until"), f"{where}.sleeves.effective_until"))
             for item in s["sleeves"])
         if not sleeves:
             raise AppConfigError(f"{where}.sleeves must not be empty")
-        total = sum((sl.allocation for sl in sleeves), Decimal(0))
-        if any(sl.allocation <= 0 for sl in sleeves) or total > 1:
-            raise AppConfigError(f"{where}.sleeves allocations must be > 0 and sum to <= 1 (got {total})")
+        _check_sleeve_schedule(sleeves, where)
         p = dict(s.get("planner", {}))
         planner = PlannerConfig(
             cash_buffer=_dec(p.get("cash_buffer", "0.02"), f"{where}.planner.cash_buffer"),

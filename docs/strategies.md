@@ -140,6 +140,15 @@ only 253 complete adjusted closes. Same top-3 / hurdle / skip / initial rules wi
 
 `BuyAndHoldStrategy(instrument, holdings_provider=None, *, strategy_id=None, rebalance=RebalancePolicy(month_end=False), lookback_calendar_days=14)` — weight 1.0; the instrument is required.
 
+As an app-config sleeve its cadence is the only configurable item (`params = { rebalance = ... }`):
+
+* `"initial_only"` (default, research): `RebalancePolicy(month_end=False, initial_build=True)` — bought once
+  when the account holds none of it; it still contributes its full target whenever another sleeve makes the
+  account due, so it is re-weighted at those rebalances anyway.
+* `"month_end"` (production IN index sleeve): `RebalancePolicy(month_end=True, initial_build=False)` — due at
+  every month end (re-weighted to its allocation together with the other sleeves) and **never** due mid-month,
+  so a missing/failed position cannot trigger a mid-month rebalance of the whole account.
+
 ## Sleeve allocator
 
 ```python
@@ -165,6 +174,30 @@ targets = in_core.target_weights(as_of, data)
 * `last_diagnostics["sleeves"][sleeve_id]` holds each sleeve's diagnostics; `due_sleeves(as_of, data)` lists
   which sleeves triggered. `combine_sleeves(strategy_id, [(sleeve_id, allocation, targets), ...])` is the pure
   merge function (rejects mixed signal dates and conflicting `Instrument`s for one symbol).
+
+### Scheduled sleeve mix (dated sleeves)
+
+`Sleeve(strategy, allocation, effective_from=None, effective_until=None)` is active for signal sessions in
+`[effective_from, effective_until)`; in the app config the same keys go on `[[<M>.sleeves]]` entries (TOML dates).
+This switches a market's mix at one month-end rebalance without touching earlier sessions:
+
+* On a session `as_of` only the sleeves active on `as_of` exist. Sessions before a changeover behave exactly as
+  without the new sleeves - in particular a new sleeve (holding none of its symbols) can never fire its
+  initial-build rule early.
+* Every period between changeovers is validated like a plain allocator (at least one sleeve, unique ids,
+  allocations > 0 summing to <= 1); the same strategy may appear in consecutive periods (e.g. 0.5 then 1.0).
+* A changeover date must be the **last session of its month** on the market calendar (the month-end signal).
+  It is checked on every session of that month; otherwise `ValueError` (the run fails, no orders) - e.g. if an
+  exchange declares a late holiday on the planned date, move the date to the new month-end session.
+* On the changeover session the account is due even if no new sleeve is: all newly active sleeves are
+  computed and the planner sells holdings of retired sleeves (no longer in the target list).
+* `last_diagnostics["regime"]` shows the active period and mix; `"changeover": true` marks the switch.
+* Instruments of every scheduled sleeve (past and future) stay *required* for the data quality gate.
+
+Production (paper/sandbox) since the 2026-11-30 month end: IN `in_momentum` 0.5 + `in_buy_hold` (NIFTYBEES,
+`rebalance = "month_end"`) 0.5; US `us_core_satellite` 1.0 (the ETF dual momentum sleeves are retired). See
+[decisions/2026-11-strategy-mix.md](decisions/2026-11-strategy-mix.md). Preview the changeover orders on a
+copy of the production state with `python scripts\changeover_dry_run.py --source var\paper --work <empty dir>`.
 
 ## Registry
 
