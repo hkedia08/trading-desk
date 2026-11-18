@@ -118,7 +118,7 @@ block most of the transition buys:
 Proposal (separate, flagged; **not landed - awaiting approval**):
 
 * **R1 (config only):** `"IN:NIFTYBEES" = "0.55"` in `risk_in.toml`, `"US:SPY" = "0.85"` in `risk_us.toml`
-  (target plus drift headroom; caps apply to buys only). Prepared as its own commit on the session branch.
+  (target plus drift headroom; caps apply to buys only). **Applied** by the separate commit "Risk R1".
 * **R2 (risk engine, opt-in flag):** e.g. `limits.credit_pending_sells = true` - the `cash` and `gross exposure`
   sizing rules credit approved, unfilled market-on-open SELL orders of the same market and trading day
   (proceeds at the reference price minus the price buffer and estimated fees; their market value off gross).
