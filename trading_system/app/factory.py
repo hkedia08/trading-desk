@@ -373,13 +373,27 @@ def _probe_session(broker: Any, name: str, market: Market) -> None:
             "broker is tried.") from exc
 
 
+BUY_HOLD_REBALANCE = ("initial_only", "month_end")
+
+
 def _sleeve_strategy(name: str, market: Market, params: dict[str, Any], universe: Any,
                      holdings: Callable[[], set[str]]) -> Any:
-    from trading_system.strategies import build_strategy
+    from trading_system.strategies import RebalancePolicy, build_strategy
 
     deps: dict[str, Any] = {"holdings_provider": holdings}
     if name in ("in_momentum", "us_core_satellite"):
         deps["universe_provider"] = universe
+    if name in ("in_buy_hold", "us_buy_hold"):
+        # Buy-and-hold has no research parameters; only its cadence is configurable:
+        #   "initial_only" (default, research): buy once (initial build), never rebalanced;
+        #   "month_end": re-weighted to its allocation at every month-end rebalance, no initial-build trigger
+        #   (so a missing position never causes a mid-month rebalance of the whole account).
+        params = dict(params)
+        cadence = str(params.pop("rebalance", "initial_only"))
+        if cadence not in BUY_HOLD_REBALANCE:
+            raise ValueError(f"sleeve {name}: params.rebalance must be one of {BUY_HOLD_REBALANCE}, got {cadence!r}")
+        if cadence == "month_end":
+            deps["rebalance"] = RebalancePolicy(month_end=True, initial_build=False)
     if params:
         raise ValueError(f"sleeve {name}: per-sleeve parameter overrides are not supported; the research "
                          "parameters are frozen (change them in code with a new parity test)")
@@ -430,7 +444,7 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
     """
     from trading_system.app.action_review import ReviewStore
     from trading_system.data.symbol_changes import ListingStore
-    from trading_system.strategies import SleeveAllocator
+    from trading_system.strategies import Sleeve, SleeveAllocator
     from trading_system.strategies.instruments import default_instrument
 
     market = app.market
@@ -445,14 +459,16 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         return {p.instrument.symbol for p in broker.get_account().positions
                 if p.quantity and p.instrument.market is market} - frozen
 
-    sleeves: list[tuple[Any, Decimal]] = []
+    sleeves: list[Sleeve] = []
     for sleeve in app.sleeves:
-        sleeves.append((_sleeve_strategy(sleeve.strategy, market, dict(sleeve.params), universe, held),
-                        sleeve.allocation))
+        sleeves.append(Sleeve(_sleeve_strategy(sleeve.strategy, market, dict(sleeve.params), universe, held),
+                              sleeve.allocation, sleeve.effective_from, sleeve.effective_until))
     allocator = SleeveAllocator(app.strategy_id, sleeves)
+    # Every scheduled sleeve (past, current and future) keeps its instruments "required": clean data is needed
+    # before a changeover and retired sleeves' holdings until they are sold.
     required_symbols: set[str] = {app.benchmark}
-    for strategy, _ in sleeves:
-        required_symbols |= required_symbols_of(strategy)
+    for scheduled in sleeves:
+        required_symbols |= required_symbols_of(scheduled.strategy)
     benchmark = default_instrument(app.benchmark, market)
     alert = Alerter(alerts, market)
     guard = HoldingsGuard(
