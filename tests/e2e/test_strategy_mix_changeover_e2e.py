@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ import pytest
 from trading_system.core.models import Market, Side
 from trading_system.strategies.instruments import INDIA_DEFENSIVE, INDIA_ETF_RISK, US_DEFENSIVE, US_ETF_RISK
 
-from .harness import Harness
+from .harness import Harness, weights
 
 CHANGEOVER = date(2026, 11, 30)
 BUILD, FILL, MID_NOV, MID_DEC = date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 17), date(2026, 12, 15)
@@ -73,9 +74,14 @@ def test_changeover_only_at_the_november_month_end(tmp_path: Path, market: Marke
 
     assert h.run(h.sessions_after(CHANGEOVER, 1)[0]).status == "succeeded"  # fills at the December open
     broker = h.broker()
-    after = {p.instrument.symbol for p in broker.get_account().positions}
+    account = broker.get_account()
+    w = weights(broker)
     broker.close()
-    assert not (after & ROTATION[market]) - {INDEX[market]}
+    assert not set(w) & ROTATION[market] - {INDEX[market]}
+    # fully reinvested (risk R1 caps + same-open sell credit): index ~50% / ~80%, cash near the 2% buffer
+    low, high = (Decimal("0.46"), Decimal("0.51")) if market is Market.IN else (Decimal("0.76"), Decimal("0.81"))
+    assert low < w[INDEX[market]] < high, w[INDEX[market]]
+    assert account.cash / account.equity < Decimal("0.05")
 
     dec = h.run(MID_DEC)
     assert dec.status == "succeeded", dec

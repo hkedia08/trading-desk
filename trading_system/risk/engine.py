@@ -116,6 +116,7 @@ class DefaultRiskEngine:
         self._clocks = {m: MarketClock(m, c, trading_day, session_hours) for m, c in self.config.markets.items()}
         self._config_fp = self.config.fingerprint()
         self._fatal: str | None = None
+        self._no_sell_credit: set[str] = set()  # sells that failed to reach the broker: never fund buys
         self._process_lock: ProcessLock | None = None
         self.state = RiskState()
         self._startup()
@@ -321,6 +322,12 @@ class DefaultRiskEngine:
                 return
             found[1].open = False
             self._commit("order_closed", {"client_order_id": client_order_id, "status": status.value})
+
+    def revoke_sell_credit(self, client_order_id: str) -> None:
+        """A sell was not accepted by the broker (its approval may stay open if the outcome is ambiguous):
+        it must no longer fund buys under ``limits.credit_pending_sells``."""
+        with self._lock:
+            self._no_sell_credit.add(client_order_id)
 
     def withdraw_approval(self, client_order_id: str, reason: str) -> bool:
         """Forget an approval whose order was provably never sent to a broker.
@@ -644,6 +651,7 @@ class DefaultRiskEngine:
                 if held[k] > sum(book.get(k, 0) for book in acct.strategy_books.values())))
         market_records = [r for r in acct.orders.values()
                           if r.market == inst.market.value and r.trading_day == market_day]
+        credit_value, credit_cash = self._same_open_sells(order, market_records, now)
         return CheckContext(
             order=order, account=account, config=self.config, now=now, today=today,
             market=market_cfg, clock=clock, key=key,
@@ -669,7 +677,33 @@ class DefaultRiskEngine:
             strategy_book_qty=acct.book_quantity(order.strategy_id, key),
             pending_sell_qty_strategy=sum(r.remaining for r in sells if r.strategy_id == order.strategy_id),
             sod_source=acct.sod_source, market_day=market_day, durable_missing=self._durable_missing(),
+            pending_sell_value=credit_value, pending_sell_credit=credit_cash,
         )
+
+    def _same_open_sells(self, order: Order, market_records: list[OrderRecord],
+                         now: datetime) -> tuple[Decimal, Decimal]:
+        """``limits.credit_pending_sells``: (value, net proceeds) of the MOO sells this buy may be funded by.
+
+        Only for MOO buys; only open, unfilled-remainder MOO sells of the same market and trading day (the
+        same opening auction) approved within ``max_order_age_seconds`` (the current planning run).
+        Proceeds are haircut by ``market_order_price_buffer_pct`` and their estimated fees. Rejected sells
+        were never recorded and withdrawn/closed ones are gone or closed, so they never fund a buy.
+        """
+        limits = self.config.limits
+        if not limits.credit_pending_sells or order.side is not Side.BUY or order.order_type is not OrderType.MOO:
+            return ZERO, ZERO
+        window = timedelta(seconds=limits.max_order_age_seconds)
+        value = cash = ZERO
+        for r in market_records:
+            if (r.side != Side.SELL.value or r.order_type != OrderType.MOO.value or r.remaining <= 0
+                    or r.client_order_id in self._no_sell_credit
+                    or not timedelta(0) <= now - r.approved_at <= window):
+                continue
+            share = Decimal(r.remaining) / Decimal(r.quantity)
+            gross = r.notional * share * (ONE - limits.market_order_price_buffer_pct)
+            value += gross
+            cash += max(ZERO, gross - r.est_cost * share)
+        return value, cash
 
     def _duplicate_reason(self, acct: AccountState, account_id: str, order: Order, now: datetime) -> str | None:
         if self._find_record(order.client_order_id) is not None:
@@ -714,6 +748,7 @@ class DefaultRiskEngine:
         metrics.update({
             "now": ctx.now, "market_day": ctx.market_day, "reference_price": ctx.ref_price_local, "fx": ctx.fx,
             "unit_price": ctx.unit_price, "cash": ctx.cash, "reserved_cash": ctx.reserved_cash,
+            "same_open_sell_credit": ctx.pending_sell_credit, "same_open_sell_value": ctx.pending_sell_value,
             "orders_today": ctx.orders_today, "turnover_today": ctx.turnover_today,
             "notional": ctx.notional(qty) if sized else None, "est_fees": ctx.fees(qty) if sized else None,
             "held_qty": ctx.held_qty, "pending_sell_qty": ctx.pending_sell_qty, "sector": ctx.sector,

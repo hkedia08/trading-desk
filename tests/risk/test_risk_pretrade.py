@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
-from risk_testkit import INFY, NOW, SPY, TCS, Env, position, reasons_text
+from risk_testkit import INFY, NOW, SPY, TCS, Env, deep_merge, position, reasons_text
 
 from trading_system.core.models import (
     Instrument,
@@ -826,3 +827,61 @@ def test_all_violations_are_reported_together():
     text = reasons_text(d)
     assert not d.approved
     assert "price collar" in text and "position weight" in text and "gross exposure" in text
+
+# ---------------------------------------------------------------- limits.credit_pending_sells
+
+AFTER_CLOSE = datetime(2026, 11, 9, 13, 0, tzinfo=UTC)  # Monday 18:30 IST: MOO for the next open
+CREDIT = {"limits": {"allow_downsize": True, "credit_pending_sells": True, "market_order_price_buffer_pct": "0.01"}}
+
+
+def _rebalance_env(overrides: dict[str, Any] | None = None) -> tuple[Env, Any]:
+    env = Env(deep_merge(CREDIT, overrides or {}), now=AFTER_CLOSE)
+    # INR 1,000 cash + INFY 1000 x 100: switching INFY -> TCS needs the sell's proceeds.
+    return env, env.account(cash=1000, positions=(position(INFY, 1000),))
+
+
+def _moo(env: Env, side: Side, qty: int, instrument: Instrument, cid: str) -> Order:
+    return env.order(qty=qty, side=side, order_type=OrderType.MOO, limit=None, instrument=instrument, cid=cid)
+
+
+def test_same_open_sell_funds_buy():
+    env, acct = _rebalance_env()
+    assert env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct).approved
+    d = env.check(_moo(env, Side.BUY, 990, TCS, "b1"), acct)  # 990 x 101 = 99,990 <= 1,000 + 100,000 x 0.99
+    assert d.approved and d.adjusted_quantity is None, reasons_text(d)
+
+
+def test_without_the_flag_the_buy_is_cash_limited():
+    env, acct = _rebalance_env({"limits": {"credit_pending_sells": False}})
+    assert env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct).approved
+    d = env.check(_moo(env, Side.BUY, 990, TCS, "b1"), acct)
+    assert d.approved and d.adjusted_quantity == 9  # 1,000 cash / 101
+
+
+def test_rejected_sell_never_funds_buys_which_are_trimmed_to_cash():
+    env, acct = _rebalance_env({"restricted": {"blocked": ["INFY"], "allow_reducing_sells": False}})
+    sell = env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct)
+    assert not sell.approved
+    d = env.check(_moo(env, Side.BUY, 990, TCS, "b1"), acct)
+    assert d.approved and d.adjusted_quantity == 9, reasons_text(d)
+    assert Decimal(9) * Decimal("101") <= acct.cash  # no negative cash
+
+
+def test_credit_is_limited_to_the_sell_proceeds_after_haircut_and_fees():
+    env, acct = _rebalance_env({"markets": {"IN": {"fees": {"sell_bps": "100"}}}})
+    assert env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct).approved
+    # proceeds 100,000 x 0.99 - 1% fees (1,000) = 98,000; + 1,000 cash = 99,000 -> 980 x 101 = 98,980
+    d = env.check(_moo(env, Side.BUY, 990, TCS, "b1"), acct)
+    assert d.approved and d.adjusted_quantity == 980, reasons_text(d)
+
+
+def test_no_credit_from_revoked_or_earlier_run_sells():
+    env, acct = _rebalance_env()
+    assert env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct).approved
+    env.engine.revoke_sell_credit("s1")  # e.g. the broker did not accept it
+    assert env.check(_moo(env, Side.BUY, 990, TCS, "b1"), acct).adjusted_quantity == 9
+    env, acct = _rebalance_env()
+    assert env.check(_moo(env, Side.SELL, 1000, INFY, "s1"), acct).approved
+    env.now = AFTER_CLOSE + timedelta(seconds=env.config.limits.max_order_age_seconds + 1)  # an earlier run
+    acct = env.account(cash=1000, positions=(position(INFY, 1000),))
+    assert env.check(_moo(env, Side.BUY, 990, TCS, "b2"), acct).adjusted_quantity == 9

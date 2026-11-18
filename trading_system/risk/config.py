@@ -126,6 +126,12 @@ class Limits(_Model):
     max_account_age_seconds: int = Field(default=300, ge=1)
     max_clock_skew_seconds: int = Field(default=60, ge=0)
     allow_downsize: bool = False
+    # Rebalances that switch holdings: let MOO buys be funded by MOO sells approved moments earlier for the
+    # SAME open (same market and trading day, still open, approved within ``max_order_age_seconds``). The
+    # cash and gross-exposure sizing rules then count those sells' proceeds (reference price minus
+    # ``market_order_price_buffer_pct``, minus estimated fees) and their value. Rejected or withdrawn sells
+    # are never credited; brokers fill MOO sells before buys and refuse unfunded buys.
+    credit_pending_sells: bool = False
     # Per-instrument caps overriding ``max_position_weight`` ('SYMBOL' or 'MARKET:SYMBOL'; the
     # latter wins), e.g. 10% for single stocks by default and 40% for diversified ETFs.
     position_weight_overrides: dict[str, Decimal] = Field(default_factory=dict)
