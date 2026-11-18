@@ -162,11 +162,25 @@ allowed and anything beyond it is rejected; each boundary has a test.
 | Turnover (sizing) | all | `max_turnover_pct_per_day` | this market's approved notional for the session day + order `≤ pct × start-of-day equity` |
 | No shorting (sizing) | sells | — | `qty ≤ held − pending sells`, and with allocations `qty ≤ min(held, strategy book) − strategy's pending sells` |
 | Position weight (sizing) | buys | `max_position_weight` | `(position + pending buys + order) / equity ≤ cap` |
-| Gross exposure (sizing) | buys | `max_gross_exposure` (≤ 1, validated) | `(positions + pending buys + order) / equity ≤ min(cap, drawdown cap) × vol scale` |
-| Cash (sizing) | buys | `cash_buffer_pct`, `markets.<M>.fees` | `notional + est. fees ≤ cash − reserved − buffer × equity` |
+| Gross exposure (sizing) | buys | `max_gross_exposure` (≤ 1, validated) | `(positions − same-open sells¹ + pending buys + order) / equity ≤ min(cap, drawdown cap) × vol scale` |
+| Cash (sizing) | buys | `cash_buffer_pct`, `markets.<M>.fees` | `notional + est. fees ≤ cash + same-open sell proceeds¹ − reserved − buffer × equity` |
 | Strategy allocation (sizing) | buys | `strategies.allocations` | `(strategy book value + pending + order) ≤ allocation × equity` |
 | Sector (sizing) | buys | `portfolio.sectors` | `(sector value + pending + order) / equity ≤ max_sector_weight` (or `max_unclassified_weight` for unmapped symbols) |
 | Min notional | final qty | `markets.<M>.min_order_notional` | `notional ≥ floor`, except a sell that (with pending sells) closes the whole position |
+
+¹ Only with `limits.credit_pending_sells = true` (enabled in the packaged `risk_in.toml` / `risk_us.toml`)
+and only for MOO buys: MOO sells of the same market and trading day (the same opening auction) that are
+still open and were approved within `max_order_age_seconds` (the current planning run) fund the buy.
+Credited value = reference price × (1 − `market_order_price_buffer_pct`) per share; proceeds also net of the
+sell's estimated fees. A sell the risk engine rejected is never recorded, a withdrawn one is removed, and a
+sell the broker does not accept is revoked (`revoke_sell_credit`): the executor then withdraws and
+re-checks every later buy, which is trimmed or rejected against the cash actually available. The paper
+simulator fills MOO sells before buys at the open and refuses a buy it cannot fund, so cash never goes
+negative. The application factory forces the flag **off for every broker except the paper simulator**
+(`app.factory.SELL_CREDIT_BROKERS`): Alpaca sends fractional MOO orders as DAY orders that execute after the
+auction and its paper accounts have margin buying power; IBKR/Dhan cash accounts reject buys funded by
+pending sells - so a credited buy could fill on margin or be lost instead of trimmed.
+Without the flag a rebalance that switches holdings can only buy with the cash it had before the open.
 
 Sizing price: the limit price for LIMIT orders; for MARKET/MOO buys the
 reference price × (1 + `market_order_price_buffer_pct`); for MARKET/MOO sells

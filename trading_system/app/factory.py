@@ -150,6 +150,13 @@ class MarketPaths:
         return self.root / "frozen.json"
 
 
+# Brokers for which ``limits.credit_pending_sells`` is safe: the local paper simulator fills every MOO sell
+# before any buy at the same open and refuses a buy its cash cannot fund at fill time. Real broker APIs
+# (Alpaca sends fractional MOO as DAY orders after the auction and paper accounts have margin buying power;
+# IBKR/Dhan cash accounts reject buys funded by pending sells) do not guarantee that, so the credit is off.
+SELL_CREDIT_BROKERS = frozenset({"paper"})
+
+
 def build_risk_engine(app: MarketAppConfig, settings: Settings, paths: MarketPaths, *, provider: Any,
                       clock: Callable[[], datetime], calendars: Any = None) -> DefaultRiskEngine:
     """Risk engine whose kill switch IS the system kill switch (``settings.paths.kill_switch_file``).
@@ -166,6 +173,8 @@ def build_risk_engine(app: MarketAppConfig, settings: Settings, paths: MarketPat
         kill_switch_state_path=str(settings.paths.kill_switch_file),
         kill_switch_flag_path=str(settings.paths.kill_switch_flag_file),
     )
+    if app.broker not in SELL_CREDIT_BROKERS:
+        data["limits"]["credit_pending_sells"] = False
     paths.risk_dir.mkdir(parents=True, exist_ok=True)
     config = RiskConfig.model_validate(data)
     return DefaultRiskEngine(config, trading_day=calendar_from_provider(provider),

@@ -19,6 +19,8 @@ max_order_age_seconds = 300
 max_account_age_seconds = 300
 max_clock_skew_seconds = 60
 allow_downsize = true               # trim (never enlarge) orders that would breach a sizing limit
+credit_pending_sells = true         # MOO buys may use same-open MOO sell proceeds (paper simulator only:
+                                    # forced off for sandbox broker APIs, see app.factory.SELL_CREDIT_BROKERS)
 
 [limits.position_weight_overrides]
 # Diversified ETFs: <= 40% each. Cash-equivalent fallback (overnight/liquid fund) may hold the

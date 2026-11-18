@@ -70,6 +70,9 @@ class CheckContext:
     sod_source: str | None = None
     market_day: date | None = None
     durable_missing: tuple[str, ...] = ()
+    # ``limits.credit_pending_sells``: conservative proceeds / value of same-open MOO sells (0 otherwise).
+    pending_sell_credit: Decimal = ZERO
+    pending_sell_value: Decimal = ZERO
 
     @property
     def is_buy(self) -> bool:
@@ -346,10 +349,11 @@ def size_gross_exposure(ctx: CheckContext, qty: Quantity) -> str | None:
     if not ctx.is_buy:
         return None
     cap = ctx.status.effective_gross_cap
-    gross = (ctx.gross_mv + ctx.pending_buy_total + ctx.notional(qty)) / ctx.equity
+    gross = (ctx.gross_mv - ctx.pending_sell_value + ctx.pending_buy_total + ctx.notional(qty)) / ctx.equity
     if gross > cap:
+        sold = f"; after same-open sells {ctx.pending_sell_value:.2f}" if ctx.pending_sell_value else ""
         return (f"gross exposure: would be {_pct(gross)} (cap {_pct(cap)}; drawdown cap "
-                f"{_pct(ctx.status.drawdown_gross_cap)}, vol scale {ctx.status.vol_scale})")
+                f"{_pct(ctx.status.drawdown_gross_cap)}, vol scale {ctx.status.vol_scale}{sold})")
     return None
 
 
@@ -357,11 +361,12 @@ def size_cash(ctx: CheckContext, qty: Quantity) -> str | None:
     if not ctx.is_buy:
         return None
     buffer = ctx.config.limits.cash_buffer_pct * ctx.equity
-    available = ctx.cash - ctx.reserved_cash - buffer
+    available = ctx.cash + ctx.pending_sell_credit - ctx.reserved_cash - buffer
     needed = ctx.notional(qty) + ctx.fees(qty)
     if needed > available:
+        credit = f", same-open sell proceeds {ctx.pending_sell_credit:.2f}" if ctx.pending_sell_credit else ""
         return (f"cash: needs {needed:.2f} incl. est. fees but only {available:.2f} available "
-                f"(cash {ctx.cash:.2f}, reserved {ctx.reserved_cash:.2f}, buffer {buffer:.2f})")
+                f"(cash {ctx.cash:.2f}{credit}, reserved {ctx.reserved_cash:.2f}, buffer {buffer:.2f})")
     return None
 
 

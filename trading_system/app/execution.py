@@ -141,7 +141,15 @@ class OmsExecutor:
     def execute(self, orders: Sequence[Order]) -> list[ExecutionReport]:
         prices = dict(self._prices())
         reports: list[ExecutionReport] = []
-        for order in orders:
+        limits = getattr(getattr(self.oms.risk, "config", None), "limits", None)
+        credit = bool(getattr(limits, "credit_pending_sells", False))
+        sell_failed = False
+        # Sells first (the planner already orders them so): with ``credit_pending_sells`` a buy may be funded
+        # by them, so a sell the broker did not accept makes every later buy go through a fresh risk check.
+        for order in sorted(orders, key=lambda o: o.side is not Side.SELL):
+            if credit and sell_failed and order.side is Side.BUY:
+                reports.append(self._recheck_buy(order, prices))
+                continue
             try:
                 record = self.oms.submit(order, prices,
                                          pre_approved=RiskDecision(True, order, ("approved by pipeline risk step",)))
@@ -153,14 +161,43 @@ class OmsExecutor:
                         with contextlib.suppress(Exception):
                             withdraw(order.client_order_id, f"OMS submit failed before send: {exc}")
                 reports.append(ExecutionReport(order.client_order_id, False, None, f"{type(exc).__name__}: {exc}"))
+                sell_failed |= self._sell_not_accepted(order)
                 continue
             accepted = record.status in (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED)
             reports.append(ExecutionReport(order.client_order_id, accepted, record.broker_order_id,
                                            record.last_error or record.status.value))
+            if not accepted:
+                sell_failed |= self._sell_not_accepted(order)
         for record in self.oms.resume_pending(prices):
             log.info("resumed pending order %s -> %s", record.client_order_id, record.status.value)
         self.oms.forward_to_risk()
         return reports
+
+    def _sell_not_accepted(self, order: Order) -> bool:
+        if order.side is not Side.SELL:
+            return False
+        revoke = getattr(self.oms.risk, "revoke_sell_credit", None)
+        if revoke is not None:
+            revoke(order.client_order_id)
+        return True
+
+    def _recheck_buy(self, order: Order, prices: Mapping[str, Decimal]) -> ExecutionReport:
+        """A same-open sell was not accepted: re-check this (never sent) buy against the current account
+        without that sell's proceeds, so it is trimmed or rejected rather than left unfunded."""
+        cid = order.client_order_id
+        self.oms.forward_to_risk()  # close rejected sells in the risk engine
+        withdraw = getattr(self.oms.risk, "withdraw_approval", None)
+        if self.oms.store.get(cid) is not None or withdraw is None or not withdraw(
+                cid, "re-check: a same-open sell that may fund it was not accepted by the broker"):
+            return ExecutionReport(cid, False, None, "not sent: a funding sell failed and the buy could not be "
+                                                     "re-checked")
+        try:
+            record = self.oms.submit(order, prices)
+        except Exception as exc:
+            return ExecutionReport(cid, False, None, f"{type(exc).__name__}: {exc}")
+        accepted = record.status in (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED)
+        return ExecutionReport(cid, accepted, record.broker_order_id,
+                               f"re-checked after a failed sell: {record.last_error or record.status.value}")
 
 
 def risk_day(now: datetime, timezone: str, boundary_hour: int, boundary_minute: int) -> date:
