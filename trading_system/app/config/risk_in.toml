@@ -22,8 +22,9 @@ allow_downsize = true               # trim (never enlarge) orders that would bre
 
 [limits.position_weight_overrides]
 # Diversified ETFs: <= 40% each. Cash-equivalent fallback (overnight/liquid fund) may hold the
-# whole defensive sleeve.
-"IN:NIFTYBEES" = "0.40"
+# whole defensive sleeve. NIFTYBEES is the 50% index sleeve from the 2026-11-30 rebalance (target
+# 50% x 98% = 49%; caps apply to buys only): <= 55% (docs/decisions/2026-11-strategy-mix.md, R1).
+"IN:NIFTYBEES" = "0.55"
 "IN:BANKBEES" = "0.40"
 "IN:JUNIORBEES" = "0.40"
 "IN:ITBEES" = "0.40"

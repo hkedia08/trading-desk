@@ -121,7 +121,7 @@ Per environment, state lives under `var/<env>/state/`:
   always-run `enforce_kill_switch` step), and the risk engine rejects everything. A corrupt or
   vanished state file counts as active; resetting needs a reason.
 * **Risk limits (packaged, per market):** long-only, no leverage (gross ≤ 100%), ≤ 10% per stock,
-  ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; SPY as the 80/20 core ≤ 60%), daily loss
+  ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; NIFTYBEES index sleeve ≤ 55%, SPY as the 80/20 core ≤ 85%), daily loss
   3% → no new buys that day, drawdown de-risking (10% → gross 70%, 15% → 40%, 25% → kill switch),
   orders/day, turnover, MOO timing windows, max positions, stale-order and stale-snapshot checks,
   durable audited state. Files: `trading_system/app/config/risk_in.toml`, `risk_us.toml`.

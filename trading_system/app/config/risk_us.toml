@@ -20,10 +20,10 @@ max_clock_skew_seconds = 60
 allow_downsize = true
 
 [limits.position_weight_overrides]
-# Sector/asset ETFs: <= 40% each. SPY is also the 80/20 core (0.8 x 0.5 = 40%) and may be picked
-# by the dual-momentum sleeve (+ up to 16.7%), so the broad-market core is capped at 60%.
-# BIL (T-bill ETF) is the cash-equivalent defensive fallback.
-"US:SPY" = "0.60"
+# Sector/asset ETFs: <= 40% each. SPY is the 80/20 core of the whole account from the 2026-11-30
+# rebalance (0.8 x 98% = 78.4%; caps apply to buys only), so the broad-market core is capped at 85%
+# (docs/decisions/2026-11-strategy-mix.md, R1). BIL (T-bill ETF) is the cash-equivalent defensive fallback.
+"US:SPY" = "0.85"
 "US:QQQ" = "0.40"
 "US:IWM" = "0.40"
 "US:RSP" = "0.40"
