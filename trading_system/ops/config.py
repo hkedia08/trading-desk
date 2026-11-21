@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from trading_system.core.models import Market, TradingMode
 from trading_system.live_guard import LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, live_confirm_hint, live_confirmed
 
-ENVIRONMENTS = ("backtest", "paper", "sandbox", "live")
+ENVIRONMENTS = ("backtest", "paper", "live")
 ENV_PREFIX = "TS__"
 __all__ = ["LIVE_CONFIRM_ENV", "LIVE_CONFIRM_VALUE"]
 NOTIFIER_CHANNELS = ("console", "file", "email", "webhook")

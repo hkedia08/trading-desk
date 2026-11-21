@@ -1,4 +1,4 @@
-"""Broker exception hierarchy shared by adapters and the OMS."""
+"""Broker exception hierarchy shared by the paper broker and the OMS."""
 
 from __future__ import annotations
 
@@ -27,21 +27,6 @@ class OrderNotCancellableError(BrokerError):
     """The order is already in a terminal state other than CANCELLED."""
 
 
-class AmbiguousOrderStateError(BrokerError):
-    """An earlier send may have reached the broker but cannot be confirmed: never resend, reconcile manually."""
-
-
 class LiveTradingNotAuthorizedError(BrokerError):
     """LIVE mode was requested without both the config flag and the env confirmation."""
 
-
-class CredentialError(BrokerError):
-    """A required credential is missing; the secret value itself is never included."""
-
-
-class BrokerHttpError(BrokerError):
-    """Non-retryable HTTP failure from a broker API."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(f"HTTP {status}: {message}")
-        self.status = status

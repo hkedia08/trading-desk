@@ -39,9 +39,9 @@ Secrets are **never** stored in config files or images. Provide them only via en
 variables or the OS keyring (service name `trading-system`):
 
 `TS_SMTP_USERNAME`, `TS_SMTP_PASSWORD`, `TS_WEBHOOK_URL`, `TS_LIVE_CONFIRM`
-(must equal `I_UNDERSTAND_LIVE_RISK` for `live`). Broker and data credentials (`KITE_*`, `ALPACA_*`,
-`TS_DHAN_*`, `TS_TIINGO_API_KEY`, ...) use the keyring service `trading_system` (underscore) or
-`python -m trading_system secrets set <name>`; see [docs/broker.md](../docs/broker.md#credentials).
+(must equal `I_UNDERSTAND_LIVE_RISK` for `live`). Optional data-source keys (`TS_ALPACA_*`
+market-data keys, `TS_TIINGO_API_KEY`, `TS_SEC_CONTACT`) use the keyring service `trading_system` (underscore) or
+`python -m trading_system secrets set <name>`; see [docs/ops.md](../docs/ops.md#configuration).
 
 [`.env.example`](../.env.example) at the repository root is the template for every option. Copies named `.env` are git-ignored —
 never commit them. Config overrides use `TS__SECTION__KEY=value` (e.g. `TS__LOGGING__LEVEL=DEBUG`).
@@ -58,7 +58,7 @@ Windows Credential Manager (preferred on Windows, Interactive logon type only):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1           # everything, paper
-# options: -NoDev (runtime deps only), -Environment sandbox|backtest, -WakeToRun, -SkipSmokeTest
+# options: -NoDev (runtime deps only), -Environment backtest, -WakeToRun, -SkipSmokeTest
 ```
 
 Only the task (venv already set up):

@@ -30,7 +30,7 @@ param(
     [ValidateRange(1024, 65535)]
     [int]$Port = 8787,
 
-    [ValidateSet('backtest', 'paper', 'sandbox', 'live')]
+    [ValidateSet('backtest', 'paper', 'live')]
     [string]$Environment = 'paper',
 
     [string]$RepoRoot,

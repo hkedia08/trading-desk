@@ -9,7 +9,7 @@ separate manual step:
   ``corporate_actions`` attached to the bars by the data layer (Yahoo chart events, persisted in the
   bar store). Each action is applied to the paper broker, the OMS ledger and the risk engine's
   strategy books - every store atomically and idempotently on the same key - then alerted (INFO).
-  Real brokers (Kite/Alpaca) apply corporate actions themselves: they are only reported. Actions already
+  Real brokers apply corporate actions themselves: they are only reported. Actions already
   applied under an earlier symbol of a renamed holding are never applied again under the new symbol. A
   held symbol whose bars come from a source without an event feed (Nasdaq/Alpaca, e.g. while Yahoo cannot
   serve it) is frozen at its last mark by the quality gate (core holdings block the run); if one still

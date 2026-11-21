@@ -11,25 +11,10 @@ from trading_system.broker.costs import (
     USRates,
     cost_model_for,
 )
-from trading_system.broker.credentials import get_secret, redact
-from trading_system.broker.errors import (
-    BrokerHttpError,
-    CredentialError,
-    DuplicateOrderError,
-    LiveTradingNotAuthorizedError,
-    OrderRejectedError,
-    TransientBrokerError,
-)
-from trading_system.broker.http import HttpResponse, raise_for_status
-from trading_system.broker.idmap import OrderIdMap
+from trading_system.broker.errors import OrderRejectedError
 from trading_system.broker.ratelimit import RateLimiter
 from trading_system.broker.rounding import floor_to_lot, is_on_tick, round_fill_price, round_to_tick
-from trading_system.broker.safety import (
-    LIVE_CONFIRM_ENV,
-    LIVE_CONFIRM_VALUE,
-    ensure_order_mode,
-    resolve_mode,
-)
+from trading_system.broker.safety import ensure_order_mode
 from trading_system.core.models import (
     Instrument,
     Market,
@@ -45,7 +30,6 @@ NB = Instrument("NIFTYBEES", Market.IN, "NSE", "INR")
 GOLD = Instrument("GOLDBEES", Market.IN, "NSE", "INR")
 LB = Instrument("LIQUIDBEES", Market.IN, "NSE", "INR")
 SPY = Instrument("SPY", Market.US, "NYSE Arca", "USD")
-CONFIRM = {LIVE_CONFIRM_ENV: LIVE_CONFIRM_VALUE}
 
 
 def order(cid="c1", qty=10, mode=TradingMode.PAPER, inst=SPY):
@@ -53,65 +37,10 @@ def order(cid="c1", qty=10, mode=TradingMode.PAPER, inst=SPY):
 
 
 # ----------------------------------------------------------------------------- safety
-@pytest.mark.parametrize("mode", [TradingMode.PAPER, TradingMode.SANDBOX])
-def test_non_live_modes_always_resolve(mode):
-    assert resolve_mode(mode, env={}) is mode
-
-
-def test_live_requires_flag_and_env():
-    with pytest.raises(LiveTradingNotAuthorizedError, match="allow_live"):
-        resolve_mode(TradingMode.LIVE, env=CONFIRM)
-    with pytest.raises(LiveTradingNotAuthorizedError, match=LIVE_CONFIRM_ENV):
-        resolve_mode(TradingMode.LIVE, allow_live=True, env={})
-    with pytest.raises(LiveTradingNotAuthorizedError):
-        resolve_mode(TradingMode.LIVE, allow_live=True, env={LIVE_CONFIRM_ENV: "yes"})
-    assert resolve_mode(TradingMode.LIVE, allow_live=True, env=CONFIRM) is TradingMode.LIVE
-
-
-def test_unsupported_modes():
-    with pytest.raises(ValueError):
-        resolve_mode(TradingMode.BACKTEST, env={})
-    with pytest.raises(LiveTradingNotAuthorizedError):
-        resolve_mode(TradingMode.LIVE, allow_live=True, env=CONFIRM, supported=(TradingMode.PAPER,))
-
-
 def test_order_mode_must_match_broker_mode():
     ensure_order_mode(order(), TradingMode.PAPER)
     with pytest.raises(OrderRejectedError):
         ensure_order_mode(order(mode=TradingMode.LIVE), TradingMode.PAPER)
-
-
-# ----------------------------------------------------------------------------- credentials
-def test_secret_from_env_and_missing(monkeypatch):
-    monkeypatch.setattr("trading_system.broker.credentials._keyring_lookup", lambda s, n: None)
-    assert get_secret("K", env={"K": "abc"}) == "abc"
-    assert get_secret("K", env={}, required=False) is None
-    with pytest.raises(CredentialError) as exc:
-        get_secret("K", env={})
-    assert "K" in str(exc.value)
-
-
-def test_secret_falls_back_to_keyring(monkeypatch):
-    monkeypatch.setattr("trading_system.broker.credentials._keyring_lookup",
-                        lambda service, name: f"{service}:{name}")
-    assert get_secret("K", env={}) == "trading_system:K"
-    assert get_secret("K", env={}, use_keyring=False, required=False) is None
-
-
-def test_redact():
-    assert redact("supersecretvalue") == "************alue"
-    assert redact(None) == "<unset>"
-    assert redact("ab") == "**"
-
-
-# ----------------------------------------------------------------------------- http helpers
-def test_raise_for_status():
-    raise_for_status(HttpResponse(200, {}), "ok")
-    with pytest.raises(TransientBrokerError):
-        raise_for_status(HttpResponse(429, "slow down"), "x")
-    with pytest.raises(BrokerHttpError) as exc:
-        raise_for_status(HttpResponse(400, "bad"), "x")
-    assert exc.value.status == 400
 
 
 # ----------------------------------------------------------------------------- rounding
@@ -228,22 +157,6 @@ def test_audit_log_is_hash_chained_and_tamper_evident(tmp_path):
 def test_audit_missing_file(tmp_path):
     log = AuditLog(tmp_path / "x.jsonl")
     assert log.verify() == 0 and log.read() == []
-
-
-# ----------------------------------------------------------------------------- id map
-def test_id_map_reserve_bind_and_duplicates(tmp_path):
-    ids = OrderIdMap(tmp_path / "ids.sqlite")
-    rec = ids.reserve(order())
-    assert rec.broker_order_id is None
-    ids.bind("c1", "B1")
-    assert ids.reserve(order()).broker_order_id == "B1"
-    assert ids.by_broker_id("B1").client_order_id == "c1"
-    with pytest.raises(DuplicateOrderError):
-        ids.reserve(order(qty=11))
-    ids.close()
-    again = OrderIdMap(tmp_path / "ids.sqlite")
-    assert [r.client_order_id for r in again.all()] == ["c1"]
-    assert again.get("missing") is None and again.by_broker_id("nope") is None
 
 
 def test_rate_limiter_rejects_configs_that_could_exceed_sebi_rate():

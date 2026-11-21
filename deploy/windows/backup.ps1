@@ -15,7 +15,7 @@
 param(
     [ValidateRange(0, 10000)][int]$KeepLast = 0,
     [ValidateRange(0, 36500)][int]$MaxAgeDays = 0,
-    [ValidateSet('backtest', 'paper', 'sandbox', 'live')][string]$Environment = 'paper',
+    [ValidateSet('backtest', 'paper', 'live')][string]$Environment = 'paper',
     # Defaults to two levels above this script (the repository root).
     [string]$RepoRoot,
     [string]$PythonExe,

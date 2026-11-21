@@ -9,38 +9,31 @@
       -> risk engine (DefaultRiskEngine; single shared kill switch) -> OMS executor -> broker
       -> reconcile + end-of-day statement -> report/dashboard
 
-Brokers by environment (``app/config/<env>.toml``):
+Brokers by environment (``app/config/paper.toml``):
 
 * ``paper`` / ``backtest``: :class:`~trading_system.broker.paper.PaperBroker` (local SQLite; no network writes).
-* ``sandbox``: IN -> DhanHQ **sandbox** (fallback: Zerodha Kite **dry-run**, payloads audited, never sent);
-  US -> Alpaca **paper** endpoint. A broker without
-  credentials/connectivity is skipped with a clear message; the first usable one binds the market's state
-  (``broker_binding.json``) so one OMS ledger never mixes broker accounts.
 * ``live``: intentionally **not wired**. Construction raises; see the production-readiness checklist.
 """
 
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from functools import partial
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from trading_system.broker.audit import AuditLog
-from trading_system.broker.credentials import get_secret
 from trading_system.broker.paper import PaperBroker
 from trading_system.core.models import Instrument, Market, OrderStatus, Side, TradingMode
 from trading_system.oms import OmsStore, OrderManager
 from trading_system.oms.statement import plan_date_of
-from trading_system.ops.components import Components, ComponentsUnavailableError
+from trading_system.ops.components import Components
 from trading_system.ops.config import Settings
 from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_config, session_hours_from_calendars
 from trading_system.risk.config import RiskConfig
@@ -78,19 +71,6 @@ DEFAULT_OPEN = {Market.IN: time(9, 15), Market.US: time(9, 30)}
 
 
 UNFILLED_TERMINAL = frozenset({OrderStatus.REJECTED, OrderStatus.CANCELLED, OrderStatus.EXPIRED})
-BINDING_FILE = "broker_binding.json"
-# Sandbox state created before broker bindings existed belongs to the brokers that were the defaults then.
-LEGACY_BINDING = {Market.IN: "kite_dry_run", Market.US: "alpaca_paper"}
-_ID_MAP_FILES = {"dhan_sandbox": "dhan_ids.sqlite", "dhan_dry_run": "dhan_ids.sqlite"}
-_DHAN_OPTIONS = frozenset({"amo_time", "base_url"})
-
-class BrokerUnavailableError(ComponentsUnavailableError):
-    """The configured sandbox broker cannot be used (e.g. missing credentials): the run is skipped."""
-
-
-class BrokerNotConfiguredError(BrokerUnavailableError):
-    """The broker has no credentials / optional package configured (reported as "not configured", run skipped)."""
-
 
 class LiveNotWiredError(RuntimeError):
     """LIVE trading is intentionally not wired in this build (run fails, never silently skips)."""
@@ -120,25 +100,6 @@ class MarketPaths:
         return self.root / "oms_audit.jsonl"
 
     @property
-    def broker_ids(self) -> Path:
-        return self.root / "broker_ids.sqlite"
-
-    def ids_for(self, broker: str) -> Path:
-        """Order-id map of a real-broker adapter (Kite/Alpaca keep the historical ``broker_ids.sqlite``)."""
-        return self.root / _ID_MAP_FILES.get(broker, "broker_ids.sqlite")
-
-    @property
-    def broker_binding(self) -> Path:
-        return self.root / BINDING_FILE
-
-    def bind_broker(self, broker: str, when: datetime) -> None:
-        tmp = self.broker_binding.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"broker": broker, "bound_at": when.isoformat(),
-                                   "note": "this market's OMS ledger belongs to this broker account; archive the "
-                                           "directory to switch brokers"}, indent=1), encoding="utf-8")
-        tmp.replace(self.broker_binding)
-
-    @property
     def risk_dir(self) -> Path:
         return self.root / "risk"
 
@@ -148,9 +109,9 @@ class MarketPaths:
 
 
 # Brokers for which ``limits.credit_pending_sells`` is safe: the local paper simulator fills every MOO sell
-# before any buy at the same open and refuses a buy its cash cannot fund at fill time. Real broker APIs
-# (Alpaca sends fractional MOO as DAY orders after the auction and paper accounts have margin buying power;
-# Dhan cash accounts reject buys funded by pending sells) do not guarantee that, so the credit is off.
+# before any buy at the same open and refuses a buy its cash cannot fund at fill time. Real broker APIs (e.g.
+# fractional MOO sent as DAY orders after the auction, margin buying power, cash accounts rejecting buys funded
+# by pending sells) do not guarantee that, so the credit is off for anything else.
 SELL_CREDIT_BROKERS = frozenset({"paper"})
 
 
@@ -187,114 +148,6 @@ def _user_app_config(settings: Settings) -> str | None:
     return str(path if path.is_absolute() else settings.paths.home / path)
 
 
-def _environ(environ: Mapping[str, str] | None) -> Mapping[str, str]:
-    return os.environ if environ is None else environ
-
-
-def alpaca_paper_keys(settings: Settings, environ: Mapping[str, str] | None = None) -> tuple[str | None, str | None]:
-    """Alpaca paper keys: broker-style ``ALPACA_API_*`` names first, then the secrets registry (``alpaca_key_id``)."""
-    from trading_system import secrets as sec
-
-    env, kr = _environ(environ), settings.use_keyring
-    key = (get_secret("ALPACA_API_KEY_ID", env=env, use_keyring=kr, required=False)
-           or sec.lookup("alpaca_key_id", environ=env, use_keyring=kr))
-    secret = (get_secret("ALPACA_API_SECRET_KEY", env=env, use_keyring=kr, required=False)
-              or sec.lookup("alpaca_secret_key", environ=env, use_keyring=kr))
-    return key, secret
-
-
-def _options(app: MarketAppConfig, allowed: frozenset[str]) -> dict[str, Any]:
-    return {k: v for k, v in app.broker_options.items() if k in allowed}
-
-
-def _check_options(app: MarketAppConfig) -> None:
-    unknown = sorted(set(app.broker_options) - _DHAN_OPTIONS)
-    if unknown:
-        raise BrokerUnavailableError(f"[{app.market.value}.broker_options]: unknown option(s) {unknown}; known: "
-                                     f"{sorted(_DHAN_OPTIONS)}")
-
-
-def construct_broker(name: str, app: MarketAppConfig, settings: Settings, *, id_map: Callable[[], Any],
-                     audit: AuditLog | None, clock: Callable[[], datetime],
-                     environ: Mapping[str, str] | None = None) -> Any:
-    """Build one non-paper broker by name; :class:`BrokerUnavailableError` when it cannot be used (skip, no crash).
-
-    ``id_map`` is a factory so no id-map file is created for a broker that turns out to be unavailable.
-    """
-    mode = settings.mode
-    if mode is TradingMode.LIVE:
-        raise LiveNotWiredError("LIVE trading is intentionally not wired in this build")
-    if mode not in (TradingMode.PAPER, TradingMode.SANDBOX):
-        raise BrokerUnavailableError(f"broker {name!r} cannot run in {mode.value}")
-    _check_options(app)
-    env, kr = _environ(environ), settings.use_keyring
-    if name == "kite_dry_run":
-        from trading_system.broker.kite import KiteBroker
-
-        if not (get_secret("KITE_API_KEY", env=env, use_keyring=kr, required=False)
-                and get_secret("KITE_ACCESS_TOKEN", env=env, use_keyring=kr, required=False)):
-            raise BrokerNotConfiguredError(
-                "Zerodha Kite DRY-RUN needs read-only credentials KITE_API_KEY and KITE_ACCESS_TOKEN "
-                "(account/holdings); they are not set. Zerodha has no official sandbox; dry-run never sends writes.")
-        return KiteBroker(mode=TradingMode.SANDBOX, allow_live=False, env=env, use_keyring=kr, id_map=id_map(),
-                          audit=audit, clock=clock)
-    if name == "alpaca_paper":
-        from trading_system.broker.alpaca import API_KEY_ID_ENV, API_SECRET_KEY_ENV, AlpacaBroker
-
-        key, secret = alpaca_paper_keys(settings, environ)
-        if not (key and secret):
-            raise BrokerNotConfiguredError(
-                "the Alpaca PAPER endpoint needs paper API keys (secrets alpaca_key_id / alpaca_secret_key, or "
-                "ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY); they are not set.")
-        return AlpacaBroker(mode=TradingMode.PAPER if mode is TradingMode.PAPER else TradingMode.SANDBOX,
-                            allow_live=False, env={API_KEY_ID_ENV: key, API_SECRET_KEY_ENV: secret},
-                            id_map=id_map(), audit=audit, clock=clock)
-    if name in ("dhan_sandbox", "dhan_dry_run"):
-        from trading_system import secrets as sec
-        from trading_system.broker.dhan import SANDBOX_BASE_URL as DHAN_SANDBOX_BASE_URL
-        from trading_system.broker.dhan import DhanBroker, DhanEndpoint
-        from trading_system.broker.dhan_instruments import DhanInstrumentMaster
-
-        if not (sec.lookup("dhan_client_id", environ=env, use_keyring=kr)
-                and sec.lookup("dhan_access_token", environ=env, use_keyring=kr)):
-            raise BrokerNotConfiguredError(
-                "the DhanHQ sandbox needs dhan_client_id and dhan_access_token; they are not set. DhanHQ sandbox "
-                "access now requires logging in with a KYC'd Dhan trading account (Dhan Cloud), so without one "
-                "this broker stays unconfigured (see docs/brokers-onboarding.md).")
-        options = _options(app, _DHAN_OPTIONS)
-        return DhanBroker(mode=mode, endpoint=DhanEndpoint.DRY_RUN if name == "dhan_dry_run" else DhanEndpoint.SANDBOX,
-                          env=env, use_keyring=kr, id_map=id_map(), audit=audit, clock=clock,
-                          instruments=DhanInstrumentMaster(settings.paths.state_dir / "brokers" / "dhan"),
-                          amo_time=str(options.get("amo_time", "OPEN")),
-                          base_url=str(options.get("base_url", DHAN_SANDBOX_BASE_URL)))
-    raise BrokerUnavailableError(f"unknown broker {name!r}")
-
-
-def read_broker_binding(market_root: Path, market: Market) -> str | None:
-    """The broker this market's state belongs to (legacy state without a binding file -> the old default)."""
-    path = market_root / BINDING_FILE
-    if path.is_file():
-        try:
-            return str(json.loads(path.read_text(encoding="utf-8"))["broker"])
-        except (OSError, ValueError, KeyError) as exc:
-            raise BrokerUnavailableError(f"unreadable broker binding {path}: {exc}") from exc
-    if (market_root / "oms.sqlite").exists():
-        return LEGACY_BINDING[market]
-    return None
-
-
-def broker_candidates(app: MarketAppConfig, bound: str | None) -> list[str]:
-    candidates = [app.broker] + ([app.broker_fallback] if app.broker_fallback else [])
-    if bound is None:
-        return candidates
-    if bound not in candidates:
-        raise BrokerUnavailableError(
-            f"the {app.market.value} state is bound to broker {bound!r} (its OMS ledger belongs to that account) but "
-            f"the configuration now asks for {candidates}. Archive the state directory markets/{app.market.value} "
-            "to start fresh with the new broker; nothing was switched automatically.")
-    return [bound]
-
-
 def build_broker(app: MarketAppConfig, settings: Settings, paths: MarketPaths, audit: AuditLog,
                  clock: Callable[[], datetime]) -> Any:
     mode = settings.mode
@@ -302,31 +155,12 @@ def build_broker(app: MarketAppConfig, settings: Settings, paths: MarketPaths, a
         raise LiveNotWiredError("LIVE trading is intentionally not wired in this build "
                                      "(see docs/ARCHITECTURE.md, production readiness checklist)")
     if app.broker == "paper":
-        if mode not in (TradingMode.PAPER, TradingMode.BACKTEST, TradingMode.SANDBOX):
-            raise BrokerUnavailableError(f"paper broker cannot run in {mode.value}")
+        if mode not in (TradingMode.PAPER, TradingMode.BACKTEST):
+            raise ValueError(f"paper broker cannot run in {mode.value}")
         return PaperBroker(paths.broker_db, market=app.market, initial_cash=app.initial_cash,
                            account_id=app.account_id, mode=mode, currency=app.currency,
                            max_participation=app.max_participation, audit=audit, clock=clock)
-    from trading_system.broker.idmap import OrderIdMap
-
-    bound = read_broker_binding(paths.root, app.market)
-    candidates = broker_candidates(app, bound)
-    if bound is not None and bound != app.broker:
-        log.warning("%s sandbox state is bound to %s, not the configured primary %s; staying on %s",
-                    app.market.value, bound, app.broker, bound)
-    reasons: list[str] = []
-    for name in candidates:
-        try:
-            broker = construct_broker(name, app, settings, id_map=partial(OrderIdMap, paths.ids_for(name)),
-                                      audit=audit, clock=clock)
-        except BrokerUnavailableError as exc:
-            reasons.append(f"{name}: {exc}")
-            continue
-        if bound is None:
-            paths.bind_broker(name, clock())
-        return broker
-    raise BrokerUnavailableError(f"no usable {app.market.value} sandbox broker, so the run is skipped - "
-                                 + " | ".join(reasons))
+    raise LiveNotWiredError(f"broker {app.broker!r} is not wired in this build (only the paper simulator is)")
 
 
 BUY_HOLD_REBALANCE = ("initial_only", "month_end")

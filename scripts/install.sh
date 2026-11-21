@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command install for Linux: venv + dependencies + config check + the 15-minute tick timer.
 #
-# Usage: scripts/install.sh [--env paper|sandbox|backtest] [--no-dev] [--system] [--no-timer]
+# Usage: scripts/install.sh [--env paper|backtest] [--no-dev] [--system] [--no-timer]
 #                           [--skip-smoke-test] [--python PYTHON]
 #
 #   default    per-user systemd units (~/.config/systemd/user/trading-system-tick.{service,timer});
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
         *)                 echo "unknown argument: $1" >&2; usage >&2; exit 64 ;;
     esac
 done
-case "$ENV_NAME" in paper|sandbox|backtest) ;; *) echo "--env must be paper, sandbox or backtest" >&2; exit 64 ;; esac
+case "$ENV_NAME" in paper|backtest) ;; *) echo "--env must be paper or backtest" >&2; exit 64 ;; esac
 
 cd "$REPO"
 VENV_PY="$REPO/.venv/bin/python"

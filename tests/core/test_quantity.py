@@ -11,8 +11,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from trading_system.broker.idmap import order_fingerprint
 from trading_system.broker.serialization import (
+    order_fingerprint,
     canonical_json,
     instrument_from_dict,
     order_from_dict,

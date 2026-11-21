@@ -1,62 +1,14 @@
-# Broker adapters and order management
+# Paper broker and order management
 
-Packages: `trading_system/broker` (broker adapters and shared infrastructure) and
-`trading_system/oms` (order lifecycle). Both implement and consume the frozen contracts in
-`trading_system/core` (`Broker`, `RiskEngine`, `Order`, `Fill`, `AccountSnapshot`, ...).
-Standard library only at runtime; `keyring` is optional.
+Packages: `trading_system/broker` (the local paper simulator `PaperBroker`, cost models, audit log, errors,
+rate limiter, mode gating) and `trading_system/oms` (order lifecycle). Both implement and consume the frozen
+contracts in `trading_system/core` (`Broker`, `RiskEngine`, `Order`, `Fill`, `AccountSnapshot`, ...).
+Standard library only at runtime.
 
-> **Paper first.** Every adapter defaults to a non-live mode. Nothing in this slice places a
-> real-money order unless an operator deliberately sets two independent switches (see below).
-
-## Safety model
-
-| Adapter | Default mode | Non-live meaning | LIVE requires |
-|---|---|---|---|
-| `PaperBroker` | `PAPER` | Local SQLite simulator (`PAPER`, `SANDBOX`, `BACKTEST`) | LIVE is never possible |
-| `KiteBroker` (Zerodha, India) | `SANDBOX` | **Dry-run**: validates, audits the exact payload, never sends writes | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
-| `AlpacaBroker` (U.S.) | `PAPER` | `https://paper-api.alpaca.markets` (`SANDBOX` is the same) | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
-| `DhanBroker` (DhanHQ, India) | `SANDBOX` | `https://sandbox.dhan.co/v2` (endpoint `SANDBOX`) or local **dry-run** (endpoint `DRY_RUN`, writes never sent) | **Not wired**: LIVE and the production host `api.dhan.co` are refused |
-
-* `safety.resolve_mode` raises `LiveTradingNotAuthorizedError` at **construction** if either switch
-  is missing, so misconfiguration fails before any order exists.
-* `safety.ensure_order_mode` rejects any order whose `Order.mode` differs from the broker's mode
-  (a `LIVE` order can never ride a paper broker, and vice versa).
-* Alpaca refuses a non-live `base_url` that points at the live host.
-* Zerodha has no official sandbox; dry-run is the only non-live Kite mode. Read-only calls
-  (`get_account`) may still reach the API in dry-run when credentials are present.
-
-## Credentials
-
-Read by `credentials.get_secret`: environment variable first, then the OS keyring service
-`trading_system` (if the optional `keyring` package is installed). Values are never logged,
-never written to the audit log, and adapter `repr()`s are redacted. `.gitignore` already
-excludes `.env*`, `secrets/` and key files; never commit credentials.
-
-| Variable | Used by |
-|---|---|
-| `KITE_API_KEY`, `KITE_ACCESS_TOKEN` | Kite reads (dry-run) and all LIVE calls |
-| `KITE_API_SECRET` | Kite daily token exchange only |
-| `KITE_USER_ID` (optional) | Kite `AccountSnapshot.account_id` |
-| `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Alpaca (paper keys for paper, live keys for live); the sandbox factory also accepts the secrets-CLI names `alpaca_key_id` / `alpaca_secret_key` |
-| `TS_DHAN_CLIENT_ID`, `TS_DHAN_ACCESS_TOKEN` (keyring `dhan_client_id`, `dhan_access_token`) | DhanHQ sandbox (token valid 24 h; obtaining them now requires a KYC'd Dhan account) |
-| `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` | Second switch for LIVE on any adapter |
-
-Store in the keyring instead of the environment with, e.g.
-`python -c "import keyring; keyring.set_password('trading_system', 'KITE_API_KEY', '...')"`, or for the
-registry-managed names `python -m trading_system secrets set dhan_access_token` (hidden prompt; `status`
-shows presence only).
-
-### Zerodha Kite daily login
-
-Kite access tokens expire daily (around 06:00 IST). Each trading day:
-
-1. Open `trading_system.broker.login_url(api_key)` in a browser and log in. Zerodha redirects to
-   your app's registered redirect URL with `?request_token=...`.
-2. Exchange it: `exchange_request_token(request_token, api_key=...)` POSTs `/session/token` with
-   `checksum = sha256(api_key + request_token + api_secret)` (secret from `KITE_API_SECRET`) and
-   returns the access token.
-3. Export it as `KITE_ACCESS_TOKEN` for the session (or put it in the keyring). The adapter never
-   persists tokens to disk.
+> **Paper only.** The only broker in this build is `PaperBroker` (local SQLite; no network writes; modes
+> `PAPER` and `BACKTEST`). It refuses `LIVE` at construction (`LiveTradingNotAuthorizedError`), and the
+> application factory refuses any other broker or the `live` environment (`LiveNotWiredError`).
+> `safety.ensure_order_mode` rejects any order whose `Order.mode` differs from the broker's mode.
 
 ## Paper broker (`PaperBroker`)
 
@@ -98,40 +50,18 @@ each rounded up to the cent. Default slippage 5 bp.
 Sources are listed in `IndiaRates.sources` / `USRates.sources` (derived from the registry);
 re-verify them when the staleness job asks (see [reference-rates.md](reference-rates.md)).
 
-## Real-broker adapters
-
-**Kite** (`KiteBroker`): Kite Connect v3 REST (`X-Kite-Version: 3`). `MARKET`/`LIMIT` -> variety
-`regular`; `MOO` -> variety `amo` MARKET (after-market order sent for the next open; an
-approximation, rejected by Kite during market hours). Product `CNC`, validity `DAY`.
-Kite has no client order id, so each order gets a `tag` of up to 12 strategy characters + 8 hex
-of `sha256(client_order_id)` (SEBI algo-order tagging and crash recovery). Before **every** live
-POST the adapter searches today's `GET /orders` by tag, so a retry after a timeout or a process
-restart cannot duplicate an order.
-The exchange-assigned SEBI algo id (`algo_id=`) is recorded in the audit log only.
-
-**Alpaca** (`AlpacaBroker`): `POST /v2/orders` with native `client_order_id`; `MOO` -> `market` +
-`time_in_force=opg`. A 422 duplicate triggers `GET /v2/orders:by_client_order_id` and returns the
-existing id (only if symbol/side/qty match). Fills from `/v2/account/activities/FILL` (paginated).
-**Fractional caveat:** Alpaca accepts fractional quantities only with `time_in_force=day` (no `opg`),
-so a *fractional* MOO is sent as a DAY `market` order. Submitted outside market hours (our 09:00 IST
-run) Alpaca queues it and executes it at the next regular-session open - at market just after the
-opening auction, not in it (the price can differ slightly from the official open). Whole-share MOO
-orders keep `opg`. Alpaca rejects fractional orders for assets it does not mark `fractionable`; the OMS
-records the rejection (no retry) and the target shows as rejected in the report. Fractional positions
-and fills are parsed exactly (`Decimal`).
-
 ### Fractional shares
 
 `Instrument.fractionable` / `Instrument.qty_step` (default `0.000001`) enable fractional quantities;
 `Order`/`Fill`/`Position` quantities are `Quantity = int | Decimal` (`trading_system.core.quantity`):
 whole amounts are always `int` (so India and every pre-existing order, fingerprint and JSON payload is
 unchanged), only genuinely fractional amounts are `Decimal`. Whole-share instruments (all of India,
-`lot_size >= 1`) still require multiples of `lot_size`; Kite rejects any fractional quantity.
+`lot_size >= 1`) still require multiples of `lot_size`.
 
-* **Planner**: with `[US.planner] fractional_shares = true` (packaged paper/sandbox U.S. default) every
+* **Planner**: with `[US.planner] fractional_shares = true` (packaged paper U.S. default) every
   U.S. instrument is planned fractionable: target quantity = floor(investable x weight / price, `qty_step`);
   fractional trades must clear `max(min_notional, fractional_min_notional)` (`min_notional` = USD 50,
-  `fractional_min_notional` = USD 1, Alpaca's minimum). India planning is unchanged.
+  `fractional_min_notional` = USD 1). India planning is unchanged.
 * **PaperBroker**: validates multiples of `qty_step`, fills fractional MOO orders at the next open like
   whole ones; cash moves by the exact `qty x price` (the OMS ledger books the same amount, so they
   reconcile); a split keeps the fraction of a fractional holding (whole-share holdings still get
@@ -148,41 +78,6 @@ unchanged), only genuinely fractional amounts are `Decimal`. Whole-share instrum
   never sells or liquidations, latest plan only, at most 14 days old; a completion order that ends
   unfilled - rejected, cancelled, expired - is not retried, the next month-end rebalance covers it). Strategies and weights are
   unchanged; this finishes executing the portfolio already decided.
-
-**Dhan** (`DhanBroker`, DhanHQ v2 REST): India cash equity/ETF **delivery (CNC)**, whole shares,
-`MARKET` (regular) and `MOO` -> `MARKET` with `afterMarketOrder=true` + `amoTime` (`[IN.broker_options]
-amo_time`, default `OPEN` = released at 09:15; `PRE_OPEN` joins the pre-open call auction whose price is
-the official open). LIMIT is not supported. `securityId` comes from Dhan's official per-segment instrument
-list (`https://api.dhan.co/v2/instrument/NSE_EQ`, public, ~1.6 MB), filtered to `EQUITY` rows of type
-`ES`/`ETF` (series `EQ` preferred over `BE`; ambiguous symbols refused; ISIN cross-checked when known) and
-cached in `<state_dir>/brokers/dhan/dhan_NSE_EQ.json` with provenance (URL, fetch time, SHA-256, row
-counts; refreshed daily, stale copy used if the refresh fails). Idempotency: a deterministic
-`correlationId` (8 chars of strategy + 20 hex of `sha256(client_order_id)`, <= 30 chars); before **every**
-POST the adapter queries `GET /orders/external/{correlationId}` and today's order book and refuses to send
-if the answer is ambiguous. Dhan's lookups cover the current day only, so the first send attempt is persisted
-(`order_attempts` table of the id map): an order attempted on an earlier IST day that Dhan no longer shows
-raises `AmbiguousOrderStateError` - never resent; the OMS keeps it unresolved for manual reconciliation. Rate limits: order writes 8/s, 200/min, 900/h, 6500/day (Dhan: 10/s, 250/min,
-1000/h, 7000/day); reads 8/s. Errors: `DH-901/902` -> `CredentialError` (renew the 24 h token),
-`DH-904/908/909`, 429, 5xx -> `TransientBrokerError`, `DH-903/905/906` on writes -> `OrderRejectedError`.
-`get_account` merges `/holdings` (incl. T1) with today's CNC `/positions`; cash is `/fundlimit`
-`availabelBalance` (Dhan's spelling); positions are marked at average cost (no LTP in these APIs).
-Dry-run endpoint (`dhan_dry_run`): payload audited as `dhan_dry_run_submit`, never sent.
-
-**Sandbox selection** (`app/config/sandbox.toml`): `broker` + optional `broker_fallback` per market
-(IN: `dhan_sandbox` -> `kite_dry_run`; US: `alpaca_paper`). The first broker that
-can be built binds `markets/<M>/broker_binding.json`; later runs stay on it (state created before bindings
-existed counts as the old default: IN Kite, US Alpaca). Switching brokers = archive that directory.
-Check with `python -m trading_system broker check --market IN|US --env sandbox` (read-only): each broker
-is `OK`, `FAILED` (built but a read failed), `UNAVAILABLE` (e.g. gateway not running) or `NOT CONFIGURED`
-(no credentials / optional package); exit 0 only when the broker the next run would use is `OK`.
-
-Kite/Alpaca/Dhan: injectable `HttpTransport` (unit tests never touch the network), an
-`OrderIdMap` (SQLite) reserving each id *before* the HTTP call, a `RateLimiter` before every
-request, `TransientBrokerError` for timeouts/429/5xx (safe to retry with the same id), estimated
-fees on fills (contract notes / FEE activities are authoritative). In LIVE mode a file-backed
-`id_map=OrderIdMap("state/kite_ids.sqlite")` is **mandatory** (construction fails otherwise) so
-order ids, statuses and fills still map back to `client_order_id`s after a restart; use one for
-paper/dry-run too if the process restarts between submit and fill.
 
 ## Order management (`trading_system/oms`)
 
@@ -244,19 +139,13 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
   SHA-256 `hash`, so `verify()` detects edits, deletions and reordering. Events include
   `order_created`, `risk_decision`, `submit_attempt`, `submit_transient_error`, `order_status`,
   `fill`, `order_refused_kill_switch`, `reconciliation`, `eod_statement` and broker-level
-  `paper_*`, `kite_*`, `alpaca_*` events.
+  `paper_*` events.
 
 ## Limitations
 
-* Fees on Kite/Alpaca fills are model estimates; the broker contract note/FEE activity is
-  authoritative, so ledger cash can drift from broker cash by small amounts (`cash_tolerance`).
-* Kite crash recovery by tag only covers the current day's order book; MOO uses AMO.
-* No order modification/replace; no shorting, margin or derivatives. Fractional shares: U.S. only
-  (paper and Alpaca, DAY orders - see above); India is whole shares.
+* No order modification/replace; no shorting, margin or derivatives. Fractional shares: U.S. only;
+  India is whole shares.
 * Corporate actions (splits, bonuses, dividends) are not applied to the paper ledger;
   reconcile and re-baseline (`initialize_ledger(force=True)`) after such events.
 * The OMS ledger is single-currency per store; use one OMS store per broker account.
-* The Dhan adapter is sandbox only; LIVE is not wired. Dhan positions are marked at average cost.
-* Tests: `python -m pytest tests/broker tests/oms` (mocked HTTP; no network). Opt-in
-  smoke test against the Dhan sandbox:
-  `TS_BROKER_SMOKE=1 python -m pytest -q tests/broker/test_broker_smoke.py -rs`.
+* Tests: `python -m pytest tests/broker tests/oms` (no network).

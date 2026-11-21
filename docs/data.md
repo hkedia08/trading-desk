@@ -284,7 +284,7 @@ alerted (INFO).
   fake drawdown). Open orders for the symbol are cancelled (conservative) and reported.
 * Cash dividend: `q × amount` credited (gross; withholding/dividend tax is not modelled). Yahoo states
   past dividends in post-split shares; when a later split is also pending, the amount is un-adjusted.
-* Real brokers (Kite/Alpaca) apply corporate actions themselves: actions on held symbols are only
+* Real brokers apply corporate actions themselves: actions on held symbols are only
   reported (alerted once), nothing is changed locally.
 
 ### Symbol changes, listings and frozen holdings (`symbol_changes.py`, `app/jobs/universe.py`)

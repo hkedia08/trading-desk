@@ -1,4 +1,4 @@
-"""PaperBroker, cost model, Alpaca and Kite with fractional share quantities."""
+"""PaperBroker and cost model with fractional share quantities."""
 
 from __future__ import annotations
 
@@ -94,24 +94,3 @@ def test_us_regulatory_fees_on_fractional_sells() -> None:
     assert sell.items["finra_taf"] == Decimal("0.01")  # per-share TAF rounds up to the cent
     assert sell.items["sec_fee"] == Decimal("0.01")     # tiny notional still rounds up to a cent
     assert sell.total == Decimal("0.02")
-
-
-def test_alpaca_sends_fractional_moo_as_day_market_and_parses_fractional_positions() -> None:
-    from trading_system.broker.alpaca import AlpacaBroker, _quantity
-
-    whole = AlpacaBroker._order_body(mk("w", SPY, Side.BUY, 3))
-    assert whole["time_in_force"] == "opg" and whole["qty"] == "3" and whole["type"] == "market"
-    frac = AlpacaBroker._order_body(mk("f", AMD, Side.BUY, Decimal("0.385386")))
-    assert frac == {"symbol": "AMD", "qty": "0.385386", "side": "buy", "type": "market", "time_in_force": "day",
-                    "client_order_id": "f"}
-    assert _quantity("0.385386000", "qty") == Decimal("0.385386") and _quantity("4", "qty") == 4
-
-
-def test_kite_rejects_fractional_quantities() -> None:
-    from trading_system.broker.kite import KiteBroker
-
-    rel = Instrument("RELIANCE", Market.IN, "NSE", "INR")
-    order = Order("k1", "IN-core", rel, Side.BUY, Decimal("1.5"), OrderType.MOO, None, SIGNAL, TradingMode.SANDBOX)
-    broker = KiteBroker(mode=TradingMode.SANDBOX, env={"KITE_API_KEY": "k", "KITE_ACCESS_TOKEN": "t"})
-    with pytest.raises(OrderRejectedError, match="whole shares"):
-        broker.submit(order)

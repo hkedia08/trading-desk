@@ -10,11 +10,6 @@ value :func:`lookup` returns is registered with the log/alert redactor (:func:`n
 | ``alpaca_key_id`` | ``TS_ALPACA_KEY_ID`` | ``alpaca_key_id`` | Alpaca market-data API (paper keys, data only) |
 | ``alpaca_secret_key`` | ``TS_ALPACA_SECRET_KEY`` | ``alpaca_secret_key`` | Alpaca market-data API |
 | ``sec_contact`` | ``TS_SEC_CONTACT`` | ``sec_contact`` | SEC EDGAR User-Agent (``"Name email@example.com"``) |
-| ``dhan_client_id`` | ``TS_DHAN_CLIENT_ID`` | ``dhan_client_id`` | DhanHQ sandbox client id (``DhanBroker``) |
-| ``dhan_access_token`` | ``TS_DHAN_ACCESS_TOKEN`` | ``dhan_access_token`` | DhanHQ sandbox token (valid 24 h) |
-
-The Alpaca paper keys are also used by the ``sandbox`` environment's ``alpaca_paper`` broker when the
-broker-style names ``ALPACA_API_KEY_ID`` / ``ALPACA_API_SECRET_KEY`` are not set.
 
 CLI: ``python -m trading_system secrets set|status|delete <name>``.
 """
@@ -68,15 +63,11 @@ class SecretSpec:
 SECRETS: dict[str, SecretSpec] = {s.name: s for s in (
     SecretSpec("tiingo", "TS_TIINGO_API_KEY", "tiingo", "Tiingo API token: U.S. EOD history incl. delisted tickers"),
     SecretSpec("alpaca_key_id", "TS_ALPACA_KEY_ID", "alpaca_key_id",
-               "Alpaca PAPER key id (market data; also the sandbox alpaca_paper broker)"),
+               "Alpaca PAPER key id (market data only)"),
     SecretSpec("alpaca_secret_key", "TS_ALPACA_SECRET_KEY", "alpaca_secret_key",
-               "Alpaca PAPER secret key (market data; also the sandbox alpaca_paper broker)"),
+               "Alpaca PAPER secret key (market data only)"),
     SecretSpec("sec_contact", "TS_SEC_CONTACT", "sec_contact",
                "SEC EDGAR contact for the User-Agent, e.g. 'Jane Doe jane@example.com'"),
-    SecretSpec("dhan_client_id", "TS_DHAN_CLIENT_ID", "dhan_client_id",
-               "DhanHQ SANDBOX client id (Dhan Cloud; needs a KYC'd Dhan account)"),
-    SecretSpec("dhan_access_token", "TS_DHAN_ACCESS_TOKEN", "dhan_access_token",
-               "DhanHQ SANDBOX access token (JWT, valid 24 h)"),
 )}
 
 
@@ -94,9 +85,6 @@ _VALUE_RULES: dict[str, tuple[re.Pattern[str], str]] = {
     "alpaca_secret_key": (re.compile(r"[A-Za-z0-9]{40,50}"), "40-50 letters/digits (Alpaca secrets are ~44)"),
     "tiingo": (re.compile(r"[a-f0-9]{40}"), "exactly 40 lower-case hex characters"),
     "sec_contact": (re.compile(r".*[^@\s]+@[^@\s]+\.[^@\s]+.*"), "a name and an e-mail, e.g. 'Jane Doe jane@x.com'"),
-    "dhan_client_id": (re.compile(r"[\x21-\x7e]{6,16}"), "6-16 printable characters without spaces (~10 digits)"),
-    "dhan_access_token": (re.compile(r"[\x21-\x7e]{100,4096}"),
-                          "a JWT: 100-4096 printable characters without spaces"),
 }
 # Byte-order marks decoded with the wrong codec (UTF-8 BOM as cp1252, UTF-16 BOMs as latin-1).
 _MOJIBAKE_BOMS = ("\u00ef\u00bb\u00bf", "\u00ff\u00fe", "\u00fe\u00ff")
