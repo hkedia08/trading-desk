@@ -778,8 +778,9 @@ class Production:
         values = [v for _, v in portfolio]
         if equity is not None:
             values.append(equity)
-        hwm = max(values) if values else None
         risk = self.risk_state(issues, market)
+        risk_hwm = num(risk.get("high_water_mark"))
+        hwm = max([*values, *([risk_hwm] if risk_hwm is not None else [])], default=None)
         sod = num(risk.get("sod_equity"))
         day_pnl, day_basis = None, None
         if equity is not None and sod:

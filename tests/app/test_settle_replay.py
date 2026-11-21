@@ -56,6 +56,9 @@ class Risk:
     def set_start_of_day_equity(self, *_: Any) -> None:
         return None
 
+    def portfolio_status(self, *_: Any) -> None:
+        return None
+
 
 def _settle(tmp_path: Path, provider: Provider) -> tuple[dict[str, Any], PaperBroker, OrderManager]:
     broker = PaperBroker(tmp_path / "paper.sqlite", market=Market.US, initial_cash=Decimal("100000"),
@@ -89,3 +92,28 @@ def test_replay_price_that_cannot_be_restored_is_not_filled(tmp_path: Path) -> N
     assert broker.get_fills(datetime(2026, 1, 1, tzinfo=UTC)) == []
     assert out["replay_unverified"] == [f"STK@{TUE.isoformat()}"] and out["cancelled"] == 1
     assert oms.store.require("buy-1").status.value == "CANCELLED"
+
+
+def test_settlement_observes_post_close_equity_on_no_order_day(tmp_path: Path, monkeypatch: Any) -> None:
+    observations: list[tuple[Any, dict[str, Decimal]]] = []
+    monkeypatch.setattr(Risk, "portfolio_status", lambda self, account, prices: observations.append((account, prices)))
+    split = CorporateAction("STK", WED, SPLIT, 2.0, "src")
+    out, broker, _ = _settle(tmp_path, Provider(AS_TRADED, BASIS_OFFICIAL_ADJUSTED, [split]))
+    assert out["simulated_sessions"][-1] == THU.isoformat()
+    assert len(observations) == 1
+    account, prices = observations[0]
+    assert account.equity == broker.get_account().equity
+    assert prices["STK"] == Decimal("103")
+
+
+def test_settlement_does_not_observe_stale_equity_when_close_missing(tmp_path: Path, monkeypatch: Any) -> None:
+    observations: list[Any] = []
+    monkeypatch.setattr(Risk, "portfolio_status", lambda self, account, prices: observations.append(account))
+    provider = Provider(AS_TRADED, BASIS_OFFICIAL_ADJUSTED, [CorporateAction("STK", WED, SPLIT, 2.0, "src")])
+    original = provider.get_daily_bars
+    monkeypatch.setattr(provider, "get_daily_bars",
+                        lambda inst, start, end: original(inst, start, end).iloc[:-1] if end == THU
+                        else original(inst, start, end))
+    out, _, _ = _settle(tmp_path, provider)
+    assert observations == []
+    assert out["risk_observation_skipped"] == "missing session close: STK"

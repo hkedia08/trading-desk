@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trading-system"
 version = "0.1.0"
-description = "Paper-first personal trading system for NSE and U.S. equities/ETFs"
+description = "Systematic trading system for NSE and U.S. equities/ETFs"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }

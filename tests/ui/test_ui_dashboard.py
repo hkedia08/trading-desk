@@ -7,6 +7,7 @@ import json
 import re
 import socket
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,8 @@ def test_every_page_renders_with_paper_badge(client: Any, path: str) -> None:
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert "PAPER" in r.text and "READ-ONLY" in r.text
+    assert "SIMULATED · NO REAL MONEY" in r.text
+    assert "◆ <b>TRADING</b>DESK" in r.text and " · Trading Desk</title>" in r.text
     assert "page could not be built" not in r.text
     assert 'id="charts-data"' in r.text
     json.loads(re.search(r'<script type="application/json" id="charts-data">(.*?)</script>', r.text, re.S).group(1))
@@ -63,7 +66,7 @@ def test_overview_shows_account_benchmark_and_schedule(client: Any) -> None:
     # 718,454.90 cash + 1000 NIFTYBEES @ 284 (latest bar, newer than the 283 broker mark) = 1,002,454.90
     assert "₹10,02,455" in html
     assert "NIFTYBEES" in html
-    assert "US paper account not started yet" in html
+    assert "US account not started yet" in html
     assert "IST" in html
     assert "Kill switch" in html
 
@@ -106,6 +109,7 @@ def test_performance_and_risk_pages(client: Any) -> None:
     perf = client.get("/api/performance").json()
     m = perf["markets"][0]
     assert m["benchmark"] == "NIFTYBEES"
+    assert perf["charts"]["eq-IN"]["series"][0]["name"] == "Portfolio"
     assert m["benchmark_return"] == pytest.approx(284 / 280 - 1)
     assert perf["charts"]["mr-IN"]["type"] == "heatmap" and perf["charts"]["mr-IN"]["data"]
     risk = client.get("/api/risk").json()
@@ -114,6 +118,33 @@ def test_performance_and_risk_pages(client: Any) -> None:
     assert r_in["skipped"][0]["symbol"] == "POWERINDIA"
     assert {lim["name"] for lim in r_in["limits"]} >= {"Gross exposure", "Largest position", "Positions"}
     assert "whole shares only" in client.get("/risk").text
+
+
+def test_weekend_charts_use_last_marked_session(env: dict[str, Any]) -> None:
+    from fastapi.testclient import TestClient
+
+    app = create_app(env["cfg"], clock=lambda: datetime(2026, 11, 7, 12, tzinfo=UTC))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        perf = client.get("/api/performance").json()
+        for chart in ("eq-IN", "dd-IN"):
+            for series in perf["charts"][chart]["series"]:
+                assert all(point[0] <= "2026-11-06" for point in series["data"])
+        assert all(point[0] <= "2026-11-06" for point in perf["charts"]["pnl-IN"]["data"])
+
+
+@pytest.mark.parametrize("risk_hwm", [900000.0, 1100000.0])
+def test_drawdown_gauge_matches_summary_hwm(env: dict[str, Any], monkeypatch: Any, risk_hwm: float) -> None:
+    from trading_system.ui.pages import Pages
+    from trading_system.ui.production import Production
+    from trading_system.ui.research import Research
+
+    prod = Production(env["cfg"], clock=lambda: NOW)
+    monkeypatch.setattr(prod, "risk_state", lambda issues, market: {"high_water_mark": risk_hwm})
+    summary = prod.summary(readonly.Issues(), "IN")
+    pages = Pages(prod, Research(env["cfg"]))
+    gauge = next(row for row in pages._limit_usage("IN", summary, summary["risk"], {})
+                 if row.get("short") == "Drawdown")
+    assert gauge["value"] == pytest.approx(max(0.0, -summary["drawdown"]))
 
 
 def test_runs_page_shows_failure_retry_and_steps(client: Any) -> None:

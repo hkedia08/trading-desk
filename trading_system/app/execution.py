@@ -220,6 +220,7 @@ class Settler:
        from split-adjusted histories are restored to as-traded prices (``_replay_factor``); orders whose
        replay price cannot be verified are cancelled instead of filled at a wrong price.
     5. ``oms.sync()``: book fills into the OMS ledger and forward fills/closures to the risk engine.
+       Observe the final paper close in portfolio risk only when all held positions have a close.
     """
 
     def __init__(self, oms: OrderManager, risk: Any, provider: Any, *, market: Market, account_id: str,
@@ -399,6 +400,15 @@ class Settler:
             out["sync_errors"] = list(sync.errors)
         if sync.unknown_fills:
             out["unknown_fills"] = [f.client_order_id for f in sync.unknown_fills]
+        if isinstance(broker, PaperBroker) and sessions and not sync.errors and not sync.unknown_fills:
+            account = broker.get_account()
+            missing_marks = {p.instrument.symbol for p in account.positions
+                             if p.instrument.symbol not in bars or bars[p.instrument.symbol].close is None}
+            if missing_marks:
+                out["risk_observation_skipped"] = f"missing session close: {', '.join(sorted(missing_marks))}"
+                log.warning("Risk observation skipped: %s", out["risk_observation_skipped"])
+            else:
+                self.risk.portfolio_status(account, broker.marks())
         guard = getattr(self.holdings, "guard", None)
         if guard is not None:
             frozen = describe_frozen(guard)
