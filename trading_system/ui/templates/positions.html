@@ -9,7 +9,7 @@
       <span class="ph-meta"><span class="mono">{{ a.account_id or a.market }}</span><span class="badge badge-paper">PAPER</span><span class="badge">{{ a.currency }}</span></span>
     </div>
     {% if not a.exists %}
-      {{ ui.empty("No " ~ a.market ~ " paper account yet", "It is created by the first scheduled run.", "clock") }}
+      {{ ui.empty("No " ~ a.market ~ " account yet", "It is created by the first scheduled run.", "clock") }}
     {% else %}
     {% set c = a.concentration %}
     <div class="kpis">

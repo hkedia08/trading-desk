@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>{{ title }} · PAPER trading desk</title>
+  <title>{{ title }} · Trading Desk</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/theme.js"></script>
@@ -13,7 +13,7 @@
 <body data-page="{{ page }}" data-refresh="{{ chrome.refresh_seconds or 60 }}">
 <header class="tb">
   <div class="tb-main">
-    <div class="tb-cell"><a class="brand" href="/">◆ <b>PAPER</b>DESK</a></div>
+    <div class="tb-cell"><a class="brand" href="/">◆ <b>TRADING</b>DESK</a></div>
     <div class="tb-cell">
       <span class="paper-flag" title="Paper trading: simulated fills, no real money, no live broker">PAPER{% if chrome.environment and chrome.environment != "paper" %}·{{ chrome.environment|upper }}{% endif %} <small>SIMULATED · NO REAL MONEY</small></span>
       <span class="ro-flag" title="This console only reads state. It cannot place, cancel or modify orders, and cannot change the kill switch or any configuration.">READ-ONLY</span>

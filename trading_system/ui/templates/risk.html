@@ -111,7 +111,7 @@
           <td>{% if i.action == "freeze" %}<span class="badge badge-bad">frozen</span>{% else %}<span class="badge">review</span>{% endif %}</td>
           <td>{{ i.kind }}</td><td class="small">{{ i.date|day }} <span class="muted">{{ i.date_kind or "" }}</span></td>
           <td class="small">{{ i.source|upper }}: {{ i.summary }}{% if i.url %} · <a class="link" href="{{ i.url }}" target="_blank" rel="noopener noreferrer">source</a>{% endif %}<div class="tiny muted">detected {{ i.detected_at|ist_short }}</div></td></tr>{% endfor %}</tbody></table>
-      <p class="hint">Frozen holdings are valued at their last mark and never traded until resolved. Check the terms, reconcile the paper account by hand if shares/cash changed, then: <code>python -m trading_system review-actions resolve --market {{ r.market }} --symbol SYMBOL --reason "…"</code></p>
+      <p class="hint">Frozen holdings are valued at their last mark and never traded until resolved. Check the terms, reconcile the account by hand if shares/cash changed, then: <code>python -m trading_system review-actions resolve --market {{ r.market }} --symbol SYMBOL --reason "…"</code></p>
       {% else %}<p class="muted small">No complex corporate actions (mergers, demergers, rights, delistings…) pending on {{ r.market }} holdings.</p>{% endif %}
       {% if r.reviews.resolved %}
       <details class="small"><summary>{{ r.reviews.resolved|length }} resolved</summary><ul>{% for i in r.reviews.resolved %}<li><b>{{ i.symbol }}</b> {{ i.kind }} ({{ i.date|day }}) · {{ i.resolved_at|ist_short }} by {{ i.resolved_by }}: {{ i.resolved_reason }}</li>{% endfor %}</ul></details>

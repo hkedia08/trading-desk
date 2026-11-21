@@ -1,4 +1,4 @@
-# Paper-first personal trading system (NSE + U.S.)
+# Trading System (NSE + U.S.)
 
 This repository contains **`trading_system/` — a production-grade, paper-first trading system** for Indian (NSE) and
 U.S. equities/ETFs: free market data with quality gates, verified exchange calendars, ports of the

@@ -8,7 +8,7 @@
     <div class="badge-row"><span class="badge badge-paper">PAPER</span><span class="badge">{{ s.currency }}</span></div>
   </div>
   {% if not s.exists %}
-    {{ ui.empty("No " ~ s.market ~ " performance yet", "The paper account has not run yet.", "clock") }}
+    {{ ui.empty("No " ~ s.market ~ " performance yet", "The account has not run yet.", "clock") }}
   {% else %}
   <div class="kpi-strip">
     <div class="kpi"><div class="kpi-label">Return since start</div><div class="kpi-val">{{ ui.spct(s["return"]) }}</div><div class="kpi-sub">from {{ s.start_day|day }}</div></div>
@@ -37,7 +37,7 @@
         <td class="r num">{{ ui.signed(a.unrealized, s.currency, 0) }}</td><td class="r num">{{ ui.signed(a.realized, s.currency, 0) }}</td><td class="r num">{{ a.fees|money(s.currency) }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </div>
-  <p class="hint">Each market runs one paper account (<code>{{ s.attribution[0].strategy }}</code>) built from sleeves; ETF vs stock is used as the sleeve proxy. From the 2026-11-30 month-end rebalance: India = NIFTYBEES index sleeve (ETFs) vs stock momentum; U.S. = 80% SPY core (ETFs) vs 20% momentum satellite (stocks). Before it the ETFs were the ETF dual momentum sleeve (plus the U.S. SPY core).</p>
+  <p class="hint">Each market runs one account (<code>{{ s.attribution[0].strategy }}</code>) built from sleeves; ETF vs stock is used as the sleeve proxy. From the 2026-11-30 month-end rebalance: India = NIFTYBEES index sleeve (ETFs) vs stock momentum; U.S. = 80% SPY core (ETFs) vs 20% momentum satellite (stocks). Before it the ETFs were the ETF dual momentum sleeve (plus the U.S. SPY core).</p>
   {% else %}
     {{ ui.empty("No positions or fills to attribute yet", "Attribution appears once orders fill.") }}
   {% endif %}

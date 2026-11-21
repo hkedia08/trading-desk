@@ -83,10 +83,14 @@ class Pages:
 
     def _curves(self, issues: Issues, market: str, s: dict[str, Any]) -> tuple[list[tuple[str, float]],
                                                                                 list[tuple[str, float]], int]:
-        """(account equity incl. today's mark, benchmark closes from the account's first day, recorded points)."""
+        """(account equity at the latest marked session, benchmark closes, recorded points)."""
         port: list[tuple[str, float]] = next((v for k, v in s["series"].items() if k.startswith("portfolio")), [])
         recorded = len(port)
-        port = _with_now(port, fmt.fmt_day_iso(self.prod.now()), s["equity"]) if s["exists"] else port
+        marked = s.get("settled_through") or s.get("last_equity_day")
+        if not marked:
+            marked = max((str(p["last_as_of"])[:10] for p in s.get("positions", []) if p.get("last_as_of")),
+                         default=None)
+        port = _with_now(port, marked, s["equity"]) if s["exists"] else port
         bench_sym = s["benchmark"]
         bench = s.get("benchmark_history") or [] if port and s.get("start_day") == port[0][0] else []
         if not bench:
@@ -150,11 +154,11 @@ class Pages:
             port, bench, _ = self._curves(issues, m, s)
             series = []
             if port:
-                series.append({"name": "Paper account", "data": rebase(port)})
+                series.append({"name": "Portfolio", "data": rebase(port)})
             if bench:
                 series.append({"name": f"{s['benchmark']} (benchmark)", "data": rebase(bench)})
             charts[f"ov-{m}"] = {"type": "line", "series": series, "y": "index", "compact": True}
-            dds = [{"name": "Paper account", "data": drawdown(port)}] if port else []
+            dds = [{"name": "Portfolio", "data": drawdown(port)}] if port else []
             if bench:
                 dds.append({"name": s["benchmark"], "data": drawdown(bench)})
             charts[f"uw-{m}"] = {"type": "line", "series": dds, "y": "pct", "area": True, "compact": True}
@@ -293,13 +297,13 @@ class Pages:
             bench_sym = s["benchmark"]
             lines = []
             if port:
-                lines.append({"name": "Paper account", "data": rebase(port)})
+                lines.append({"name": "Portfolio", "data": rebase(port)})
             if bench:
                 lines.append({"name": f"{bench_sym} (benchmark)", "data": rebase(bench)})
             charts[f"eq-{m}"] = {"type": "line", "series": lines, "y": "index"}
             dds = []
             if port:
-                dds.append({"name": "Paper account", "data": drawdown(port)})
+                dds.append({"name": "Portfolio", "data": drawdown(port)})
             if bench:
                 dds.append({"name": bench_sym, "data": drawdown(bench)})
             charts[f"dd-{m}"] = {"type": "line", "series": dds, "y": "pct", "area": True}
@@ -410,7 +414,8 @@ class Pages:
             use = (p["weight"] or 0.0) / cap
             if worst is None or use > worst[0]:
                 worst = (use, p["symbol"], p["weight"] or 0.0, cap)
-        hwm = num(risk.get("high_water_mark"))
+        hwm = max((v for v in (num(risk.get("high_water_mark")), num(acct.get("hwm"))) if v is not None),
+                  default=None)
         dd = (equity / hwm - 1) if hwm and equity else 0.0
         levels: list[tuple[float, float, bool]] = sorted(
             (num(lv.get("drawdown"), 0.0) or 0.0, num(lv.get("max_gross_exposure"), 1.0) or 0.0,
