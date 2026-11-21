@@ -5,7 +5,7 @@
   separate commits - see [Risk limits](#risk-limits-conflicts-and-resolution).
 * **Effective:** the month-end rebalance whose signal session is **2026-11-30** (last NSE and last NYSE
   session of November 2026); orders are market-on-open at the **2026-12-01** open. Nothing changes before.
-* **Scope:** PAPER (`trading_system/app/config/paper.toml`) and SANDBOX (`sandbox.toml`).
+* **Scope:** PAPER (`trading_system/app/config/paper.toml`). (The sandbox environment was removed on 2026-11-21.)
   No LIVE. No change to the logic or parameters of `in_momentum` or `us_core_satellite`.
 
 ## What changes
@@ -55,7 +55,7 @@ params = { rebalance = "month_end" }
 Tests: `tests/strategies/test_strategy_allocator.py` (schedule semantics, no early initial build, calendar
 check, per-period validation), `tests/e2e/test_strategy_mix_changeover_e2e.py` (packaged wiring through the real
 pipeline, both markets: mid-November run -> no orders; 2026-11-30 -> the transition orders; mid-December ->
-none), `tests/app/test_sandbox_brokers.py` (paper and sandbox wiring identical; config validation).
+none), `tests/app/test_app_config.py` (packaged paper wiring; config validation).
 
 ## Why
 

@@ -27,7 +27,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('paper', 'sandbox', 'backtest')]
+    [ValidateSet('paper', 'backtest')]
     [string]$Environment = 'paper',
 
     # Base interpreter used to create .venv (default: `py -3.12`, then `python` on PATH).

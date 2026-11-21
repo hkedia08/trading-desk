@@ -283,8 +283,6 @@ def test_secrets_cli_stdin_cleaning(keyring: FakeKeyring) -> None:
     ("alpaca_secret_key", "s" * 20 + "/" + "s" * 23),
     ("tiingo", "0123456789ABCDEF" * 2 + "01234567"),
     ("sec_contact", "Sam Smith no-email"),
-    ("dhan_client_id", "12345"),
-    ("dhan_access_token", "x" * 99),
 ])
 def test_secrets_set_refuses_invalid_values_and_keeps_existing(keyring: FakeKeyring, name: str, bad: str) -> None:
     keyring.store[("trading_system", name)] = "existing"

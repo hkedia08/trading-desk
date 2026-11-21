@@ -31,7 +31,7 @@ The installer creates `.venv`, installs the package, validates the config,
 creates `var/<env>/`, registers the single **Tick** task (every 15 minutes, at
 logon and on resume from sleep; systemd: a 15-minute timer), runs one tick as a
 smoke test and prints `status`. It is idempotent (re-run after `git pull`) and
-can only select `paper` (default), `sandbox` or `backtest`: it never enables
+can only select `paper` (default) or `backtest`: it never enables
 live trading. Afterwards nothing has to be changed by hand: run times follow
 the exchange calendars and U.S. DST automatically, missed runs are caught up or
 alerted, backups rotate, and failures alert.
@@ -63,7 +63,7 @@ outside paper/backtest.
 Layers, lowest to highest precedence:
 
 1. `trading_system/ops/defaults.toml` (packaged; documents every key)
-2. `trading_system/ops/environments/<env>.toml` (`backtest`, `paper`, `sandbox`, `live`)
+2. `trading_system/ops/environments/<env>.toml` (`backtest`, `paper`, `live`)
 3. User file `--config FILE` or `TS_CONFIG_FILE`, then `<stem>.<env>.toml` beside it
 4. Environment variables `TS__SECTION__KEY=value` (e.g. `TS__LOGGING__LEVEL=DEBUG`,
    `TS__SCHEDULE__IN__RUN_TIME=19:30`, lists as `a,b` or JSON)
@@ -85,8 +85,7 @@ enabled channels, non-HTTPS webhooks, and live-mode guards. Config files and
 | `TS_LIVE_CONFIRM` | Must equal `I_UNDERSTAND_LIVE_RISK` for live |
 | `TS_SEC_CONTACT` | Optional, not a secret: `"<name> <email>"` sent in the SEC EDGAR User-Agent (SEC requires a contact). Without it the SEC parts of `reference_data_refresh` and `corporate_action_watch` are skipped. Also readable from the keyring (`secrets set sec_contact`). |
 | `TS_TIINGO_API_KEY` | Optional data key (secret): Tiingo U.S. EOD incl. delisted tickers. Or `secrets set tiingo`. |
-| `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | Optional paper keys (secret) for the Alpaca market-data API and the `sandbox` environment's Alpaca **paper** broker. Or `secrets set alpaca_key_id` / `alpaca_secret_key`. |
-| `TS_DHAN_CLIENT_ID`, `TS_DHAN_ACCESS_TOKEN` | Optional DhanHQ **sandbox** credentials (secret; token valid 24 h; obtaining them needs a Dhan account). Or `secrets set dhan_client_id` / `dhan_access_token`. |
+| `TS_ALPACA_KEY_ID`, `TS_ALPACA_SECRET_KEY` | Optional paper keys (secret) for the Alpaca **market-data** API (data only). Or `secrets set alpaca_key_id` / `alpaca_secret_key`. |
 
 Secrets resolve from environment variables first, then the OS keyring
 (Windows Credential Manager / macOS Keychain / Secret Service), service
@@ -101,8 +100,7 @@ The optional **data-source** keys above use their own keyring service `trading_s
 Without them everything works unchanged; see [data.md](data.md#optional-sources-and-secrets):
 
 ```powershell
-python -m trading_system secrets set tiingo            # also alpaca_key_id, alpaca_secret_key, sec_contact,
-                                                       # dhan_client_id, dhan_access_token
+python -m trading_system secrets set tiingo            # also alpaca_key_id, alpaca_secret_key, sec_contact
 python -m trading_system secrets status
 python -m trading_system secrets delete tiingo
 ```
@@ -136,8 +134,7 @@ first and keep the kill switch engaged until the first reconcile is clean.
 | `schedule` | Run zone/close/catch-up, due status and next run times (IST) |
 | `health [--max-age-minutes N]` | Exit 0 if the heartbeat is fresh (Docker HEALTHCHECK) |
 | `config show\|validate` | Print redacted merged config / validate including secrets |
-| `secrets set\|status\|delete [NAME] [--stdin] [--force]` | Optional keys in the OS keyring (`tiingo`, `alpaca_key_id`, `alpaca_secret_key`, `sec_contact`, `dhan_client_id`, `dhan_access_token`); never echoes values; `status` shows presence only. `set` asks twice (hidden) and must match; `--stdin` uses the first line (BOM/NUL/whitespace stripped). A value that fails the known format (Alpaca key id `[A-Z0-9]{20,32}`, secret `[A-Za-z0-9]{40,50}`, Tiingo 40 hex, SEC contact with an e-mail, Dhan id 6-16 / token 100+ chars) is refused (exit 3, existing value kept) unless `--force` |
-| `broker check --market IN\|US [--env sandbox] [--json]` | Read-only broker connectivity/credential check (never places orders); exit 0 when the broker the next run would use is OK. See [brokers-onboarding.md](brokers-onboarding.md) |
+| `secrets set\|status\|delete [NAME] [--stdin] [--force]` | Optional keys in the OS keyring (`tiingo`, `alpaca_key_id`, `alpaca_secret_key`, `sec_contact`); never echoes values; `status` shows presence only. `set` asks twice (hidden) and must match; `--stdin` uses the first line (BOM/NUL/whitespace stripped). A value that fails the known format (Alpaca key id `[A-Z0-9]{20,32}`, secret `[A-Za-z0-9]{40,50}`, Tiingo 40 hex, SEC contact with an e-mail) is refused (exit 3, existing value kept) unless `--force` |
 | `review-actions list\|resolve [--market M --symbol S --reason TEXT]` | Corporate actions under manual review (mergers, demergers, rights, delistings…); `resolve` lifts the freeze after the operator checked the terms (books nothing) |
 | `backup [--dest D] [--keep-last N] [--max-age-days N] [--no-secondary]` | Verified zip of state + logs + forward ledgers + `.env`, copied to `[backup] secondary_dir` |
 | `restore ARCHIVE --target DIR [--overwrite]` | Restore a verified archive |
@@ -334,7 +331,7 @@ runs); `health` fails when it is older than `[health] stale_after_minutes` (30).
 | Data-quality gate failed | ERROR | all |
 | Waiting for official data (once per session; retried every 30 min) | WARNING | all |
 | Session not traded: official data still missing at the cutoff | WARNING | all |
-| Run skipped: broker unavailable, e.g. sandbox credentials missing (once per session; retried every tick) | WARNING | all |
+| Run skipped: components unavailable (once per session; retried every tick) | WARNING | all |
 | Session not traded: broker still unavailable at the cutoff | WARNING | all |
 | Strategy target(s) withheld by the target data-quality check | WARNING | all |
 | Reconciliation breaks | ERROR | all |
@@ -418,24 +415,6 @@ to the other read-only commands (`status`, `schedule`, `health`, `report`,
 | Corrupted/lost state | Stop and disable the `Tick` and `Dashboard` scheduled tasks, engage kill switch, `restore <archive> --target <staging dir>`, inspect, then copy into `var/<env>/state` (or restore there with `--overwrite`); `reconcile`; re-enable the tasks; release. |
 | Alerts not arriving | `config validate`; check `alerts.jsonl` (always written when `file` channel is on) and stderr for `ALL NOTIFIERS FAILED`. |
 
-### Broker token refresh
-
-Broker tokens (e.g. daily Indian broker access tokens) are owned by the broker
-package (names and sources: [broker.md](broker.md#credentials)). Note the two keyring
-services: alert secrets (`TS_SMTP_*`, `TS_WEBHOOK_URL`) use `trading-system`; broker and
-data credentials use `trading_system`.
-
-1. Generate the new token per the broker's login flow.
-2. Dhan sandbox: `python -m trading_system secrets set dhan_access_token` (or `TS_DHAN_ACCESS_TOKEN`).
-   Kite: `python -m keyring set trading_system KITE_ACCESS_TOKEN` or export `KITE_ACCESS_TOKEN`
-   (or update `.env` / the compose `env_file` / `/etc/trading-system/env`).
-3. Docker/systemd scheduler loops read env at start: restart the service. Windows
-   tasks start a fresh process each run, so no restart is needed.
-4. `python -m trading_system reconcile --market IN` to verify connectivity.
-
-If the token cannot be refreshed before the run, engage the kill switch so the
-run reports `blocked` instead of failing mid-way.
-
 ### Backups
 
 `backup` writes `var/backups/trading-backup-<env>-<UTC>.zip` with SQLite files
@@ -515,11 +494,10 @@ pre-commit install            # optional hooks (.pre-commit-config.yaml)
 
 ## Known limitations
 
-* Fractional shares are U.S.-only (`[US.planner] fractional_shares`, packaged default `true` for paper
-  and sandbox; set it to `false` in a user app config to go back to whole shares). After switching it on,
+* Fractional shares are U.S.-only (`[US.planner] fractional_shares`, packaged default `true`;
+  set it to `false` in a user app config to go back to whole shares). After switching it on,
   the next run where the strategy is not due buys the names the latest rebalance skipped as
-  "whole shares only" (buy-only completion, see [broker.md](broker.md#fractional-shares)). Alpaca
-  executes fractional MOO orders as DAY market orders right after the open, not in the opening auction.
+  "whole shares only" (buy-only completion, see [broker.md](broker.md#fractional-shares)).
 
 * Exchange calendars come from the data package; a year it does not cover yet
   (e.g. next year's NSE list before calendar sync fetches it) falls back to

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 from datetime import date, datetime
 from decimal import Decimal
@@ -105,3 +106,10 @@ def fill_from_dict(data: dict[str, Any]) -> Fill:
 def position_from_dict(data: dict[str, Any]) -> Position:
     return Position(instrument_from_dict(data["instrument"]), as_quantity(data["quantity"]),
                     Decimal(str(data["avg_cost"])))
+
+
+def order_fingerprint(order: Order) -> str:
+    """Hash of the economically meaningful payload (excludes created_at): same id + other payload = duplicate."""
+    data = order_to_dict(order)
+    data.pop("created_at", None)
+    return hashlib.sha256(canonical_json(data).encode()).hexdigest()

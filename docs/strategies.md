@@ -194,7 +194,7 @@ This switches a market's mix at one month-end rebalance without touching earlier
 * `last_diagnostics["regime"]` shows the active period and mix; `"changeover": true` marks the switch.
 * Instruments of every scheduled sleeve (past and future) stay *required* for the data quality gate.
 
-Production (paper/sandbox) since the 2026-11-30 month end: IN `in_momentum` 0.5 + `in_buy_hold` (NIFTYBEES,
+Production (paper) since the 2026-11-30 month end: IN `in_momentum` 0.5 + `in_buy_hold` (NIFTYBEES,
 `rebalance = "month_end"`) 0.5; US `us_core_satellite` 1.0 (the ETF dual momentum sleeves are retired). See
 [decisions/2026-11-strategy-mix.md](decisions/2026-11-strategy-mix.md). Preview the changeover orders on a
 copy of the production state with `python scripts\changeover_dry_run.py --source var\paper --work <empty dir>`.
@@ -211,7 +211,7 @@ name; `market` (optional) must match; stock strategies require `universe_provide
 * **Quantities and costs**: research simulated fractional synthetic total-return units with its own cost
   model (`india_momentum.trade_cost`, ADV-tiered US rates). Production only emits target weights; the OMS
   converts them to quantities - whole shares (lot sizes) in India, fractional shares (0.000001 share) in the
-  U.S. paper/sandbox accounts - and broker cost models apply real fees. Rounding leaves small cash residuals;
+  U.S. paper accounts - and broker cost models apply real fees. Rounding leaves small cash residuals;
   in India small targets may round to zero shares (reported as skipped targets).
 * **Universe**: research ranked the full official listed universe (NSE `EQUITY_L` / Nasdaq Trader lists)
   fetched itself; production ranks the injected `universe_provider` pool plus held stocks. A prefilter that

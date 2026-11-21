@@ -8,7 +8,7 @@
 # Secrets are resolved only from environment variables or the OS keyring.
 
 [app]
-environment = "paper"          # backtest | paper | sandbox | live
+environment = "paper"          # backtest | paper | live
 home = "."                     # base directory for relative paths (TS_HOME also works)
 display_timezone = "Asia/Kolkata"
 

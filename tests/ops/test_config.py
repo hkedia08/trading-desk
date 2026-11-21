@@ -45,8 +45,8 @@ def test_defaults_and_environment_overlay(tmp_path: Path) -> None:
 
 
 def test_ts_env_selects_environment(tmp_path: Path) -> None:
-    s = load_settings(environ=base_env(tmp_path, TS_ENV="sandbox"))
-    assert s.mode is TradingMode.SANDBOX
+    s = load_settings(environ=base_env(tmp_path, TS_ENV="backtest"))
+    assert s.mode is TradingMode.BACKTEST
 
 
 def test_unknown_environment(tmp_path: Path) -> None:

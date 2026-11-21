@@ -66,10 +66,9 @@ from .errors import (
     OrderRejectedError,
     UnknownOrderError,
 )
-from .idmap import order_fingerprint
 from .rounding import floor_to_lot, is_on_tick, money, round_fill_price
 from .safety import ensure_order_mode
-from .serialization import canonical_json, instrument_from_dict, order_from_dict, order_to_dict
+from .serialization import canonical_json, instrument_from_dict, order_fingerprint, order_from_dict, order_to_dict
 
 OPEN_STATUSES = (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED)
 TERMINAL_STATUSES = (OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED,

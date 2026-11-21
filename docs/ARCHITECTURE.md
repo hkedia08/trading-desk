@@ -23,7 +23,7 @@ ledger contents and strategy versions in the research repository (`../trading-re
 | `trading_system/data` | Free data providers (official-first NSE bhavcopy adjusted from verified actions, Yahoo, Nasdaq; optional keyed Tiingo / Alpaca market data), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine with cross-checks, universes; free reference data (NSE delisted list + bhavcopy archives -> point-in-time universe, BSE corporate actions, Nifty TRI, S&P 500 PIT membership, SEC EDGAR fundamentals/delistings, NSE XBRL quarterly financials) | [data.md](data.md) |
 | `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners (in the research repository) | [strategies.md](strategies.md) |
 | `trading_system/oms` | Planner (targets → orders), order state machine, idempotency, risk forwarding, ledger, reconciliation, EOD statements | [broker.md](broker.md) |
-| `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), `DhanBroker` (DhanHQ sandbox / dry-run), `KiteBroker` (dry-run), `AlpacaBroker` (paper), audit log, rate limiters | [broker.md](broker.md) |
+| `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), audit log, rate limiter | [broker.md](broker.md) |
 | `trading_system/risk` | `DefaultRiskEngine` (pre-trade + portfolio controls, latching kill switch, hash-chained audit), LRS tracker | [risk.md](risk.md) |
 | `trading_system/ops`, `deploy/` | Config, orchestrator, scheduler, maintenance jobs, alerts, dashboard, backup, CLI, OS packaging | [ops.md](ops.md) |
 | `trading_system/ui` | Read-only local web dashboard (`python -m trading_system ui`, 127.0.0.1, GET-only, `mode=ro` SQLite) | [ui.md](ui.md) |
@@ -47,7 +47,7 @@ flowchart TB
     TQ --> P[order_planning<br/>OMS planner: whole shares (IN) / fractional (US), cash buffer,<br/>deterministic client_order_ids; skips reported]
     P --> R[risk<br/>DefaultRiskEngine: limits, drawdown,<br/>daily loss, kill switch]
     R --> X[execute<br/>OMS: rate limit, audit, idempotent submit]
-    X --> B[(Broker<br/>paper SQLite / Dhan sandbox / Kite dry-run / Alpaca paper)]
+    X --> B[(Paper broker<br/>SQLite simulator)]
     X --> RC[reconcile<br/>broker vs OMS ledger + EOD statement]
     RC --> K[enforce_kill_switch<br/>cancel open orders while halted]
     K --> RP[report<br/>equity, benchmark, positions -> dashboard]
@@ -105,13 +105,11 @@ Per environment, state lives under `var/<env>/state/`:
 
 ## Safety model
 
-* **Paper first, LIVE impossible by default.** Brokers by environment: `paper`/`backtest` →
-  `PaperBroker` (no network writes); `sandbox` → IN: **DhanHQ sandbox** (fallback Zerodha Kite
-  **dry-run**: payloads audited, never sent), US: Alpaca **paper**. A broker without credentials/connectivity is *skipped* with a clear message; the first
-  usable one binds the market's state (`markets/<M>/broker_binding.json`) so the OMS ledger never mixes
-  accounts. `live` → the factory refuses (`LiveNotWiredError`); the Dhan adapter refuses LIVE outright.
+* **Paper only, LIVE not wired.** Environments `paper`/`backtest` use the local `PaperBroker` (no network
+  writes); no external broker adapter exists in this build. `live` → the factory refuses
+  (`LiveNotWiredError`) and `PaperBroker` refuses `LIVE` mode.
 * **One LIVE confirmation mechanism** (`trading_system/live_guard.py`): `TS_LIVE_CONFIRM` must equal
-  `I_UNDERSTAND_LIVE_RISK` in addition to `allow_live` in every layer (ops config, broker adapters).
+  `I_UNDERSTAND_LIVE_RISK` in addition to `allow_live` (ops config).
 * **One kill switch.** The risk engine's latching kill-switch file *is* the ops kill switch. It is set
   by `python -m trading_system kill-switch on`, by creating the `KILL` flag file, by risk portfolio
   controls (25% drawdown) or by fill-reconciliation failures. While active, planned orders are
@@ -148,23 +146,6 @@ python -m trading_system kill-switch on --reason "..."   # halt; `off --reason "
 In normal operation the scheduler tick (`scheduler --once`, registered by the installer) decides what
 is due; manual commands are only for inspection or recovery. Runbook: [ops.md](ops.md).
 
-## Going to sandbox
-
-Nothing here needs real money or a bank link; step-by-step account setup is in
-[brokers-onboarding.md](brokers-onboarding.md). India keeps running on the built-in `PaperBroker` in the
-`paper` environment either way.
-
-1. `TS_ENV=sandbox` (or `--env sandbox`). State goes to `var/sandbox/`.
-2. India: **DhanHQ sandbox** - getting sandbox credentials now requires a KYC'd Dhan trading account
-   (Dhan Cloud login), so without one India sandbox is **not configured** and its sandbox runs are skipped.
-   With an account: `python -m trading_system secrets set dhan_client_id` and `... dhan_access_token`
-   (24-hour token). Fallback: Zerodha Kite dry-run with `KITE_API_KEY` / `KITE_ACCESS_TOKEN`.
-3. U.S.: Alpaca **paper** keys (`secrets set alpaca_key_id` / `alpaca_secret_key`, or
-   `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY`). Orders go to `https://paper-api.alpaca.markets` only.
-4. Verify without placing orders: `python -m trading_system broker check --market IN --env sandbox`
-   (and `--market US`). Exit 0 = the broker the next run would use passed every read-only check.
-5. Without credentials the sandbox run for that market is recorded as `skipped` with the reason.
-
 ## Going live (not wired)
 
 Deliberately absent. Enabling it requires code changes (a live broker path in
@@ -177,12 +158,13 @@ checklist below.
 | Item | Status |
 |---|---|
 | 6–12 months of paper evaluation of each sleeve vs. its benchmark (no parameter tuning; compare with the frozen research forward ledgers) | **Not started** — first paper fills at the next sessions (IN 2026-11-08 Muhurat, US 2026-11-09) |
-| Static public IP for order APIs (SEBI retail-algo framework; broker IP whitelisting; Dhan: register on web.dhan.co) | Not done (options in [brokers-onboarding.md](brokers-onboarding.md)) |
-| Zerodha Kite Connect paid plan (API + market data); replace free Yahoo data for execution-critical prices | Not done |
-| Broker live approval: self-developed algos below 10 orders/sec need no exchange registration, but the broker tags them as algo orders; confirm with Zerodha | Not done |
-| 2FA/TOTP login and **daily logout**/token expiry handling (Kite tokens expire ~06:00 IST) | Manual login flow only |
-| U.S. live broker (e.g. Alpaca live) under LRS rules — LIVE not wired | Not done |
-| Fractional shares (U.S.): paper and Alpaca sandbox plan fractional quantities (`qty_step` 0.000001, USD 1 minimum); Alpaca sends fractional MOO as DAY market orders (no opening auction). India stays whole shares | Done (paper); verify Alpaca fractionable flags before live |
+| Real broker adapter (none in this build: paper simulator only) | Not done |
+| Static public IP for order APIs (SEBI retail-algo framework; broker IP whitelisting) | Not done |
+| Broker-grade market data to replace free Yahoo data for execution-critical prices | Not done |
+| Broker live approval: self-developed algos below 10 orders/sec need no exchange registration, but the broker tags them as algo orders; confirm with the broker | Not done |
+| 2FA/TOTP login and **daily logout**/token expiry handling for a broker API | Not done |
+| U.S. live broker under LRS rules — LIVE not wired | Not done |
+| Fractional shares (U.S.): the paper account plans fractional quantities (`qty_step` 0.000001, USD 1 minimum). India stays whole shares | Done (paper); a real broker's fractional rules (e.g. no fractional market-on-open) must be checked before live |
 | Chartered accountant review: tax treatment, Schedule FA, Form 67, TCS on LRS remittances | Not done |
 | Cost/tax/fee registry (`trading_system/reference/rates.toml`) is hand-maintained; monthly staleness/source-change alerts only | In place; needs periodic human review |
 | Off-machine backups (OneDrive/NAS) of `var/backups` | Two local copies: `var/backups` + `[backup] secondary_dir` (point it at a second drive) |
@@ -195,10 +177,7 @@ checklist below.
   **1 August 2025**. Retail investors may use APIs through their broker; self-developed algorithms
   below **10 orders per second** do not need exchange registration, but the broker tags the orders as
   algo orders; API access requires a **static IP** and **2FA**, and sessions are logged out daily.
-  This system rate-limits to 8 orders/second and tags Kite orders (Dhan: `correlationId`; Dhan order APIs
-  are also capped at 200/min, 900/h, 6500/day here, below Dhan's 250/1000/7000).
-* **Zerodha has no official sandbox**; the Kite adapter's non-live mode is a local dry-run. **Dhan has an
-  official developer sandbox** (`https://sandbox.dhan.co/v2`), which the Dhan adapter uses.
+  The OMS rate-limits submissions to 8 orders/second.
 * **RBI Liberalised Remittance Scheme**: up to **USD 250,000 per financial year** per resident
   individual across all purposes; **no margin/leverage overseas** — the U.S. book is cash-only
   (enforced by the risk config). TCS applies to remittances above the threshold (tracked by

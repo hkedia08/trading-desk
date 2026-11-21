@@ -23,15 +23,8 @@ from typing import Any
 from trading_system.core.models import Market, OrderType
 from trading_system.oms import PlannerConfig
 
-BROKERS = ("paper", "kite_dry_run", "alpaca_paper", "dhan_sandbox", "dhan_dry_run")
-# Market each broker can serve (none of them is LIVE: see trading_system.app.factory).
-BROKER_MARKETS: Mapping[str, frozenset[Market]] = {
-    "paper": frozenset({Market.IN, Market.US}),
-    "kite_dry_run": frozenset({Market.IN}),
-    "dhan_sandbox": frozenset({Market.IN}),
-    "dhan_dry_run": frozenset({Market.IN}),
-    "alpaca_paper": frozenset({Market.US}),
-}
+# The only broker: the local paper simulator (LIVE is not wired: see trading_system.app.factory).
+BROKERS = ("paper",)
 PACKAGED_DIR = Path(str(resources.files("trading_system.app").joinpath("config")))
 
 
@@ -68,10 +61,6 @@ class MarketAppConfig:
     cash_tolerance: Decimal
     data_lookback_days: int
     source: str
-    # Non-paper environments only: broker used when the primary is unavailable (e.g. missing credentials),
-    # and per-broker options (``[<M>.broker_options]``, e.g. Dhan amo_time).
-    broker_fallback: str | None = None
-    broker_options: Mapping[str, Any] = field(default_factory=dict)
 
 
 def _deep_merge(base: dict[str, Any], overlay: Mapping[str, Any]) -> dict[str, Any]:
@@ -141,11 +130,6 @@ def load_app_config(environment: str, market: Market, *, user_file: str | Path |
         path = Path(user_file).expanduser()
         overlay = _read(path)
         for key, section in overlay.items():
-            # A fallback belongs to the primary broker of the same layer: a user who picks a broker without
-            # naming a fallback does not inherit the packaged one (e.g. [IN] broker = "kite_dry_run").
-            if (isinstance(section, Mapping) and "broker" in section and "broker_fallback" not in section
-                    and isinstance(data.get(key), dict)):
-                data[key].pop("broker_fallback", None)
             # Relative paths (risk_config) resolve against the file that set them.
             if isinstance(section, Mapping) and "risk_config" in section:
                 base_dir[key] = path.parent
@@ -163,19 +147,6 @@ def _build(market: Market, s: Mapping[str, Any], base: Path, source: str) -> Mar
         broker = str(s["broker"])
         if broker not in BROKERS:
             raise AppConfigError(f"{where}.broker must be one of {BROKERS} (LIVE brokers are not wired)")
-        if market not in BROKER_MARKETS[broker]:
-            raise AppConfigError(f"{where}.broker {broker!r} cannot trade the {market.value} market")
-        fallback = str(s.get("broker_fallback") or "") or None
-        if fallback is not None:
-            if fallback not in BROKERS or fallback == "paper" or broker == "paper":
-                raise AppConfigError(f"{where}.broker_fallback must be a non-paper broker from {BROKERS} and is "
-                                     "only allowed with a non-paper primary broker")
-            if fallback == broker or market not in BROKER_MARKETS[fallback]:
-                raise AppConfigError(f"{where}.broker_fallback {fallback!r} must differ from broker and trade "
-                                     f"{market.value}")
-        options = s.get("broker_options", {})
-        if not isinstance(options, Mapping):
-            raise AppConfigError(f"{where}.broker_options must be a table")
         sleeves = tuple(
             SleeveConfig(str(item["strategy"]), _dec(item["allocation"], f"{where}.sleeves.allocation"),
                          dict(item.get("params", {})),
@@ -218,8 +189,6 @@ def _build(market: Market, s: Mapping[str, Any], base: Path, source: str) -> Mar
             cash_tolerance=_dec(s.get("cash_tolerance", "1.00"), f"{where}.cash_tolerance"),
             data_lookback_days=int(s.get("data_lookback_days", 450)),
             source=source,
-            broker_fallback=fallback,
-            broker_options=dict(options),
         )
     except KeyError as exc:
         raise AppConfigError(f"{where}: missing key {exc} ({source})") from exc

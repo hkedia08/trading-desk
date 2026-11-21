@@ -20,7 +20,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9._-]+$')]
     [string]$TaskName,
 
-    [ValidateSet('backtest', 'paper', 'sandbox', 'live')]
+    [ValidateSet('backtest', 'paper', 'live')]
     [string]$Environment = 'paper',
 
     # Defaults to two levels above this script (the repository root).

@@ -417,8 +417,8 @@ def test_unknown_broker_state_keeps_order_new(env):
 
 
 def test_non_transient_error_after_lost_response_adopts_broker_order(env):
-    from trading_system.broker.errors import BrokerHttpError
-    broker = AmbiguousBroker(env["paper"], later_error=BrokerHttpError(403, "lookup forbidden"))
+    from trading_system.broker.errors import BrokerError
+    broker = AmbiguousBroker(env["paper"], later_error=BrokerError("HTTP 403: lookup forbidden"))
     oms = env["manager"](broker=broker)
     record = oms.rebalance([tw(NB, "0.5")], PRICES).orders[0]
     assert record.status is OrderStatus.SUBMITTED

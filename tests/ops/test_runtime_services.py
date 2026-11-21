@@ -321,13 +321,12 @@ def test_redaction_and_configure_logging(tmp_path: Path) -> None:
 
 def test_secret_lookups_are_redacted_from_logs_tracebacks_and_alerts() -> None:
     from trading_system import secrets as ts_secrets
-    from trading_system.broker.credentials import get_secret
     from trading_system.ops.logging_setup import redactor
 
     fake = "FAKE-tiingo-0123456789abcdef"
-    fake_broker = "FAKE-kite-token-ABCDEFGHIJ"
+    fake_broker = "FAKE-contact-token-ABCDEFGHIJ"
     assert ts_secrets.lookup("tiingo", environ={"TS_TIINGO_API_KEY": fake}, use_keyring=False) == fake
-    assert get_secret("KITE_ACCESS_TOKEN", env={"KITE_ACCESS_TOKEN": fake_broker}, use_keyring=False) == fake_broker
+    assert ts_secrets.lookup("sec_contact", environ={"TS_SEC_CONTACT": fake_broker}, use_keyring=False) == fake_broker
     ts_secrets.note_secret_value("12345")  # too short: would mask common substrings
     assert fake in redactor().secrets and fake_broker in redactor().secrets and "12345" not in redactor().secrets
 

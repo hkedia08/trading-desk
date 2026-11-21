@@ -114,7 +114,6 @@ Taken from the real `var\paper` state on 12 Nov 2026 (read-only; IN account 32 p
 | Runs & Alerts ![runs](ui/runs.png) | Research ![research](ui/research.png) |
 | Narrow window ![mobile](ui/overview-mobile.png) | |
 
-Before the trading-desk redesign (same data, previous card layout): `docs/ui/before/*.png`.
 Rendered from **synthetic sample data** (test fixture, not the real account):
 [positions](ui/sample-positions.png), [performance](ui/sample-performance.png), [orders](ui/sample-orders.png).
 

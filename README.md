@@ -3,7 +3,7 @@
 This repository contains **`trading_system/` — a production-grade, paper-first trading system** for Indian (NSE) and
 U.S. equities/ETFs: free market data with quality gates, verified exchange calendars, ports of the
 frozen research strategies, an order management system, a risk engine with a single kill switch,
-a local paper broker (plus Kite dry-run / Alpaca paper for sandbox), scheduling, alerts and a
+a local paper broker, scheduling, alerts and a
 dashboard. Architecture, safety model, readiness checklist and compliance notes:
 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -57,15 +57,12 @@ Signals use the session close; market-on-open orders fill at the next session's 
 paper broker (with statutory costs and slippage). Rebalances happen at month-end (plus an initial build).
 India trades whole shares (targets below one share are skipped and reported). The U.S. account trades
 **fractional shares** (0.000001 share, USD 1 minimum) like the research, so 0.2% satellite names priced
-above their ~USD 200 target are bought instead of skipped. Alpaca does not accept fractional
-market-on-open (`opg`) orders: in the Alpaca sandbox a fractional MOO is sent as a DAY market order that
-executes at the next open, just after the opening auction ([docs/broker.md](docs/broker.md#fractional-shares)).
+above their ~USD 200 target are bought instead of skipped ([docs/broker.md](docs/broker.md#fractional-shares)).
 
 * Daily operation and runbook: [docs/ops.md](docs/ops.md) · strategies: [docs/strategies.md](docs/strategies.md)
-* Data and calendars: [docs/data.md](docs/data.md) · orders/brokers: [docs/broker.md](docs/broker.md) · sandbox/paper broker accounts (no money): [docs/brokers-onboarding.md](docs/brokers-onboarding.md)
+* Data and calendars: [docs/data.md](docs/data.md) · orders and the paper broker: [docs/broker.md](docs/broker.md)
 * Risk and kill switch: [docs/risk.md](docs/risk.md) · cost/tax registry: [docs/reference-rates.md](docs/reference-rates.md)
 * Code quality review, open refactoring proposals: [docs/code-quality-review.md](docs/code-quality-review.md)
-* Sandbox (Kite dry-run, Alpaca paper): [docs/ARCHITECTURE.md#going-to-sandbox](docs/ARCHITECTURE.md#going-to-sandbox)
 
 ## Zero-maintenance operation
 

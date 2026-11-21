@@ -323,8 +323,6 @@ def test_cli_configured_factory_and_live_guard(tmp_path: Path) -> None:
     clock = Clock(datetime(2026, 11, 6, 11, 0, tzinfo=UTC))
     code, out = run_cli(env, "run-daily", "--market", "IN", "--dry-run", clock=clock)
     assert code == 0 and json.loads(out)["summary"]["dry_run"] is True
-    code, out = run_cli(env, "--env", "sandbox", "run-daily", "--market", "IN", clock=clock)
-    assert code == 1 and "paper or backtest" in json.loads(out)["reason"]
     assert run_cli(env, "--env", "live", "status")[0] == 0  # read-only commands work without live auth
     assert run_cli(env, "--env", "live", "run-daily", "--market", "IN")[0] == 3
 

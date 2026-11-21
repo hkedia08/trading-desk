@@ -353,16 +353,6 @@ class Settler:
             out["kill_switch"] = "active: open orders cancelled before the session"
         broker = self.oms.broker
         if not isinstance(broker, PaperBroker):
-            if getattr(broker, "dry_run", False):
-                # Dry-run adapters (Kite) never send or fill anything, and a DAY/AMO order cannot outlive
-                # its session: close orders whose intended open has passed so the OMS and risk engine
-                # don't keep them open forever (which would block every later plan).
-                open_at = self._session_open(session_date)
-                for record in self.oms.store.orders(OPEN):
-                    if record.order.created_at < open_at:
-                        self.oms.cancel(record.client_order_id,
-                                        f"dry run: no fill simulated; day order past its open ({session_date})")
-                        out["cancelled"] += 1
             if self.holdings is not None:
                 self._maintain(session_date, out)
         else:

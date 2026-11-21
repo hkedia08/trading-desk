@@ -97,16 +97,19 @@ def test_accepted_sell_keeps_the_funded_buy() -> None:
     assert [(o.client_order_id, o.quantity) for o in oms.sent] == [("s1", 1000), ("b1", 990)]
 
 def test_sell_credit_only_for_the_paper_simulator(tmp_path: Path) -> None:
+    import dataclasses
+
     from trading_system.app.config import load_app_config
     from trading_system.app.factory import MarketPaths, build_risk_engine
     from trading_system.core.models import Market
     from trading_system.ops.config import load_settings
 
     env = {"TS_HOME": str(tmp_path), "TS__SECRETS__USE_KEYRING": "false", "TS__LOGGING__CONSOLE": "false"}
-    for environment, expected in (("paper", True), ("sandbox", False)):
-        settings = load_settings(environment, environ=env, validate_secrets=False)
-        for market in Market:
-            app = load_app_config(environment, market)
+    settings = load_settings("paper", environ=env, validate_secrets=False)
+    for market in Market:
+        paper = load_app_config("paper", market)
+        # Any other (real) broker would not guarantee sells-before-buys at the same open: credit off.
+        for app, expected in ((paper, True), (dataclasses.replace(paper, broker="real_broker"), False)):
             engine = build_risk_engine(app, settings, MarketPaths.for_settings(settings, market),
                                        provider=None, clock=lambda: AFTER_CLOSE)
-            assert engine.config.limits.credit_pending_sells is expected, (environment, market, app.broker)
+            assert engine.config.limits.credit_pending_sells is expected, (market, app.broker)

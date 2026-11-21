@@ -30,7 +30,7 @@ class QualityResult:
 
 class ComponentsUnavailableError(RuntimeError):
     """Raised by a components factory when a run cannot be wired for an *expected*, non-error reason
-    (e.g. optional sandbox broker credentials are absent). The orchestrator records the run as
+    (e.g. an optional external service is not configured). The orchestrator records the run as
     ``skipped`` with this message instead of ``failed``."""
 
 
