@@ -1,7 +1,7 @@
 """``python -m trading_system broker check --market IN|US [--env sandbox]``: read-only broker diagnostics.
 
 Builds each configured broker for the market (primary, then fallback) exactly as the pipeline would, then runs
-only read calls (account/funds/holdings/positions/order book, or the IBKR session checks). It never submits,
+only read calls (account/funds/holdings/positions/order book). It never submits,
 modifies or cancels an order, never writes the broker binding and uses an in-memory order-id map.
 """
 
@@ -30,15 +30,13 @@ def _account_summary(account: AccountSnapshot) -> dict[str, Any]:
             "equity": str(account.equity), "positions": len(account.positions)}
 
 
-def check_one(name: str, app: Any, settings: Settings, *, environ: Mapping[str, str] | None = None,
-              ibkr_client_factory: Any = None) -> dict[str, Any]:
+def check_one(name: str, app: Any, settings: Settings, *, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     from trading_system.broker.idmap import OrderIdMap
 
     result: dict[str, Any] = {"broker": name}
     try:
         broker = construct_broker(name, app, settings, id_map=OrderIdMap, audit=None,
-                                  clock=lambda: datetime.now(UTC), environ=environ,
-                                  ibkr_client_factory=ibkr_client_factory)
+                                  clock=lambda: datetime.now(UTC), environ=environ)
     except BrokerUnavailableError as exc:
         configured = not isinstance(exc, BrokerNotConfiguredError)
         return {**result, "available": False, "configured": configured, "ok": False, "error": str(exc)}
@@ -55,12 +53,12 @@ def check_one(name: str, app: Any, settings: Settings, *, environ: Mapping[str, 
     return result
 
 
-def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, str] | None = None,
-                  ibkr_client_factory: Any = None) -> tuple[bool, dict[str, Any]]:
+def check_brokers(settings: Settings, market: Market, *,
+                  environ: Mapping[str, str] | None = None) -> tuple[bool, dict[str, Any]]:
     """``(ok, report)``; ok means the broker the next run would use passed every read-only check.
 
     Like the pipeline, the run would use the first broker that can be *constructed* (credentials present,
-    gateway listening); a later read failure (e.g. an expired token) does not fall through to the fallback.
+    keys present); a later read failure (e.g. an expired token) does not fall through to the fallback.
     """
     if settings.mode is TradingMode.LIVE:
         return False, {"environment": settings.environment, "error": "LIVE trading is not wired in this build"}
@@ -79,12 +77,10 @@ def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, s
         report.update(bound=None, would_use=None, results=[], error=str(exc))
         return False, report
     report["bound"] = bound
-    results = [check_one(name, app, settings, environ=environ, ibkr_client_factory=ibkr_client_factory)
-               for name in candidates]
+    results = [check_one(name, app, settings, environ=environ) for name in candidates]
     chosen = next((r for r in results if r["available"]), None)
     report.update(would_use=chosen["broker"] if chosen else None, results=results,
                   configured_any=any(r["configured"] for r in results))
-    detail = chosen.get("detail") if chosen is not None else None
     if chosen is not None and not chosen["ok"]:
         others = [r["broker"] for r in results if r["broker"] != chosen["broker"]]
         report["note"] = (
@@ -92,13 +88,8 @@ def check_brokers(settings: Settings, market: Market, *, environ: Mapping[str, s
             "error. This is deliberate: a reachable broker that fails a read never falls back"
             + (f" to {', '.join(others)}" if others else "")
             + ", because switching broker accounts silently would mix two accounts in one OMS ledger. Fix the "
-            f"error above, or stop {chosen['broker']} (e.g. log out of IB Gateway) / remove it from the config to "
+            f"error above, or remove {chosen['broker']} (e.g. its credentials) from the config to "
             "use the fallback.")
-    elif chosen is not None and isinstance(detail, dict) and str(detail.get("api_mode", "")).startswith("READ-ONLY"):
-        report["note"] = (
-            f"reads pass, but {chosen['broker']}'s API is Read-Only: the next sandbox run uses it and its orders are "
-            "refused (not sent, retried later; no fallback). Untick 'Read-Only API' in IB Gateway before a run that "
-            "should place paper orders.")
     return bool(chosen and chosen["ok"]), report
 
 

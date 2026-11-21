@@ -13,7 +13,7 @@ Brokers by environment (``app/config/<env>.toml``):
 
 * ``paper`` / ``backtest``: :class:`~trading_system.broker.paper.PaperBroker` (local SQLite; no network writes).
 * ``sandbox``: IN -> DhanHQ **sandbox** (fallback: Zerodha Kite **dry-run**, payloads audited, never sent);
-  US -> Alpaca **paper** endpoint (or IBKR **paper** via IB Gateway when configured). A broker without
+  US -> Alpaca **paper** endpoint. A broker without
   credentials/connectivity is skipped with a clear message; the first usable one binds the market's state
   (``broker_binding.json``) so one OMS ledger never mixes broker accounts.
 * ``live``: intentionally **not wired**. Construction raises; see the production-readiness checklist.
@@ -22,7 +22,6 @@ Brokers by environment (``app/config/<env>.toml``):
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import json
 import logging
 import os
@@ -82,10 +81,8 @@ UNFILLED_TERMINAL = frozenset({OrderStatus.REJECTED, OrderStatus.CANCELLED, Orde
 BINDING_FILE = "broker_binding.json"
 # Sandbox state created before broker bindings existed belongs to the brokers that were the defaults then.
 LEGACY_BINDING = {Market.IN: "kite_dry_run", Market.US: "alpaca_paper"}
-_ID_MAP_FILES = {"dhan_sandbox": "dhan_ids.sqlite", "dhan_dry_run": "dhan_ids.sqlite", "ibkr_paper": "ibkr_ids.sqlite"}
+_ID_MAP_FILES = {"dhan_sandbox": "dhan_ids.sqlite", "dhan_dry_run": "dhan_ids.sqlite"}
 _DHAN_OPTIONS = frozenset({"amo_time", "base_url"})
-_IBKR_OPTIONS = frozenset({"host", "port", "client_id", "account", "allow_margin_paper_account", "fx_mode",
-                           "connect_timeout", "read_timeout", "fx_max_age_days"})
 
 class BrokerUnavailableError(ComponentsUnavailableError):
     """The configured sandbox broker cannot be used (e.g. missing credentials): the run is skipped."""
@@ -153,7 +150,7 @@ class MarketPaths:
 # Brokers for which ``limits.credit_pending_sells`` is safe: the local paper simulator fills every MOO sell
 # before any buy at the same open and refuses a buy its cash cannot fund at fill time. Real broker APIs
 # (Alpaca sends fractional MOO as DAY orders after the auction and paper accounts have margin buying power;
-# IBKR/Dhan cash accounts reject buys funded by pending sells) do not guarantee that, so the credit is off.
+# Dhan cash accounts reject buys funded by pending sells) do not guarantee that, so the credit is off.
 SELL_CREDIT_BROKERS = frozenset({"paper"})
 
 
@@ -211,15 +208,15 @@ def _options(app: MarketAppConfig, allowed: frozenset[str]) -> dict[str, Any]:
 
 
 def _check_options(app: MarketAppConfig) -> None:
-    unknown = sorted(set(app.broker_options) - _DHAN_OPTIONS - _IBKR_OPTIONS)
+    unknown = sorted(set(app.broker_options) - _DHAN_OPTIONS)
     if unknown:
         raise BrokerUnavailableError(f"[{app.market.value}.broker_options]: unknown option(s) {unknown}; known: "
-                                     f"{sorted(_DHAN_OPTIONS | _IBKR_OPTIONS)}")
+                                     f"{sorted(_DHAN_OPTIONS)}")
 
 
 def construct_broker(name: str, app: MarketAppConfig, settings: Settings, *, id_map: Callable[[], Any],
                      audit: AuditLog | None, clock: Callable[[], datetime],
-                     environ: Mapping[str, str] | None = None, ibkr_client_factory: Any = None) -> Any:
+                     environ: Mapping[str, str] | None = None) -> Any:
     """Build one non-paper broker by name; :class:`BrokerUnavailableError` when it cannot be used (skip, no crash).
 
     ``id_map`` is a factory so no id-map file is created for a broker that turns out to be unavailable.
@@ -270,33 +267,6 @@ def construct_broker(name: str, app: MarketAppConfig, settings: Settings, *, id_
                           instruments=DhanInstrumentMaster(settings.paths.state_dir / "brokers" / "dhan"),
                           amo_time=str(options.get("amo_time", "OPEN")),
                           base_url=str(options.get("base_url", DHAN_SANDBOX_BASE_URL)))
-    if name == "ibkr_paper":
-        from trading_system.broker.fx import FxRateProvider
-        from trading_system.broker.ibkr import DEFAULT_CLIENT_ID, DEFAULT_HOST, PAPER_PORT, IBKRBroker
-
-        options = _options(app, _IBKR_OPTIONS)
-        host = str(options.get("host", DEFAULT_HOST))
-        port = int(options.get("port", PAPER_PORT))
-        if ibkr_client_factory is None:
-            if importlib.util.find_spec("ib_async") is None:
-                raise BrokerNotConfiguredError('IBKR needs the optional ib_async package: '
-                                             'pip install -c requirements.lock -e ".[ibkr]"')
-            from trading_system.broker.ibkr import _gateway_listening
-
-            if not _gateway_listening(host, port):
-                raise BrokerUnavailableError(
-                    f"IB Gateway/TWS is not listening on {host}:{port}. Start IB Gateway, log into the PAPER account "
-                    "(manual re-login at least weekly) and enable the API socket (see docs/brokers-onboarding.md).")
-        return IBKRBroker(mode=mode, host=host, port=port,
-                          client_id=int(options.get("client_id", DEFAULT_CLIENT_ID)),
-                          account=str(options["account"]) if options.get("account") else None,
-                          allow_margin_paper_account=bool(options.get("allow_margin_paper_account", False)),
-                          fx_mode=str(options.get("fx_mode", "usd_cash_only")),
-                          connect_timeout=float(options.get("connect_timeout", 10.0)),
-                          read_timeout=float(options.get("read_timeout", 8.0)),
-                          fx_provider=FxRateProvider(settings.paths.state_dir / "brokers" / "fx",
-                                                     max_age=timedelta(days=int(options.get("fx_max_age_days", 5)))),
-                          client_factory=ibkr_client_factory, id_map=id_map(), audit=audit, clock=clock)
     raise BrokerUnavailableError(f"unknown broker {name!r}")
 
 
@@ -352,34 +322,11 @@ def build_broker(app: MarketAppConfig, settings: Settings, paths: MarketPaths, a
         except BrokerUnavailableError as exc:
             reasons.append(f"{name}: {exc}")
             continue
-        if name in _SESSION_PROBED:
-            _probe_session(broker, name, app.market)
         if bound is None:
             paths.bind_broker(name, clock())
         return broker
     raise BrokerUnavailableError(f"no usable {app.market.value} sandbox broker, so the run is skipped - "
                                  + " | ".join(reasons))
-
-
-# Brokers whose usability depends on a session the operator logs into (IB Gateway): probed once before use.
-_SESSION_PROBED = frozenset({"ibkr_paper"})
-
-
-def _probe_session(broker: Any, name: str, market: Market) -> None:
-    """Fail closed when the gateway listens but its session cannot be used yet (logged out, login pending, API
-    handshake refused): :class:`BrokerUnavailableError` skips the run (retried on the next tick) and deliberately
-    does **not** try a fallback broker. Non-paper accounts and other errors still raise (the run fails)."""
-    from trading_system.broker.errors import TransientBrokerError
-
-    try:
-        broker.get_account()
-    except TransientBrokerError as exc:
-        with contextlib.suppress(Exception):
-            broker.close()
-        raise BrokerUnavailableError(
-            f"{name}: the gateway is listening but its session is not usable now ({exc}). Log IB Gateway into the "
-            f"PAPER account; the {market.value} run is retried on every tick until the catch-up cutoff. No other "
-            "broker is tried.") from exc
 
 
 BUY_HOLD_REBALANCE = ("initial_only", "month_end")

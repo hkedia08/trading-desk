@@ -138,9 +138,6 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--refresh", type=_market, metavar="MARKET",
                     help="also snapshot equity/positions for MARKET via the components first")
     rp.add_argument("--demo", action="store_true")
-    rp.add_argument("--compare", action="store_true",
-                    help="print the read-only U.S. comparison IBKR paper (sandbox) vs simulator (paper) and exit")
-    rp.add_argument("--json", action="store_true", help="with --compare: JSON instead of text")
 
     sub.add_parser("schedule", help="show due status and next run times")
 
@@ -486,26 +483,6 @@ def cmd_review_actions(settings: Settings, args: argparse.Namespace, out: TextIO
     return 0
 
 
-def cmd_compare(settings: Settings, args: argparse.Namespace, out: TextIO, environ: dict[str, str] | None) -> int:
-    """``report --compare``: read-only IBKR paper (sandbox) vs simulator (paper) comparison for the U.S."""
-    from trading_system.ui.compare import build_comparison, compare_sources, format_text
-    from trading_system.ui.readonly import Issues
-
-    src = compare_sources(settings, environ)
-    if src is None:
-        _print(out, "comparison unavailable: the paper or sandbox configuration does not load")
-        return EXIT_CONFIG
-    issues = Issues()
-    cmp = build_comparison(src, issues)
-    if args.json:
-        _print(out, json.dumps({**cmp, "issues": issues.items}, indent=2, default=str))
-    else:
-        _print(out, format_text(cmp))
-        for item in issues.items:
-            _print(out, f"note: {item['source']}: {item['message']}")
-    return 0
-
-
 def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
          factory: ComponentsFactory | None = None, clock: Callable[[], datetime] | None = None,
          environ: dict[str, str] | None = None) -> int:
@@ -561,8 +538,6 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
             return 1
         _print(out, f"restored {len(written)} files into {args.target}")
         return 0
-    if args.command == "report" and args.compare:
-        return cmd_compare(settings, args, out, environ)
     if args.command == "report" and args.refresh is None and settings.paths.state_db.exists():
         # Pure read path: never writes state, so it works on read-only mounts.
         store = StateStore(settings.paths.state_db, read_only=True)
@@ -611,14 +586,7 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
         if args.command == "maintenance":
             return cmd_maintenance(rt, args, out)
         if args.command == "scheduler":
-            after_tick: Callable[[], Any] | None = None
-            if settings.companions:
-                from .companion import run_companions
-
-                def _companions() -> Any:
-                    return run_companions(settings, environ=environ)
-                after_tick = _companions
-            sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds, after_tick=after_tick)
+            sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds)
             for sig in (signal.SIGINT, signal.SIGTERM):
                 try:
                     signal.signal(sig, sched.stop)

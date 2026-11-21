@@ -409,10 +409,6 @@ class Settler:
             out["sync_errors"] = list(sync.errors)
         if sync.unknown_fills:
             out["unknown_fills"] = [f.client_order_id for f in sync.unknown_fills]
-        if not isinstance(broker, PaperBroker):
-            cash_sync = self.oms.sync_ledger_cash()
-            if cash_sync is not None:
-                out["ledger_cash_sync"] = cash_sync.get("amount")
         guard = getattr(self.holdings, "guard", None)
         if guard is not None:
             frozen = describe_frozen(guard)
@@ -457,7 +453,6 @@ class OmsReconciler:
     def reconcile(self, market: Market, session_date: date, *,
                   skipped_targets: Sequence[Mapping[str, Any]] | None = None) -> ReconcileResult:
         self.oms.sync()
-        self.oms.sync_ledger_cash()
         marks = dict(self._prices(session_date))
         statement = self.oms.end_of_day_statement(session_date, tz=self.tz, marks=marks,
                                                   skipped_targets=self._skipped(session_date, skipped_targets))

@@ -16,7 +16,6 @@ Standard library only at runtime; `keyring` is optional.
 | `KiteBroker` (Zerodha, India) | `SANDBOX` | **Dry-run**: validates, audits the exact payload, never sends writes | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
 | `AlpacaBroker` (U.S.) | `PAPER` | `https://paper-api.alpaca.markets` (`SANDBOX` is the same) | `allow_live=True` **and** `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` |
 | `DhanBroker` (DhanHQ, India) | `SANDBOX` | `https://sandbox.dhan.co/v2` (endpoint `SANDBOX`) or local **dry-run** (endpoint `DRY_RUN`, writes never sent) | **Not wired**: LIVE and the production host `api.dhan.co` are refused |
-| `IBKRBroker` (U.S.) | `PAPER` | IB Gateway paper `127.0.0.1:4002` (TWS paper 7497); paper (`D…`) accounts only | **Not wired**: LIVE, ports 4001/7496 and non-paper accounts are refused |
 
 * `safety.resolve_mode` raises `LiveTradingNotAuthorizedError` at **construction** if either switch
   is missing, so misconfiguration fails before any order exists.
@@ -40,7 +39,6 @@ excludes `.env*`, `secrets/` and key files; never commit credentials.
 | `KITE_USER_ID` (optional) | Kite `AccountSnapshot.account_id` |
 | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Alpaca (paper keys for paper, live keys for live); the sandbox factory also accepts the secrets-CLI names `alpaca_key_id` / `alpaca_secret_key` |
 | `TS_DHAN_CLIENT_ID`, `TS_DHAN_ACCESS_TOKEN` (keyring `dhan_client_id`, `dhan_access_token`) | DhanHQ sandbox (token valid 24 h; obtaining them now requires a KYC'd Dhan account) |
-| *(none)* | IBKR: you log into IB Gateway/TWS yourself; no API key exists and the IBKR password is never stored |
 | `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK` | Second switch for LIVE on any adapter |
 
 Store in the keyring instead of the environment with, e.g.
@@ -170,25 +168,8 @@ raises `AmbiguousOrderStateError` - never resent; the OMS keeps it unresolved fo
 `availabelBalance` (Dhan's spelling); positions are marked at average cost (no LTP in these APIs).
 Dry-run endpoint (`dhan_dry_run`): payload audited as `dhan_dry_run_submit`, never sent.
 
-**IBKR** (`IBKRBroker`, TWS API via the optional `ib_async` package: `pip install -c requirements.lock -e
-".[ibkr]"`): PAPER only, U.S. stocks/ETFs. Connects lazily to IB Gateway paper `127.0.0.1:4002`
-(`[US.broker_options] host/port/client_id/account`). On every (re)connection it verifies that all managed
-accounts are paper (`D…`) and that the account is **cash** (`TradingType-S` = `STKCASH`, else
-`BuyingPower` vs `AvailableFunds`); margin/unknown is refused unless `allow_margin_paper_account = true`
-(for free-trial paper accounts; buys are still planned from cash). Orders: `MKT`, `tif=OPG` for whole-share
-MOO; a **fractional** MOO is sent as a `DAY` market order (IBKR refuses fractional OPG/MOC), like Alpaca.
-`orderRef = client_order_id`; before placing, open + completed orders are searched for it (crash-safe, no
-duplicates); fills are matched by `orderRef` and carry IBKR's commission when reported. Watchdog: TWS codes
-1100/1101/1102 are tracked and every call reconnects (with backoff) when needed, else
-`TransientBrokerError`. Base currency: `fx_mode = "usd_cash_only"` (default) counts only USD cash;
-`"convert_base"` converts the base-currency cash (e.g. INR) at IBKR's `ExchangeRate`, else the ECB reference
-rate, else Yahoo (`broker/fx.py`; rejected when older than 5 days, cached with provenance, audited as
-`ibkr_fx_rate`). ib_async reads are bounded (`read_timeout`, default 8 s) and fall back to the session cache,
-except the pre-placement duplicate lookup, which refuses to send on timeout - see
-[brokers-onboarding.md](brokers-onboarding.md).
-
 **Sandbox selection** (`app/config/sandbox.toml`): `broker` + optional `broker_fallback` per market
-(IN: `dhan_sandbox` -> `kite_dry_run`; US: `alpaca_paper`, optionally `ibkr_paper`). The first broker that
+(IN: `dhan_sandbox` -> `kite_dry_run`; US: `alpaca_paper`). The first broker that
 can be built binds `markets/<M>/broker_binding.json`; later runs stay on it (state created before bindings
 existed counts as the old default: IN Kite, US Alpaca). Switching brokers = archive that directory.
 Check with `python -m trading_system broker check --market IN|US --env sandbox` (read-only): each broker
@@ -275,10 +256,7 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
 * Corporate actions (splits, bonuses, dividends) are not applied to the paper ledger;
   reconcile and re-baseline (`initialize_ledger(force=True)`) after such events.
 * The OMS ledger is single-currency per store; use one OMS store per broker account.
-* Dhan and IBKR adapters are sandbox/paper only; LIVE is not wired for either. Dhan positions are marked at
-  average cost; IBKR status lookups rely on the gateway's current-day open/completed orders and executions.
-* With `fx_mode = "convert_base"` the IBKR USD cash moves with the exchange rate, so OMS cash reconciliation
-  can drift beyond `cash_tolerance`; treat it as a paper-test convenience.
-* Tests: `python -m pytest tests/broker tests/oms` (mocked HTTP / fake IB client; no network). Opt-in
-  smoke tests against the Dhan sandbox and a local IBKR paper gateway:
+* The Dhan adapter is sandbox only; LIVE is not wired. Dhan positions are marked at average cost.
+* Tests: `python -m pytest tests/broker tests/oms` (mocked HTTP; no network). Opt-in
+  smoke test against the Dhan sandbox:
   `TS_BROKER_SMOKE=1 python -m pytest -q tests/broker/test_broker_smoke.py -rs`.

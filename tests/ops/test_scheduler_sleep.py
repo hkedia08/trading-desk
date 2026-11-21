@@ -266,16 +266,16 @@ def test_unavailable_broker_skips_alert_once_retry_every_tick_then_runs(
         notifier: MemoryNotifier) -> None:
     from trading_system.ops.components import ComponentsUnavailableError
 
-    gateway = {"up": False}
+    broker = {"up": False}
 
     def factory(s: Settings, m: Market) -> Components:
-        if m is Market.US and not gateway["up"]:
-            raise ComponentsUnavailableError("IB Gateway/TWS is not listening on 127.0.0.1:4002")
+        if m is Market.US and not broker["up"]:
+            raise ComponentsUnavailableError("the Alpaca PAPER endpoint needs paper API keys")
         return make_components(m, executor=executor)
 
     sched = scheduler(factory)
     clock.now = ist(2026, 11, 10, 9, 0).astimezone(UTC)
-    for _ in range(8):  # 2 hours of ticks with the Gateway logged out
+    for _ in range(8):  # 2 hours of ticks with the broker unavailable
         assert by_market(sched.tick())["US"].status == SKIPPED
         clock.advance(minutes=15)
     attempts = store.session_attempts("daily", "US", date(2026, 11, 9), "PAPER")
@@ -283,7 +283,7 @@ def test_unavailable_broker_skips_alert_once_retry_every_tick_then_runs(
     titles = [t for _, t, _ in notifier.messages]
     assert sum("broker unavailable" in t for t in titles) == 1, titles
     assert not any(t.split("] ")[-1] == "Run skipped" for t in titles)
-    gateway["up"] = True  # the operator logs in; the next tick inside the window trades the session
+    broker["up"] = True  # the operator fixes it; the next tick inside the window trades the session
     assert by_market(sched.tick())["US"].status == SUCCEEDED
     assert any(o.instrument.market is Market.US for o in executor.orders)
 
@@ -295,7 +295,7 @@ def test_unavailable_broker_until_cutoff_is_alerted_once_as_not_traded(
 
     def factory(s: Settings, m: Market) -> Components:
         if m is Market.US:
-            raise ComponentsUnavailableError("IB Gateway session not usable")
+            raise ComponentsUnavailableError("broker credentials expired")
         return make_components(m, executor=executor)
 
     sched = scheduler(factory)
@@ -308,19 +308,3 @@ def test_unavailable_broker_until_cutoff_is_alerted_once_as_not_traded(
     assert len(gave_up) == 1 and "US session 2026-11-09" in gave_up[0], titles
     assert missed_alerts(notifier) == []
     assert not [o for o in executor.orders if o.instrument.market is Market.US]
-
-
-def test_after_tick_hook_runs_last_and_its_failure_does_not_change_the_tick(
-        scheduler: Callable[..., Scheduler], clock: Clock) -> None:
-    sched = scheduler()
-    calls: list[str] = []
-
-    def hook() -> None:
-        hb = sched.orchestrator.heartbeat.read()  # type: ignore[union-attr]
-        calls.append(hb["status"] if hb else "?")
-        raise RuntimeError("companion exploded")
-
-    sched._after_tick = hook
-    clock.now = ist(2026, 11, 10, 9, 5).astimezone(UTC)
-    out = by_market(sched.tick())
-    assert out["US"].status == SUCCEEDED and calls == ["scheduler-idle"] and sched.tick_errors == 0

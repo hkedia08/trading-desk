@@ -71,18 +71,9 @@ class UiConfig:
     heartbeat_stale_after: timedelta = timedelta(minutes=30)
     refresh_seconds: int = 60
     settings: Any = None  # ops Settings, used for exchange-calendar based next-run times
-    # IBKR paper (sandbox) vs simulator (paper) state dirs for the U.S. comparison (ui.compare); None = hidden.
-    compare: Any = None
 
     @classmethod
     def from_settings(cls, settings: Any, *, research_dir: Path | None = None, refresh_seconds: int = 60) -> UiConfig:
-        from .compare import compare_sources
-
-        try:
-            compare = compare_sources(settings) if "US" in {m.value for m in settings.markets} else None
-        except Exception:  # the comparison is optional; never block the dashboard
-            log.warning("IBKR comparison sources unavailable", exc_info=True)
-            compare = None
         return cls(
             environment=settings.environment,
             mode=settings.mode.value,
@@ -95,7 +86,6 @@ class UiConfig:
             heartbeat_stale_after=settings.heartbeat_stale_after,
             refresh_seconds=refresh_seconds,
             settings=settings,
-            compare=compare,
         )
 
     @property

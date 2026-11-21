@@ -216,7 +216,7 @@ class Orchestrator:
                                  else cutoff.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z"))
 
     def _alert_unavailable(self, kind: str, market: Market, run_id: str, session_date: date, reason: str) -> None:
-        """A daily run skipped because its broker/components are unavailable (e.g. IB Gateway not logged in).
+        """A daily run skipped because its broker/components are unavailable (e.g. missing broker credentials).
 
         Daily skips are retried on every tick until the catch-up cutoff; alert once per session (WARNING), not
         per tick. Other run kinds keep the plain INFO notice."""
@@ -386,8 +386,7 @@ class Scheduler:
 
     def __init__(self, orchestrator: Orchestrator, *, poll_seconds: int,
                  sleep: Callable[[float], None] | None = None, maintenance: bool | None = None,
-                 maintenance_runner: Callable[[datetime], Mapping[str, Any]] | None = None,
-                 after_tick: Callable[[], Any] | None = None) -> None:
+                 maintenance_runner: Callable[[datetime], Mapping[str, Any]] | None = None) -> None:
         self.orchestrator = orchestrator
         self.poll_seconds = poll_seconds
         self._wake = threading.Event()
@@ -396,11 +395,7 @@ class Scheduler:
         settings = orchestrator.settings
         self.maintenance = settings.maintenance_enabled if maintenance is None else maintenance
         self._maintenance_runner = maintenance_runner
-        # Runs after this tick's markets, maintenance and heartbeat (e.g. the sandbox companion process);
-        # its errors are logged only and never change this tick's outcome.
-        self._after_tick = after_tick
         self.last_maintenance: dict[str, Any] = {}
-        self.last_after_tick: Any = None
         self.tick_errors = 0
 
     def stop(self, *_: Any) -> None:
@@ -448,11 +443,6 @@ class Scheduler:
                 maintenance_ran={k: bool(v.get("ok")) for k, v in self.last_maintenance.items()
                                  if isinstance(v, Mapping)},
                 next_runs={k: (v[1].isoformat() if v else None) for k, v in self.orchestrator.next_runs().items()})
-        if self._after_tick is not None:
-            try:
-                self.last_after_tick = self._after_tick()
-            except Exception:
-                log.exception("after-tick hook failed (ignored; this tick's outcome is unchanged)")
         return outcomes
 
     def seconds_until_next(self) -> float:

@@ -178,7 +178,7 @@ re-checks every later buy, which is trimmed or rejected against the cash actuall
 simulator fills MOO sells before buys at the open and refuses a buy it cannot fund, so cash never goes
 negative. The application factory forces the flag **off for every broker except the paper simulator**
 (`app.factory.SELL_CREDIT_BROKERS`): Alpaca sends fractional MOO orders as DAY orders that execute after the
-auction and its paper accounts have margin buying power; IBKR/Dhan cash accounts reject buys funded by
+auction and its paper accounts have margin buying power; Dhan cash accounts reject buys funded by
 pending sells - so a credited buy could fill on margin or be lost instead of trimmed.
 Without the flag a rebalance that switches holdings can only buy with the cash it had before the open.
 

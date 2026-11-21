@@ -23,7 +23,7 @@ from typing import Any
 from trading_system.core.models import Market, OrderType
 from trading_system.oms import PlannerConfig
 
-BROKERS = ("paper", "kite_dry_run", "alpaca_paper", "dhan_sandbox", "dhan_dry_run", "ibkr_paper")
+BROKERS = ("paper", "kite_dry_run", "alpaca_paper", "dhan_sandbox", "dhan_dry_run")
 # Market each broker can serve (none of them is LIVE: see trading_system.app.factory).
 BROKER_MARKETS: Mapping[str, frozenset[Market]] = {
     "paper": frozenset({Market.IN, Market.US}),
@@ -31,7 +31,6 @@ BROKER_MARKETS: Mapping[str, frozenset[Market]] = {
     "dhan_sandbox": frozenset({Market.IN}),
     "dhan_dry_run": frozenset({Market.IN}),
     "alpaca_paper": frozenset({Market.US}),
-    "ibkr_paper": frozenset({Market.US}),
 }
 PACKAGED_DIR = Path(str(resources.files("trading_system.app").joinpath("config")))
 
@@ -70,7 +69,7 @@ class MarketAppConfig:
     data_lookback_days: int
     source: str
     # Non-paper environments only: broker used when the primary is unavailable (e.g. missing credentials),
-    # and per-broker options (``[<M>.broker_options]``, e.g. IBKR port/account, Dhan amo_time).
+    # and per-broker options (``[<M>.broker_options]``, e.g. Dhan amo_time).
     broker_fallback: str | None = None
     broker_options: Mapping[str, Any] = field(default_factory=dict)
 

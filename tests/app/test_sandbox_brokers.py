@@ -7,7 +7,6 @@ import io
 import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +27,6 @@ from trading_system.app.factory import (
 from trading_system.broker.alpaca import AlpacaBroker
 from trading_system.broker.audit import AuditLog
 from trading_system.broker.dhan import DhanBroker, DhanEndpoint
-from trading_system.broker.errors import LiveTradingNotAuthorizedError
-from trading_system.broker.ibkr import IBAccountValue, IBKRBroker
 from trading_system.broker.idmap import OrderIdMap
 from trading_system.broker.kite import KiteBroker
 from trading_system.core.models import Market, TradingMode
@@ -64,42 +61,6 @@ def user_config(tmp_path: Path, text: str) -> str:
     path = tmp_path / "app.toml"
     path.write_text(text, encoding="utf-8")
     return str(path)
-
-
-class FakeIB:
-    def __init__(self) -> None:
-        self.connected = False
-
-    def connect(self, host: str, port: int, client_id: int, timeout: float) -> None:
-        self.connected = True
-
-    def disconnect(self) -> None:
-        self.connected = False
-
-    def is_connected(self) -> bool:
-        return self.connected
-
-    def set_error_handler(self, handler: Callable[[int, int, str], None]) -> None:
-        pass
-
-    def managed_accounts(self) -> list[str]:
-        return ["DUR346129"]
-
-    def account_values(self, account: str) -> list[IBAccountValue]:
-        return [IBAccountValue("TradingType-S", "STKMRGN"), IBAccountValue("NetLiquidation", "1000000", "INR"),
-                IBAccountValue("CashBalance", "1000000", "BASE"), IBAccountValue("ExchangeRate", "88", "USD")]
-
-    def positions(self, account: str) -> list[Any]:
-        return []
-
-    def qualify_stock(self, symbol: str) -> bool:
-        return True
-
-    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[Any]:
-        return []
-
-    def executions(self) -> list[Any]:
-        return []
 
 
 # ---------------------------------------------------------------- packaged config
@@ -163,7 +124,6 @@ def test_buy_hold_sleeve_cadence_param() -> None:
     ('[US]\nbroker = "dhan_sandbox"\n', "cannot trade"),
     ('[IN]\nbroker_fallback = "paper"\n', "non-paper"),
     ('[IN]\nbroker_fallback = "dhan_sandbox"\n', "differ"),
-    ('[IN]\nbroker_fallback = "ibkr_paper"\n', "differ"),
     ('[IN]\nbroker = "dhan_live"\n', "LIVE brokers are not wired"),
     ('[IN]\nbroker_options = "x"\n', "table"),
 ])
@@ -207,30 +167,6 @@ def test_construct_kite_and_alpaca(tmp_path: Path) -> None:
     assert isinstance(alpaca, AlpacaBroker) and alpaca.base_url == "https://paper-api.alpaca.markets"
     with pytest.raises(BrokerUnavailableError, match="alpaca_key_id"):
         construct("alpaca_paper", s, Market.US)
-
-
-def test_construct_ibkr_options(tmp_path: Path) -> None:
-    s = sandbox(tmp_path)
-    app = load_app_config("sandbox", Market.US, user_file=user_config(tmp_path, (
-        '[US]\nbroker = "ibkr_paper"\nbroker_fallback = "alpaca_paper"\n[US.broker_options]\nport = 7497\n'
-        'allow_margin_paper_account = true\nfx_mode = "convert_base"\nclient_id = 5\n')))
-    b = construct("ibkr_paper", s, Market.US, app=app, ibkr_client_factory=FakeIB)
-    assert isinstance(b, IBKRBroker) and (b.port, b.client_id, b.fx_mode) == (7497, 5, "convert_base")
-    assert b.get_account().cash == (Decimal(1000000) / 88).quantize(Decimal("0.01"))
-    live = dataclasses.replace(app, broker_options={"port": 4001})
-    with pytest.raises(LiveTradingNotAuthorizedError):
-        construct("ibkr_paper", s, Market.US, app=live, ibkr_client_factory=FakeIB)
-    bad = dataclasses.replace(app, broker_options={"prot": 1})
-    with pytest.raises(BrokerUnavailableError, match="unknown option"):
-        construct("ibkr_paper", s, Market.US, app=bad, ibkr_client_factory=FakeIB)
-
-
-def test_ibkr_without_gateway_is_unavailable(tmp_path: Path) -> None:
-    pytest.importorskip("ib_async")
-    app = dataclasses.replace(load_app_config("sandbox", Market.US), broker="ibkr_paper",
-                              broker_options={"port": 1})
-    with pytest.raises(BrokerUnavailableError, match="not listening"):
-        construct("ibkr_paper", sandbox(tmp_path), Market.US, app=app)
 
 
 def test_live_is_not_wired(tmp_path: Path) -> None:
@@ -317,21 +253,18 @@ def test_check_paper_env(tmp_path: Path) -> None:
     assert ok and report["would_use"] == "paper"
 
 
-def test_check_ibkr_with_fake_gateway(tmp_path: Path) -> None:
-    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\n[US.broker_options]\n'
-                                'allow_margin_paper_account = true\nfx_mode = "convert_base"\n')
-    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
-    ok, report = check_brokers(s, Market.US, ibkr_client_factory=FakeIB)
-    assert ok and report["would_use"] == "ibkr_paper"
-    detail = report["results"][0]["detail"]
-    assert detail["account"] == "DUR346129" and detail["base_currency"] == "INR"
+class FailingReadBroker:
+    def get_account(self) -> Any:
+        raise RuntimeError("401 token expired")
 
 
-def test_check_failure_of_available_primary_is_not_masked(tmp_path: Path) -> None:
-    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\n')  # margin-type account, not allowed
-    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
-    ok, report = check_brokers(s, Market.US, ibkr_client_factory=FakeIB)
-    assert not ok and report["would_use"] == "ibkr_paper" and "margin-type" in report["results"][0]["error"]
+def test_check_failure_of_available_primary_is_not_masked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import trading_system.app.broker_check as broker_check
+
+    monkeypatch.setattr(broker_check, "construct_broker", lambda name, *a, **k: FailingReadBroker())
+    ok, report = check_brokers(sandbox(tmp_path), Market.IN)
+    assert not ok and report["would_use"] == "dhan_sandbox" and "token expired" in report["results"][0]["error"]
+    assert "deliberate" in report["note"] and "never falls back to kite_dry_run" in report["note"]
 
 
 def test_cli_broker_check(tmp_path: Path) -> None:
@@ -366,30 +299,3 @@ def test_user_broker_override_does_not_inherit_packaged_fallback(tmp_path: Path)
         tmp_path, '[IN]\nbroker = "dhan_dry_run"\nbroker_fallback = "kite_dry_run"\n'))
     assert (both.broker, both.broker_fallback) == ("dhan_dry_run", "kite_dry_run")
 
-
-
-def test_check_explains_deliberate_no_fallback(tmp_path: Path) -> None:
-    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\nbroker_fallback = "alpaca_paper"\n')  # margin refused
-    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
-    ok, report = check_brokers(s, Market.US, ibkr_client_factory=FakeIB)
-    assert not ok and report["would_use"] == "ibkr_paper"
-    assert "deliberate" in report["note"] and "never falls back to alpaca_paper" in report["note"]
-
-
-class ReadOnlyApiFakeIB(FakeIB):
-    def set_error_handler(self, handler: Callable[[int, int, str], None]) -> None:
-        self.handler = handler
-
-    def find_orders(self, order_ref: str, *, strict: bool = False) -> list[Any]:
-        self.handler(-1, 321, "Error validating request.-'bZ' : cause - The API interface is currently in "
-                              "Read-Only mode.")
-        return []
-
-
-def test_check_passes_but_notes_read_only_api(tmp_path: Path) -> None:
-    cfg = user_config(tmp_path, '[US]\nbroker = "ibkr_paper"\n[US.broker_options]\n'
-                                'allow_margin_paper_account = true\nfx_mode = "convert_base"\n')
-    s = sandbox(tmp_path, TS__PIPELINE__APP_CONFIG=cfg)
-    ok, report = check_brokers(s, Market.US, ibkr_client_factory=ReadOnlyApiFakeIB)
-    assert ok and report["results"][0]["detail"]["api_mode"].startswith("READ-ONLY")
-    assert "orders are refused" in report["note"]

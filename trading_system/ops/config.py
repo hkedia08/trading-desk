@@ -27,8 +27,6 @@ from trading_system.core.models import Market, TradingMode
 from trading_system.live_guard import LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, live_confirm_hint, live_confirmed
 
 ENVIRONMENTS = ("backtest", "paper", "sandbox", "live")
-# Environments allowed as ``[companion]`` runs after another environment's tick (never live).
-COMPANION_ENVIRONMENTS = ("sandbox",)
 ENV_PREFIX = "TS__"
 __all__ = ["LIVE_CONFIRM_ENV", "LIVE_CONFIRM_VALUE"]
 NOTIFIER_CHANNELS = ("console", "file", "email", "webhook")
@@ -218,9 +216,6 @@ class Settings:
     backup_include_env_file: bool = False
     # Hard cap on archives kept per location (primary and secondary), regardless of keep_last/age.
     backup_max_archives: int = 30
-    # Environments run as separate processes after each scheduler tick (``[companion]``; sandbox only).
-    companions: tuple[str, ...] = ()
-    companion_timeout: timedelta = timedelta(minutes=60)
     sources: tuple[str, ...] = ()
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
@@ -553,14 +548,6 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             ),
         )
         env_name = str(app["environment"])
-        comp = data.get("companion", {})
-        companions = tuple(dict.fromkeys(str(e).strip().lower() for e in comp.get("environments", [])))
-        bad_companions = [e for e in companions if e not in COMPANION_ENVIRONMENTS]
-        if bad_companions:
-            raise ConfigError(f"companion.environments: {bad_companions} not allowed; only "
-                              f"{list(COMPANION_ENVIRONMENTS)} (never live)")
-        # A shared config (config.toml / TS__COMPANION__*) also reaches the companion itself: it never runs itself.
-        companions = tuple(e for e in companions if e != env_name)
         return Settings(
             environment=env_name,
             mode=TradingMode(env_name.upper()),
@@ -590,9 +577,6 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             backup_secondary_dir=_secondary_dir(data["backup"].get("secondary_dir", ""), home),
             backup_include_env_file=bool(data["backup"].get("include_env_file", False)),
             backup_max_archives=_positive(data["backup"].get("max_archives", 30), "backup.max_archives"),
-            companions=companions,
-            companion_timeout=timedelta(minutes=_positive(comp.get("timeout_minutes", 60),
-                                                          "companion.timeout_minutes")),
             sources=sources,
             raw=copy.deepcopy(dict(data)),
         )
