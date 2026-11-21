@@ -465,21 +465,6 @@ class OmsStore:
             self._record_adjustment(conn, key, "dividend", symbol, payload)
         return payload
 
-    def apply_cash_adjustment(self, key: str, amount: Decimal, *, reason: str,
-                              detail: dict[str, object] | None = None) -> dict[str, object] | None:
-        """Add ``amount`` to the ledger cash (``kind = cash_sync``); idempotent on ``key``."""
-        with self.transaction() as conn:
-            if self.has_adjustment(key):
-                return None
-            before = self.ledger_cash()
-            after = before + amount
-            conn.execute("INSERT OR REPLACE INTO ledger_meta VALUES ('cash', ?)", (str(after),))
-            payload: dict[str, object] = {"key": key, "kind": "cash_sync", "symbol": "", "amount": str(amount),
-                                          "cash_before": str(before), "cash_after": str(after), "reason": reason,
-                                          **(detail or {})}
-            self._record_adjustment(conn, key, "cash_sync", "", payload)
-        return payload
-
     def rename_position(self, key: str, old: str, new: Instrument) -> dict[str, object] | None:
         """Move the ledger position ``old`` to ``new`` (merging if ``new`` is already held)."""
         with self.transaction() as conn:

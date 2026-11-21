@@ -27,7 +27,7 @@ def test_committed_lock_covers_pyproject() -> None:
 def _pyproject(tmp_path: Path, deps: str) -> Path:
     p = tmp_path / "pyproject.toml"
     p.write_text(f"[project]\nname='x'\ndependencies = [{deps}]\n[project.optional-dependencies]\n"
-                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\nui=[]\nibkr=[]\n", encoding="utf-8")
+                 "yaml=[]\nkeyring=[]\ndev=[]\nresearch=[]\nui=[]\n", encoding="utf-8")
     return p
 
 
@@ -53,15 +53,15 @@ def test_missing_lock_is_a_problem(tmp_path: Path) -> None:
 
 
 
-def test_pin_compatibility_detects_ib_async_tzdata_conflict() -> None:
-    pins = {"ib-async": ("ib_async", "2.1.0"), "tzdata": ("tzdata", "2026.2"), "aeventkit": ("aeventkit", "2.1.0")}
-    meta = {"ib_async": ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio", "tzdata<2026.0,>=2025.2"],
+def test_pin_compatibility_detects_tzdata_conflict() -> None:
+    pins = {"somepkg": ("somepkg", "2.1.0"), "tzdata": ("tzdata", "2026.2"), "aeventkit": ("aeventkit", "2.1.0")}
+    meta = {"somepkg": ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio", "tzdata<2026.0,>=2025.2"],
             "tzdata": [], "aeventkit": ["numpy; python_version < '3'"]}
     problems, unverified = lock_deps.check_pins_compatible(pins, lambda name, version: meta.get(name))
     assert len(problems) == 1 and "tzdata<2026.0,>=2025.2" in problems[0] and "tzdata==2026.2" in problems[0]
     assert unverified == []
-    pins["ib-async"] = ("ib_async", "2.0.1")
-    meta["ib_async"] = ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio"]
+    pins["somepkg"] = ("somepkg", "2.0.1")
+    meta["somepkg"] = ["aeventkit<3.0.0,>=2.1.0", "nest_asyncio"]
     assert lock_deps.check_pins_compatible(pins, lambda name, version: meta.get(name)) == ([], [])
 
 
@@ -75,8 +75,6 @@ def test_pin_compatibility_reports_unverified_and_skips_extras_markers() -> None
 def test_committed_lock_pins_are_mutually_compatible() -> None:
     problems, _ = lock_deps.check_pins_compatible(lock_deps.read_lock())
     assert problems == []
-    pins = lock_deps.read_lock()
-    assert pins["ib-async"][1] != "2.1.0" and pins["tzdata"][1] == "2026.2"
 
 
 def test_check_installed_reports_pins_that_are_not_installed(capsys: pytest.CaptureFixture[str],

@@ -72,17 +72,6 @@ min_free_gb = 2.0                   # disk_space job alerts when the var/ volume
 [scheduler]
 poll_seconds = 300                  # long-running `scheduler` loop only; `scheduler --once` is one tick
 
-[companion]
-# Companion environments run after every scheduler tick of THIS environment, each as its own process
-# (`python -m trading_system --env <env> scheduler --once`) with its own state, logs, OMS, risk state and
-# kill switch. A companion's failure, crash or timeout is logged (var/<env>/logs/task-companion.log) and
-# never changes this tick's outcome. Only "sandbox" is allowed (never "live"); e.g. in config.paper.toml:
-#   [companion]
-#   environments = ["sandbox"]       # U.S. strategy on IBKR paper alongside the simulator
-environments = []
-timeout_minutes = 60                # the companion process is killed after this long (paper tick + this < the
-                                    # Tick task's 2 h limit); a typical sandbox run takes a few minutes
-
 [maintenance]
 # Housekeeping jobs (trading_system/app/jobs/*: missed_runs, backup, disk_space, daily_heartbeat,
 # calendar/rate refresh, ...) run after the market runs on every scheduler tick, each on its own cadence.

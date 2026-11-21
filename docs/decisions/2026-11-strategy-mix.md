@@ -5,7 +5,7 @@
   separate commits - see [Risk limits](#risk-limits-conflicts-and-resolution).
 * **Effective:** the month-end rebalance whose signal session is **2026-11-30** (last NSE and last NYSE
   session of November 2026); orders are market-on-open at the **2026-12-01** open. Nothing changes before.
-* **Scope:** PAPER (`trading_system/app/config/paper.toml`) and SANDBOX (`sandbox.toml`, companion disabled).
+* **Scope:** PAPER (`trading_system/app/config/paper.toml`) and SANDBOX (`sandbox.toml`).
   No LIVE. No change to the logic or parameters of `in_momentum` or `us_core_satellite`.
 
 ## What changes

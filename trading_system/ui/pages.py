@@ -67,10 +67,6 @@ class Pages:
         # Calendar readiness is part of the key: a page built before the background calendar load finished
         # (no session/staleness data) is rebuilt as soon as the calendar is available.
         fp = (self.prod.state_fingerprint(), self.prod.calendar_ready())
-        if key == "performance" and self.cfg.compare is not None:
-            from .cache import fingerprint
-
-            return fp, fingerprint(self.cfg.compare.fingerprint_paths())
         return (fp, self.research.forward_fingerprint()) if key == "overview" else (fp,)
 
     def chrome(self, issues: Issues) -> dict[str, Any]:
@@ -324,22 +320,7 @@ class Pages:
             s.pop("benchmark_history", None)
             s["orders"] = []
             markets.append(s)
-        out: dict[str, Any] = {"markets": markets, "charts": charts, "comparison": None}
-        if self.cfg.compare is not None and "US" in self.cfg.markets:
-            from .compare import build_comparison
-
-            cmp = build_comparison(self.cfg.compare, issues)
-            pts = cmp["equity"]["points"]
-            charts["cmp-US"] = {"type": "line", "y": "pct", "series": [
-                {"name": "IBKR paper", "data": [(p["day"], round(p["ibkr"] * 100, 3)) for p in pts
-                                                if p["ibkr"] is not None]},
-                {"name": "Simulator", "data": [(p["day"], round(p["sim"] * 100, 3)) for p in pts
-                                               if p["sim"] is not None]}]}
-            cmp["fills"]["rows"] = cmp["fills"]["rows"][-40:]
-            cmp["holdings"]["rows"] = cmp["holdings"]["rows"][:25]
-            cmp["rejections"]["rows"] = cmp["rejections"]["rows"][:25]
-            out["comparison"] = cmp
-        return out
+        return {"markets": markets, "charts": charts}
 
     def _attribution(self, issues: Issues, market: str, summary: dict[str, Any]) -> list[dict[str, Any]]:
         groups: dict[tuple[str, str], dict[str, float]] = defaultdict(
