@@ -33,12 +33,12 @@ WEIGHT_QUANTUM = Decimal("1e-10")
 
 
 def required_sessions(*, momentum_lookback: int = 252, lookback: int = 253, vol_sessions: int = 63,
-                      adv_sessions: int = 63) -> int:
+                      adv_sessions: int = 63, sma_sessions: int = 0) -> int:
     """Minimum window (sessions) for last-row features to equal a full-history computation.
 
     The 253-session jump window needs one extra prior close for its first daily return.
     """
-    return max(momentum_lookback + 1, lookback + 1, vol_sessions + 1, adv_sessions)
+    return max(momentum_lookback + 1, lookback + 1, vol_sessions + 1, adv_sessions, sma_sessions)
 
 
 def india_features(closes: pd.DataFrame, raw: pd.DataFrame, volume: pd.DataFrame, *,
@@ -86,6 +86,73 @@ def india_stock_rank(f: Features, when: pd.Timestamp, *, min_price: float = 50.0
         "quality_pass": len(ranking),
     }
     return ranking, stages
+
+
+def india_low_vol_rank(f: Features, when: pd.Timestamp, *, vol252: pd.Series | None = None,
+                       min_price: float = 50.0, top_liquidity: int = 200,
+                       max_annual_vol: float = 0.8) -> tuple[pd.Series, dict[str, Any]]:
+    """Port of ``india_factors.eligible`` + ``rank`` / ``india_forward_lv_paper.lv_rank``.
+
+    Same liquidity and data-quality filters as ``india_stock_rank`` (without the momentum requirement),
+    scored by ``-vol252`` descending (lowest 252-session annualized volatility first) with ties broken by
+    symbol ascending.
+    """
+    price, adv = f["price"].loc[when], f["adv63"].loc[when]
+    candidates = adv.loc[price.ge(min_price) & adv.notna()].sort_values(ascending=False, kind="stable").head(
+        top_liquidity
+    )
+    complete, vol63 = f["complete"].loc[when], f["vol63"].loc[when]
+    quality = (complete & vol63.le(max_annual_vol) & ~f["jump"].loc[when]).reindex(candidates.index).fillna(
+        False
+    ).astype(bool)
+    eligible = [symbol for symbol in candidates.index if bool(quality.at[symbol])]
+    vol_series = f["vol252"].loc[when] if vol252 is None else vol252
+    vol = vol_series.reindex(eligible).astype(float)
+    vol = vol[np.isfinite(vol)]
+    frame = pd.DataFrame({"score": -vol, "symbol": vol.index}, index=vol.index)
+    ranking = frame.sort_values(["score", "symbol"], ascending=[False, True], kind="stable")["score"]
+    stages = {
+        "date": str(when.date()),
+        "price_adv63": int((price.ge(min_price) & adv.notna()).sum()),
+        "top_liquidity": len(candidates),
+        "complete_lookback": int(complete.reindex(candidates.index).sum()),
+        "volatility_pass": int((complete & vol63.le(max_annual_vol)).reindex(candidates.index).sum()),
+        "quality_pass": len(eligible),
+        "ranked": len(ranking),
+    }
+    return ranking, stages
+
+
+def india_regime_off(regime_close: pd.Series, when: pd.Timestamp, *, sma_sessions: int = 200,
+                     max_stale_sessions: int = 5, symbol: str = "NIFTYBEES") -> tuple[bool, dict[str, Any]]:
+    """Port of ``india_momentum_v2.regime_off`` / ``india_forward_v4_paper.regime_off``.
+
+    Risk-off when the latest split-adjusted close of ``symbol`` is strictly below the mean of the last
+    ``sma_sessions`` valid closes ending at ``when``. Fails closed if there is no valid close within
+    ``max_stale_sessions`` sessions of ``when`` or fewer than ``sma_sessions`` valid closes.
+    """
+    if sma_sessions <= 0 or max_stale_sessions <= 0:
+        raise ValueError("sma_sessions and max_stale_sessions must be positive.")
+    history = regime_close.loc[:when]
+    if len(history) == 0 or history.iloc[-max_stale_sessions:].isna().all():
+        raise ValueError(f"no {symbol} close within {max_stale_sessions} sessions of {when.date()}; "
+                         "refusing to guess the regime")
+    closes = history.dropna()
+    if len(closes) < sma_sessions:
+        raise ValueError(f"fewer than {sma_sessions} {symbol} closes before {when.date()} (got {len(closes)})")
+    last_close = float(closes.iloc[-1])
+    sma = float(closes.iloc[-sma_sessions:].mean())
+    if not (math.isfinite(last_close) and last_close > 0 and math.isfinite(sma) and sma > 0):
+        raise ValueError(f"invalid {symbol} regime values at {when.date()} (close={last_close}, sma={sma})")
+    risk_off = bool(last_close < sma)
+    return risk_off, {
+        "symbol": symbol,
+        "risk_off": risk_off,
+        "close": last_close,
+        "sma": sma,
+        "sma_sessions": sma_sessions,
+        "close_date": str(pd.Timestamp(closes.index[-1]).date()),
+    }
 
 
 def us_stock_features(closes: pd.DataFrame, raw_closes: pd.DataFrame, volumes: pd.DataFrame,

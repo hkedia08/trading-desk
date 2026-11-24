@@ -75,7 +75,7 @@ class Harness:
         provider = self.fx.provider(self.failures)
         components = assemble(app, settings, reconciled=self.wrap_provider(provider), scan=None,
                               universe=self.universe(), clock=self.clock, symbol_changes=self.symbol_changes,
-                              alerts=self.alerts)
+                              alerts=self.alerts, session_date=session_date)
         if self.crash_after_submits is not None:
             components.broker.submit = _crashing(components.broker.submit, self.crash_after_submits)  # type: ignore[union-attr,method-assign]
         self.last_components = components

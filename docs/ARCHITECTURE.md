@@ -81,12 +81,12 @@ Accounts (packaged `trading_system/app/config/paper.toml`; override with `pipeli
 
 | Market | Paper capital | Sleeves (allocation) |
 |---|---|---|
-| IN | ₹10,00,000 | buffered top-30 stock momentum (50%), NIFTYBEES re-weighted to 50% at each month end (50%) |
-| US | USD 100,000 | 80% SPY / 20% top-50 stock momentum core-satellite (100%) |
+| IN | ₹10,00,000 | NIFTYBEES re-weighted at month end (40%), buffered top-30 252-session low volatility (30%), buffered top-30 momentum V1 with NIFTYBEES SMA200 crash guard → LIQUIDBEES (30%) |
+| US | USD 100,000 | SPY buy-and-hold re-weighted at month end (100%) |
 
 The sleeves above are active from the 2026-11-30 month-end rebalance (dated sleeves, `effective_from` /
 `effective_until`; [decisions/2026-11-strategy-mix.md](decisions/2026-11-strategy-mix.md)). Before it the
-ETF dual momentum sleeves (LIQUIDBEES / BIL hurdle) held 50% of each account and U.S. core-satellite 50%.
+accounts held IN momentum V0 50% + ETF dual momentum 50% and US core-satellite 50% + ETF dual momentum 50%.
 
 The benchmarks (NIFTYBEES, SPY buy-and-hold) are recorded daily and shown on the dashboard; the
 `in_buy_hold`/`us_buy_hold` strategies can also be configured as sleeves.
@@ -117,9 +117,9 @@ Per environment, state lives under `var/<env>/state/`:
   always-run `enforce_kill_switch` step), and the risk engine rejects everything. A corrupt or
   vanished state file counts as active; resetting needs a reason.
 * **Risk limits (packaged, per market):** long-only, no leverage (gross ≤ 100%), ≤ 10% per stock,
-  ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; NIFTYBEES index sleeve ≤ 55%, SPY as the 80/20 core ≤ 85%), daily loss
+  ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; NIFTYBEES index sleeve ≤ 55%, SPY up to 100%), daily loss
   3% → no new buys that day, drawdown de-risking (10% → gross 70%, 15% → 40%, 25% → kill switch),
-  orders/day, turnover, MOO timing windows, max positions, stale-order and stale-snapshot checks,
+  orders/day (IN 120, US 120), turnover, MOO timing windows, max positions (IN 90, US 60), stale-order and stale-snapshot checks,
   durable audited state. Files: `trading_system/app/config/risk_in.toml`, `risk_us.toml`.
 * **Data quality fails closed.** Required instruments (benchmark, all sleeve ETFs, every holding) must
   pass the quality engine and be current; otherwise the run is `blocked` and no orders are planned.

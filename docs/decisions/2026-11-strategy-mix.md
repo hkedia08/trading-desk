@@ -1,31 +1,66 @@
 # Decision: production strategy mix from the November 2026 month end
 
-* **Status:** accepted 2026-11-18 (mix change landed, dormant until the changeover). The risk-limit changes
-  needed for a clean transition (R1 caps, R2 same-open sell funding) were approved and landed 2026-11-18 as
-  separate commits - see [Risk limits](#risk-limits-conflicts-and-resolution).
+* **Status:** accepted 2026-11-18, **upgraded 2026-11-24** to fold in the India multi-factor (low volatility),
+  India momentum v2 (V1 SMA200 crash guard), and U.S. SPY-only research conclusions. Dormant until the
+  `2026-11-30` changeover; pre-changeover November sessions and `var\paper` remain untouched.
 * **Effective:** the month-end rebalance whose signal session is **2026-11-30** (last NSE and last NYSE
   session of November 2026); orders are market-on-open at the **2026-12-01** open. Nothing changes before.
-* **Scope:** PAPER (`trading_system/app/config/paper.toml`). (The sandbox environment was removed on 2026-11-21.)
-  No LIVE. No change to the logic or parameters of `in_momentum` or `us_core_satellite`.
+* **Scope:** PAPER (`trading_system/app/config/paper.toml`, `risk_in.toml`, `risk_us.toml`). No LIVE.
+  Pre-changeover sleeves (`in_momentum` 0.5, `in_etf_dual_momentum` 0.5, `us_core_satellite` 0.5,
+  `us_etf_dual_momentum` 0.5) keep `effective_until = 2026-11-30` so every November session before
+  `2026-11-30` behaves identically to before.
 
 ## What changes
 
 | Market | Until the 2026-11-30 rebalance | From the 2026-11-30 rebalance |
 |---|---|---|
-| IN | `in_momentum` 50% + `in_etf_dual_momentum` 50% (top-3 ETFs vs LIQUIDBEES) | `in_momentum` 50% + **NIFTYBEES 50%** (`in_buy_hold`) |
-| US | `us_core_satellite` 50% + `us_etf_dual_momentum` 50% (top-3 ETFs vs BIL) | **`us_core_satellite` 100%** (80% SPY + 50 momentum stocks x 0.4%) |
+| IN | `in_momentum` 50% + `in_etf_dual_momentum` 50% (top-3 ETFs vs LIQUIDBEES) | **NIFTYBEES 40%** (`in_buy_hold`) + **India Low-Volatility 30%** (`in_low_vol`) + **India Momentum V1 30%** (`in_momentum_v1`, NIFTYBEES SMA200 crash guard → `LIQUIDBEES`) |
+| US | `us_core_satellite` 50% + `us_etf_dual_momentum` 50% (top-3 ETFs vs BIL) | **SPY 100%** (`us_buy_hold`, month-end), retiring both active sleeves |
 
-Mechanism - **dated sleeves** (`effective_from` inclusive / `effective_until` exclusive, signal sessions):
+Mechanism — **dated sleeves** (`effective_from` inclusive / `effective_until` exclusive, signal sessions):
 
 ```toml
+# India (paper-in)
+[[IN.sleeves]]
+strategy = "in_momentum"          # V0 buffered top-30 momentum (no regime filter)
+allocation = "0.5"
+effective_until = 2026-11-30
+
 [[IN.sleeves]]
 strategy = "in_etf_dual_momentum"
 allocation = "0.5"
-effective_until = 2026-11-30     # retired at the 2026-11-30 month-end rebalance
+effective_until = 2026-11-30
 
 [[IN.sleeves]]
-strategy = "in_buy_hold"         # NIFTYBEES
+strategy = "in_buy_hold"          # NIFTYBEES index core
+allocation = "0.4"
+effective_from = 2026-11-30
+params = { rebalance = "month_end" }
+
+[[IN.sleeves]]
+strategy = "in_low_vol"           # pre-registered 252-session low volatility (buffered top-30)
+allocation = "0.3"
+effective_from = 2026-11-30
+
+[[IN.sleeves]]
+strategy = "in_momentum_v1"       # buffered top-30 momentum + V1 NIFTYBEES SMA200 -> LIQUIDBEES
+allocation = "0.3"
+effective_from = 2026-11-30
+
+# U.S. (paper-us)
+[[US.sleeves]]
+strategy = "us_core_satellite"
 allocation = "0.5"
+effective_until = 2026-11-30
+
+[[US.sleeves]]
+strategy = "us_etf_dual_momentum"
+allocation = "0.5"
+effective_until = 2026-11-30
+
+[[US.sleeves]]
+strategy = "us_buy_hold"          # 100% SPY
+allocation = "1.0"
 effective_from = 2026-11-30
 params = { rebalance = "month_end" }
 ```
@@ -40,103 +75,138 @@ params = { rebalance = "month_end" }
   `..., 24, 25, 27 (13:00 close), 30` (26 Nov Thanksgiving). Both: 30 Nov is the last session. The IN run is
   2026-11-30 19:00 IST; the US run 2026-12-01 09:00 IST (after the 30 Nov New York session).
 * On 2026-11-30 the account is due regardless of sleeve cadence; the new sleeves are computed and the planner
-  sells every holding that is no longer a target (the retired ETF-rotation positions).
-* **NIFTYBEES cadence.** `params = { rebalance = "month_end" }` = `RebalancePolicy(month_end=True,
-  initial_build=False)`: the index sleeve is re-weighted to 50% at **every** month-end rebalance together with
-  momentum (the account stays ~50/50) and is **never** due mid-month. The research default
-  (`initial_only`: buy once) would also be re-weighted at each month end (the allocator recomputes all sleeves
-  when momentum is due), but its initial-build rule would trigger a mid-month rebalance of the whole account
-  (momentum included) on any day NIFTYBEES is not held - e.g. if the changeover buy were rejected - which is
-  exactly what we do not want.
-* U.S.: the same `us_core_satellite` strategy with allocation 1.0 replaces the 0.5 entry, so SPY goes from
-  ~40% to ~80% of the account and each satellite name from 0.2% to 0.4%.
-* The run diagnostics show `regime` (active period and mix) and `changeover: true` on the switch session.
+  sells every holding that is no longer a target (the retired ETF-rotation positions in India, and all 50
+  satellite stocks + retired ETFs in the U.S.).
+* **Index sleeve cadence (`rebalance = "month_end"`).** Both `in_buy_hold` (40% NIFTYBEES) and `us_buy_hold`
+  (100% SPY) use `RebalancePolicy(month_end=True, initial_build=False)`: re-weighted at every month-end
+  rebalance (keeping India near 40/30/30 and reinvesting accumulated U.S. dividend cash into SPY) and
+  **never** due mid-month even if an index buy were rejected.
+* **Per-sleeve incumbent isolation (India).** Because `in_low_vol` and `in_momentum_v1` both hold up to 30 NSE
+  stocks inside `paper-in`, sharing account-level holdings directly would let one sleeve's stocks enter the
+  other's rank-60 buffer. `SleeveAllocator` now records per-sleeve target symbols
+  (`last_diagnostics["sleeve_targets"]`), persisted by the daily pipeline in `ops.sqlite`. On each run the
+  factory intersects each sleeve's latest persisted targets (following NSE symbol renames) with live
+  non-frozen broker holdings. On the 2026-11-30 changeover itself (before any `sleeve_targets` history exists
+  in `var\paper`), `in_momentum_v1` inherits November's `in_momentum` holdings while `in_low_vol` starts clean
+  with zero incumbents (pure top-30 low-volatility).
+* **Required data & lazy U.S. universe.** `in_momentum_v1` declares both `NIFTYBEES` (`regime_instrument`) and
+  `LIQUIDBEES` (`defensive_instrument`) as required symbols for `DataRefresher`, `QualityGate`,
+  `HoldingsGuard`, and `TieredProvider`, and owns `LIQUIDBEES` so risk-off periods do not trigger mid-month
+  initial builds. `NseLiquidityUniverse` caches per signal date so `in_low_vol` and `in_momentum_v1` share one
+  NSE scan. On the U.S. side, once `us_buy_hold` is the sole active sleeve, `NasdaqScreenerUniverse` is never
+  invoked.
+* The run diagnostics show `regime` (active period and mix), `sleeve_targets`, and `changeover: true` on the
+  switch session.
 
-Tests: `tests/strategies/test_strategy_allocator.py` (schedule semantics, no early initial build, calendar
-check, per-period validation), `tests/e2e/test_strategy_mix_changeover_e2e.py` (packaged wiring through the real
-pipeline, both markets: mid-November run -> no orders; 2026-11-30 -> the transition orders; mid-December ->
-none), `tests/app/test_app_config.py` (packaged paper wiring; config validation).
+Tests: `tests/strategies/test_india_low_vol_and_v1.py` (LV ranking, tie-break, buffer, fail-closed <30; V1
+SMA200 risk-on/boundary/risk-off, fail-closed <200/stale/missing anchor, risk-off ownership),
+`tests/strategies/test_strategy_allocator.py` (schedule semantics, `sleeve_targets`),
+`tests/e2e/test_strategy_mix_changeover_e2e.py` (packaged wiring through the real pipeline, both markets:
+mid-November no-op, 2026-11-30 changeover, risk-off LIQUIDBEES routing, mid-December no-op, December month-end
+per-sleeve incumbent isolation, zero U.S. universe fetch), `tests/app/test_app_config.py` (packaged schedule,
+required symbols, risk config limits).
 
 ## Why
 
-The decision rests on the research evidence, **not** on the first two weeks of paper P&L:
+The decision folds together the conclusions across all research rounds (none of which passed a strict DSR ≥
+0.90 hurdle — this remains paper-only, no proven edge):
 
-* **India ETF dual momentum** had the weakest case of the India designs in the November 2026 review: none of
-  the active designs reached DSR > 0.9 over 74 trials (`honest-test/india-momentum/comparison.csv`,
-  2023-07-03 - 2026-11-05: ETF dual momentum Sharpe 1.10 / DSR 0.81 vs stock momentum 1.18 / 0.84), and its
-  frozen V2 forward ledger is at -3.9% since 2026-11-09 (`honest-test/india-forward/cumulative.csv`,
-  2026-11-17; NIFTYBEES +1.5%). A plain NIFTYBEES sleeve is the simple, already-supported, low-turnover
-  alternative for that half of the account.
-* **U.S.:** 101 strategy trials (`honest-test/us-strategy-research`, `honest-test/us-sec-research`, DSR with 101
-  trials): nothing beat SPY's total return with a credible edge; the recommendation was to keep SPY. The 80%
-  SPY + 20% momentum mix keeps one small, already-running active satellite while making SPY the core of the
-  whole account; the ETF rotation (another active bet with no demonstrated edge over SPY) is dropped.
+* **India ETF dual momentum** had the weakest case of the India designs (`honest-test/india-momentum`,
+  DSR 0.81 over 74 trials; weak frozen forward performance vs NIFTYBEES) and is retired.
+* **India Low-Volatility (`in_low_vol`, 30%)** was the single most robust factor in the pre-registered India
+  multi-factor study (`honest-test/india-factors-research`, 118 trials, DSR 0.68): price-only (no fragile
+  fundamentals feed), lowest drawdown and highest risk-adjusted return on both the 2009–2022 common holdout
+  (15.2% after-tax CAGR, Sharpe 0.72, −29.8% max DD, Calmar 0.51 vs NIFTYBEES 12.6% / 0.44 / −36.3% / 0.35)
+  and the full 2006–2022 holdout including 2008 (12.3% after-tax CAGR, −47.3% max DD vs V0 9.6% / −73.0% and
+  NIFTYBEES 10.5% / −59.7%), with low turnover (1.4x/yr). It lags sharp rallies (2022–2026: 12.0% vs V0 21.4%
+  after tax), which complements momentum.
+* **India Momentum V1 (`in_momentum_v1`, 30%)** adds the pre-registered `NIFTYBEES < 200d SMA` → `LIQUIDBEES`
+  crash guard (`honest-test/india-momentum-v2-research`, 106 trials, holdout DSR 0.29). Unprotected V0
+  suffered a −73.0% drawdown in 2008 and −36.9% in COVID 2020; V1 cut 2008 to −42.3%, COVID 2020 to −7.6%,
+  and 2024–25 to −14.2%, raising 2006–2022 holdout after-tax CAGR from 9.6% to 11.9% and Calmar from 0.13 to
+  0.26. Pairing 40% NIFTYBEES + 30% LV + 30% Momentum V1 balances core index exposure, defensive low-vol
+  stocks, and crash-guarded momentum.
+* **U.S. (100% SPY):** across 101+ strategy trials (`honest-test/us-strategy-research`,
+  `honest-test/us-sec-research`), nothing beat SPY's total return with a credible edge. Retiring both
+  `us_etf_dual_momentum` and the 20% momentum satellite simplifies `paper-us` to 100% `us_buy_hold` (`SPY`),
+  eliminating unnecessary stock turnover, data-quality surface area, and short-term tax drag.
 
 ## Expected trades (dry run, read-only)
 
-`python scripts\changeover_dry_run.py --source var\paper --work <empty dir>` replays the latest completed
-session on a **copy** of `var\paper` with the post-changeover mix forced due (current holdings, latest
-closes, real planner and risk engine; nothing sent). Run 2026-11-18 on the 2026-11-17 closes, with risk R1 + R2:
+`python -B scripts\changeover_dry_run.py --source var\paper --work <empty dir>` replays the latest completed
+session on a **copy** of `var\paper` with the post-changeover mix forced due (current holdings, latest closes,
+real planner and risk engine; nothing sent). Run **2026-11-24** on the **2026-11-23** closes, with the updated
+risk limits:
 
-**IN** (equity INR 980,832; cash 50,444): 10 orders, **all approved in full**.
+**IN** (equity ₹965,523.96; cash before ₹50,461.34 / 5.23%; NIFTYBEES ₹289.43 vs SMA200 ₹272.68 = **+6.14%,
+risk-on**): 61 targets (NIFTYBEES + 30 LV + 30 Momentum V1, 0 overlap); **56 orders planned (32 sells, 24
+buys), 56/56 approved in full (0 downsized, 0 rejected)**:
 
-| Side | Symbol | Qty (held) | ~INR | % equity |
-|---|---|---|---|---|
-| SELL | GOLDBEES | 1400 (1400) | 153,888 | 15.7% |
-| SELL | MON100 | 540 (540) | 161,784 | 16.5% |
-| SELL | PHARMABEES | 5584 (5584) | 161,378 | 16.5% |
-| BUY | NIFTYBEES | 1659 (0) | 480,446 | **49.0%** |
-| SELL | SKYGOLD | 16 (16) | 15,519 | 1.6% (momentum turnover) |
-| BUY | BALRAMCHIN / LENSKART | 24 / 21 | 15,760 / 15,520 | 1.6% each (momentum turnover) |
-| SELL | DATAPATTNS / GLAND / WOCKPHARMA | 1 / 1 / 1 | 4,216 / 3,248 / 2,009 | trims (momentum re-weight) |
+* **Retired ETF exits (3 sells):** `GOLDBEES` 1,400 (~₹144,270 / 14.94%), `MON100` 540 (~₹160,369 / 16.61%),
+  `PHARMABEES` 5,584 (~₹162,215 / 16.80%).
+* **Core index buy (1 buy):** `NIFTYBEES` 1,307 (~₹378,285 / **39.18%**).
+* **Momentum V1 re-weighting & turnover (29 sells):** full exits of `PARAS`, `SKYGOLD`, and `APARINDS`
+  (see whole-share note below), plus trims of 26 retained momentum names from ~1.6% down to ~1.0% each
+  (re-sizing the momentum sleeve from 50% to 30%).
+* **Low-volatility initial build (23 buys):** ~₹4,764–₹9,457 each (~0.5–1.0% of equity), led by `RELIANCE`,
+  `BAJAJFINSV`, `TITAN`, `ONGC`, `FEDERALBNK`, `ITC`, `POWERGRID`, `APOLLOHOSP`, `GRASIM`, `MARICO`, etc.
+* **Whole-share rounding impact at 30%/30 (~₹9,462/stock):** 3 targets exceeded the single-share threshold on
+  2026-11-23: `APARINDS` (momentum, ₹14,184 — 1 held share sold down to 0 target shares), `BAJAJ-AUTO` (LV,
+  ₹10,643 — skipped by planner as below 1 lot), and `ULTRACEMCO` (LV, ₹12,650 — withheld by `target_quality`
+  and also above 1 lot). One other name (`TORNTPHARM`, ₹4,764) rounded down to 1 share (~0.49% vs 0.98%).
+* **Target quality skips on 2026-11-23:** 9 new targets (`BHARTIARTL`, `CIPLA`, `HINDUNILVR`, `LENSKART`,
+  `NESTLEIND`, `SAILIFE`, `SBILIFE`, `SUNPHARMA`, `ULTRACEMCO`) were withheld by the existing `target_quality`
+  reconciliation check (1/21 close differing >1% vs Yahoo). That held back ~9.0% of equity, giving estimated
+  post-trade cash **₹158,180 (16.38% pre-fee; planner reserve estimate ₹151,840 / 15.73%)**; without those
+  transient data-quality holds, post-trade cash would be ~7.4% (2% buffer + ~5.4% whole-share rounding).
 
-Estimated cash afterwards ~INR 40,760 (4.2%: the 2% buffer plus whole-share rounding and 14 momentum
-re-weights below the INR 2,000 minimum, as today). No LIQUIDBEES is held.
+**US** (equity $96,725.48; cash before $3,783.50 / 3.91%): 1 target (`SPY`); **54 orders planned (53 sells, 1
+buy), 54/54 approved in full (0 downsized, 0 rejected)**:
 
-**US** (equity USD 98,493; cash 3,782): 54 orders, **all approved in full** - SELL QQQ 24, XLE 263, XLK 95
-(~USD 47,940, 48.7%); BUY SPY 53.43 sh (~USD 39,132; SPY 52 -> 105.4 sh, **~78.4%**); BUY top-ups of all 50
-satellite names from ~0.2% to ~0.4% (~USD 180-290 each, USD 10,620 in total). Estimated cash afterwards ~USD
-1,970 (**2.0%** = the buffer).
+* **Retired exits (53 sells, $55,382.91):** full exits of `QQQ` (24, $15,625), `XLE` (263, $15,746), `XLK`
+  (95, $15,426), and all 50 satellite stocks ($8,586 total).
+* **SPY buy (1 buy, $57,231.89 / 59.17%):** `BUY SPY 79.236723 sh` (52 → 131.236723 sh, **~98.0%**).
+* **Estimated post-trade cash:** **$1,934.52 (2.00% pre-fee**; planner reserve estimate $1,652.97 / 1.71%).
+  Zero skipped targets.
 
-Before R1 + R2 the same dry run had NIFTYBEES downsized to 64 units and SPY plus 33 of the 51 U.S. buys
-rejected (~47% / ~48% of the accounts left in cash). The exact orders on 30 Nov will differ (prices,
-momentum ranks on that day). Buys are sized by the risk engine at the close + 1%; if the open gaps up more
-than the remaining cash allows, the paper broker refuses the last unfunded buy (never negative cash).
+The exact orders on 30 Nov will differ (prices, LV/momentum ranks, and NIFTYBEES SMA200 regime on that day).
+Buys are sized by the risk engine at close + 1%; if the open gaps up more than remaining cash allows, the
+paper broker refuses the last unfunded buy (never negative cash).
 
 ## Risk limits: conflicts and resolution
 
-The dry run with the limits as they were showed two conflicts (both resolved by approved, separate commits):
+All pre-existing safety invariants (paper-only, no LIVE, long-only cash, drawdown de-risking, kill switch,
+fail-closed quality gates) remain intact. Updates for the revised 2026-11-30 mix:
 
-1. **Position caps** (R1, config only): `IN:NIFTYBEES` was capped at 40% (target ~49%: 50% x 98% after the 2%
-   cash buffer) and `US:SPY` at 60% (target ~78.4%). Now `"IN:NIFTYBEES" = "0.55"` (`risk_in.toml`) and
-   `"US:SPY" = "0.85"` (`risk_us.toml`): target plus drift headroom; caps apply to buys only.
-2. **Funding by same-open sells** (R2, pre-existing, affected every rebalance that switches holdings): the
-   `cash` and `gross exposure` sizing rules used the cash and exposure *before* the rebalance's own
-   market-on-open sells, so buys funded by them were downsized/rejected. New opt-in
-   `limits.credit_pending_sells = true` (set in both risk files, which paper and sandbox share; effective only
-   with the paper simulator broker - forced off for the sandbox broker APIs, whose MOO/fractional handling and
-   buying-power checks do not guarantee sells settle before buys): a MOO buy may use the
-   proceeds of MOO sells of the same market and trading day that are still open and were approved within
-   `max_order_age_seconds` (the same planning run), valued at the reference price minus
-   `market_order_price_buffer_pct` and minus their estimated fees; their value also comes off gross exposure.
-   A sell rejected by risk is never credited (the dependent buys are trimmed to the cash available - tested),
-   a withdrawn one is removed, and a sell the broker does not accept is revoked: the executor sends sells
-   first and re-checks every later buy against the actual cash. The paper broker fills MOO sells before buys
-   and refuses unfunded buys, so cash cannot go negative. See [risk.md](../risk.md).
-3. Within limits (no change): IN `max_order_notional` INR 600,000 vs the ~INR 480,000 NIFTYBEES buy (would
-   bind above ~INR 1.22M equity); `max_order_pct_equity` 55%/60% vs 49%/40%; turnover ~1.0x vs 2.0x; orders
-   10/54 vs 80/120; positions 31/51 vs 40/60.
-
-Rolling back R2 alone: set `credit_pending_sells = false` (rebalances then buy only with pre-open cash).
+1. **India (`risk_in.toml`):**
+   * `max_positions`: **40 → 90** (steady state holds up to 62 positions: 30 LV + 30 Mom + NIFTYBEES +
+     LIQUIDBEES; `rule_max_positions` counts held + pending new buys before same-open sells settle, so 90
+     provides clean headroom for high-turnover month-end rebalances).
+   * `max_orders_per_day`: **80 → 120** (3-pillar month-end rebalances can emit ~60–100 orders across trims,
+     rotations, and index/defensive re-weights).
+   * Verified unchanged: `"IN:NIFTYBEES" = "0.55"` (40% × 98% = 39.2% target), `"IN:LIQUIDBEES" = "1.0"` (30%
+     V1 risk-off / 50% pre-changeover defensive fallback), `max_order_pct_equity = "0.55"`,
+     `max_order_notional = "600000"`, `credit_pending_sells = true`.
+2. **U.S. (`risk_us.toml`):**
+   * `"US:SPY"`: **0.85 → 1.0** (100% SPY sleeve targets 98% of equity, sized at close + 1% ≈ 99.0%).
+   * `max_order_pct_equity`: **0.60 → 1.0** (allows transitioning from ~39% SPY or building 98% SPY from 0%
+     with +1% MOO price buffer without downsizing).
+   * `max_order_notional`: **60000 → 150000** USD (covers a full 98% SPY buy on a $100k+ account with
+     headroom for account growth).
+   * Verified unchanged: `credit_pending_sells = true`, `max_orders_per_day = 120`, `max_positions = 60`,
+     `max_turnover_pct_per_day = "2.0"`.
+3. **Funding by same-open sells (R2, landed 2026-11-18):** `limits.credit_pending_sells = true` remains active
+   for the paper simulator only (forced off for any non-paper broker, `app.factory.SELL_CREDIT_BROKERS`).
+   Rolling back R2 alone: set `credit_pending_sells = false`. See [risk.md](../risk.md).
 
 ## Rollback
 
 * **Before the 2026-11-30 run:** `git revert <commit>` (nothing has traded under the new mix). Or move the
-  changeover: change both `2026-11-30` dates to a later month-end session.
-* **After the changeover:** do **not** simply revert the config - the old ETF sleeve would hold none of its
-  symbols and its initial-build rule would rebalance the whole account on the next daily run. Instead add a new
-  changeover at a future month-end session: give the current sleeves `effective_until = <that session>` and
-  re-add the old sleeves with `effective_from = <that session>`; the account switches back at that month end.
+  changeover: change the `2026-11-30` dates in `paper.toml` to a later month-end session.
+* **After the changeover:** do **not** simply revert the config — retired sleeves would hold none of their
+  symbols and their initial-build rule would rebalance the whole account on the next daily run. Instead add a
+  new changeover at a future month-end session: give the current sleeves `effective_until = <that session>`
+  and re-add the desired sleeves with `effective_from = <that session>`.
 * **Cleanup (January 2027):** once the changeover has filled and reconciled, the retired entries
-  (`effective_until = 2026-11-30`) and the `effective_from` keys can be removed. Until then they stay so that a
-  re-run/catch-up of any November session reproduces the old mix.
+  (`effective_until = 2026-11-30`), the `effective_from` keys, and the unused `[US.universe]` block can be
+  removed. Until then they stay so that a re-run/catch-up of any November session reproduces the old mix.

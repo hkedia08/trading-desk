@@ -198,6 +198,10 @@ class SleeveAllocator:
                 raise
             self.last_diagnostics["sleeves"][sleeve_id] = dict(sleeve.strategy.last_diagnostics)
             results.append((sleeve_id, sleeve.allocation, targets))
+        self.last_diagnostics["sleeve_targets"] = {
+            sleeve_id: sorted({target.instrument.symbol for target in targets})
+            for sleeve_id, _, targets in results
+        }
         return combine_sleeves(self.strategy_id, results)
 
     def _regime(self, as_of: date) -> dict[str, Any]:

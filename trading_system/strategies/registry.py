@@ -9,10 +9,17 @@ from trading_system.core.models import Market
 from .base import BaseStrategy
 from .etf import BuyAndHoldStrategy, IndiaEtfDualMomentumStrategy, USEtfDualMomentumStrategy
 from .instruments import INDIA_BENCHMARK, US_BENCHMARK, india_instrument, us_instrument
-from .momentum import IndiaMomentumStrategy, USCoreSatelliteStrategy
+from .momentum import (
+    IndiaLowVolStrategy,
+    IndiaMomentumStrategy,
+    IndiaMomentumV1Strategy,
+    USCoreSatelliteStrategy,
+)
 
 STRATEGY_MARKETS: dict[str, Market] = {
     "in_momentum": Market.IN,
+    "in_momentum_v1": Market.IN,
+    "in_low_vol": Market.IN,
     "in_etf_dual_momentum": Market.IN,
     "in_buy_hold": Market.IN,
     "us_etf_dual_momentum": Market.US,
@@ -23,7 +30,11 @@ STRATEGY_NAMES: tuple[str, ...] = tuple(STRATEGY_MARKETS)
 
 _ALLOWED_DEPS: dict[str, frozenset[str]] = {
     "in_momentum": frozenset({"universe_provider", "holdings_provider", "config", "strategy_id",
-                              "instrument_factory"}),
+                              "instrument_factory", "regime_instrument", "defensive_instrument"}),
+    "in_momentum_v1": frozenset({"universe_provider", "holdings_provider", "config", "strategy_id",
+                                 "instrument_factory", "regime_instrument", "defensive_instrument"}),
+    "in_low_vol": frozenset({"universe_provider", "holdings_provider", "config", "strategy_id",
+                             "instrument_factory"}),
     "us_core_satellite": frozenset({"universe_provider", "holdings_provider", "config", "strategy_id",
                                     "instrument_factory", "core_instrument"}),
     "in_etf_dual_momentum": frozenset({"holdings_provider", "config", "strategy_id", "risk_instruments",
@@ -53,12 +64,16 @@ def build_strategy(name: str, market: Market | str | None = None, **deps: Any) -
     if unknown:
         raise TypeError(f"Unexpected dependencies for {name!r}: {sorted(unknown)}.")
     deps.setdefault("strategy_id", name)
-    if name in ("in_momentum", "us_core_satellite"):
+    if name in ("in_momentum", "in_momentum_v1", "in_low_vol", "us_core_satellite"):
         universe_provider = deps.pop("universe_provider", None)
         if universe_provider is None:
             raise ValueError(f"Strategy {name!r} requires a universe_provider.")
         if name == "in_momentum":
             return IndiaMomentumStrategy(universe_provider, **deps)
+        if name == "in_momentum_v1":
+            return IndiaMomentumV1Strategy(universe_provider, **deps)
+        if name == "in_low_vol":
+            return IndiaLowVolStrategy(universe_provider, **deps)
         return USCoreSatelliteStrategy(universe_provider, **deps)
     if name == "in_etf_dual_momentum":
         return IndiaEtfDualMomentumStrategy(**deps)

@@ -11,6 +11,8 @@ repository's `tests/parity`):
 | Research source | Port |
 |---|---|
 | `india_momentum.features`, `stock_rank`, `dual_weights`, `ETF_RISK`/`ETFS` | `signals.india_features`, `india_stock_rank`, `dual_weights`, `instruments.INDIA_*` |
+| `india_momentum_v2.regime_off` / `india_forward_v4_paper.regime_off` | `signals.india_regime_off`, `IndiaMomentumV1Strategy` (`in_momentum_v1`) |
+| `india_factors.eligible`/`rank` / `india_forward_lv_paper.lv_rank` | `signals.india_low_vol_rank`, `IndiaLowVolStrategy` (`in_low_vol`) |
 | `momentum_improvements.stock_features`, `liquid_rank`, `buffered_holdings`, `dual_weights`, `ETF_SYMBOLS`/`ETF_RISK` | `signals.us_stock_features`, `us_liquid_rank`, `buffered_holdings`, `dual_weights`, `instruments.US_*` |
 | `india_forward_paper.DESIGNS` + `make_pending` (+ `month_end`) | `IndiaMomentumStrategy`, `IndiaEtfDualMomentumStrategy`, `BuyAndHoldStrategy(NIFTYBEES)` |
 | `us_forward_paper.DESIGNS` + `pending_targets` (+ `is_month_end`) | `USCoreSatelliteStrategy`, `USEtfDualMomentumStrategy`, `BuyAndHoldStrategy(SPY)` |
@@ -109,6 +111,30 @@ Config: `holdings=30, buffer_rank=60, top_liquidity=200, min_price=50, max_annua
 momentum_lookback=252, vol_sessions=63, adv_sessions=63, lookback=253, jump_up=0.5, jump_down=-0.6,
 require_full_count=True, max_candidate_failure_fraction=0.2, lookback_calendar_days=500`.
 
+### `IndiaMomentumV1Strategy` (`in_momentum_v1`) — research variant V1 (`india-momentum-v2-research`)
+
+`IndiaMomentumV1Strategy(universe_provider, holdings_provider=None, config=IndiaMomentumConfig(regime_symbol="NIFTYBEES"), *, strategy_id="in_momentum_v1", instrument_factory=None, regime_instrument=None, defensive_instrument=None)`
+
+* Same buffered top-30 momentum selection as `IndiaMomentumStrategy` when `NIFTYBEES` split-adjusted close is
+  at or above its 200-session SMA (`close >= SMA200`).
+* When `NIFTYBEES` close `< SMA200`, returns 100% `LIQUIDBEES` (cash sleeve). Fails closed if fewer than
+  200 valid `NIFTYBEES` closes exist, if `NIFTYBEES` is stale or missing its signal-close anchor, or if
+  `NIFTYBEES`/`LIQUIDBEES` fails data quality.
+* Both `NIFTYBEES` (`regime_instrument`) and `LIQUIDBEES` (`defensive_instrument`) are required symbols in the
+  app wiring, and `owned_symbols` includes `LIQUIDBEES` so risk-off periods do not trigger mid-month initial builds.
+
+### `IndiaLowVolStrategy` (`in_low_vol`) — research factor LV (`india-factors-research` / `india_forward_lv_paper`)
+
+`IndiaLowVolStrategy(universe_provider, holdings_provider=None, config=IndiaLowVolConfig(), *, strategy_id="in_low_vol", instrument_factory=None)`
+
+1. Universe and data-quality filters identical to `IndiaMomentumStrategy` without the momentum requirement:
+   raw close >= INR 50, top 200 by 63-session mean traded value, 253 complete adjusted closes, 63-session
+   annualized volatility <= 80%, no +50%/-60% raw or adjusted daily jump in 253 sessions.
+2. Ranked by lowest 252-session annualized daily adjusted-close volatility (`std(ddof=1) * sqrt(252)`), ties
+   broken by symbol ascending.
+3. Buffered top-30 (`holdings=30, buffer_rank=60`), equal weight `1/30` each. Fewer than 30 eligible names
+   raises `ValueError` (fail closed; no tuning).
+
 ### `IndiaEtfDualMomentumStrategy` (`in_etf_dual_momentum`) — research account `etf_dual_momentum`
 
 `IndiaEtfDualMomentumStrategy(holdings_provider=None, config=IndiaEtfDualMomentumConfig(), *, strategy_id=..., risk_instruments=None, defensive_instrument=None)`
@@ -192,19 +218,24 @@ This switches a market's mix at one month-end rebalance without touching earlier
 * On the changeover session the account is due even if no new sleeve is: all newly active sleeves are
   computed and the planner sells holdings of retired sleeves (no longer in the target list).
 * `last_diagnostics["regime"]` shows the active period and mix; `"changeover": true` marks the switch.
+* `last_diagnostics["sleeve_targets"]` records per-sleeve target symbols on every rebalance; the app factory
+  persists this in `ops.sqlite` and intersects each sleeve's latest targets with live broker holdings (following
+  NSE symbol renames) so multiple stock sleeves (`in_low_vol` and `in_momentum_v1`) keep isolated rank-60
+  incumbent buffers.
 * Instruments of every scheduled sleeve (past and future) stay *required* for the data quality gate.
 
-Production (paper) since the 2026-11-30 month end: IN `in_momentum` 0.5 + `in_buy_hold` (NIFTYBEES,
-`rebalance = "month_end"`) 0.5; US `us_core_satellite` 1.0 (the ETF dual momentum sleeves are retired). See
+Production (paper) from the 2026-11-30 month end: IN `in_buy_hold` (NIFTYBEES, `rebalance = "month_end"`) 0.4
++ `in_low_vol` 0.3 + `in_momentum_v1` 0.3; US `us_buy_hold` (SPY, `rebalance = "month_end"`) 1.0 (ETF dual
+momentum and US core-satellite are retired). See
 [decisions/2026-11-strategy-mix.md](decisions/2026-11-strategy-mix.md). Preview the changeover orders on a
 copy of the production state with `python scripts\changeover_dry_run.py --source var\paper --work <empty dir>`.
 
 ## Registry
 
-`build_strategy(name, market=None, **deps)` with names `in_momentum`, `in_etf_dual_momentum`, `in_buy_hold`,
-`us_etf_dual_momentum`, `us_core_satellite`, `us_buy_hold` (`STRATEGY_NAMES`). `strategy_id` defaults to the
-name; `market` (optional) must match; stock strategies require `universe_provider`; unknown deps raise
-`TypeError`.
+`build_strategy(name, market=None, **deps)` with names `in_momentum`, `in_momentum_v1`, `in_low_vol`,
+`in_etf_dual_momentum`, `in_buy_hold`, `us_etf_dual_momentum`, `us_core_satellite`, `us_buy_hold`
+(`STRATEGY_NAMES`). `strategy_id` defaults to the name; `market` (optional) must match; stock strategies
+require `universe_provider`; unknown deps raise `TypeError`.
 
 ## Deviations from the research runners
 

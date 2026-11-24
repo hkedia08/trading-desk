@@ -58,6 +58,9 @@ def test_combined_weights_are_allocation_weighted_sums(india):
     nifty = next(target for target in combined if target.instrument.symbol == "NIFTYBEES")
     assert "in_buy_hold" in nifty.reason
     assert set(allocator.last_diagnostics["sleeves"]) == {"in_momentum", "in_etf_dual_momentum", "in_buy_hold"}
+    assert set(allocator.last_diagnostics["sleeve_targets"]) == {"in_momentum", "in_etf_dual_momentum", "in_buy_hold"}
+    assert allocator.last_diagnostics["sleeve_targets"]["in_buy_hold"] == ["NIFTYBEES"]
+    assert len(allocator.last_diagnostics["sleeve_targets"]["in_momentum"]) == 30
     assert allocator.last_diagnostics["sleeves"]["in_momentum"]["stages"]["quality_pass"] > 30
 
 
