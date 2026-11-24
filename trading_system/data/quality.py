@@ -390,9 +390,13 @@ def reconcile_closes(primary: pd.DataFrame, reference: pd.DataFrame, *, toleranc
     """Compare raw closes on common dates. A split-basis difference (one source
     back-adjusted, the other not) is accepted when it equals the cumulative split
     multiplier after that date."""
+    if "close" in reference.columns and len(reference):
+        ref_close = pd.to_numeric(reference["close"], errors="coerce")
+        reference = reference.loc[np.isfinite(ref_close.to_numpy(dtype=float, na_value=np.nan))]
     common = primary.index.intersection(reference.index)
     if common.empty:
-        return CheckResult("reconciliation", Severity.WARN, f"no dates in common with {reference_source}")
+        severity = Severity.FAIL if require_latest else Severity.WARN
+        return CheckResult("reconciliation", severity, f"no dates in common with {reference_source}")
     splits = [a for a in (actions or []) if a.kind == SPLIT]
     last = common[-1]
     mismatches: list[dict[str, Any]] = []

@@ -171,3 +171,103 @@ def test_store_backed_refuses_stale_cache_so_fallback_runs():
         RELIANCE, date(2026, 9, 1), date(2026, 11, 12))
     assert frame.attrs["provenance"]["source"] == "backup"
     assert [a["source"] for a in frame.attrs["fallback_attempts"]] == ["raw", "backup"]
+
+
+def test_reconcile_closes_treats_nan_reference_close_as_missing_not_mismatch():
+    days = sessions(10)
+    primary = make_bars(days, [100.0 + i for i in range(10)])
+
+    # Partial Yahoo row on the latest session (open present, close/adj_close NaN): WARN by default, FAIL if required.
+    ref_partial = primary.copy()
+    ref_partial.loc[pd.Timestamp(days[-1]), ["close", "adj_close"]] = np.nan
+    warn_res = reconcile_closes(primary, ref_partial, tolerance=0.01)
+    assert warn_res.severity is Severity.WARN
+    assert warn_res.details["mismatches"] == []
+    assert warn_res.details["common_dates"] == len(days) - 1
+    assert warn_res.details["latest_bar_reconciled"] is False
+    assert warn_res.details["dates_missing_from_reference"] == [str(days[-1])]
+    strict_res = reconcile_closes(primary, ref_partial, tolerance=0.01, require_latest=True)
+    assert strict_res.severity is Severity.FAIL and strict_res.details["latest_bar_reconciled"] is False
+
+    # Non-finite reference close on an interior bar is also excluded as missing rather than a price mismatch.
+    ref_interior = primary.copy()
+    ref_interior.loc[pd.Timestamp(days[3]), "close"] = np.inf
+    interior_res = reconcile_closes(primary, ref_interior, tolerance=0.01)
+    assert interior_res.severity is Severity.WARN
+    assert interior_res.details["mismatches"] == []
+    assert interior_res.details["latest_bar_reconciled"] is True
+    assert interior_res.details["dates_missing_from_reference"] == [str(days[3])]
+
+    # Reference containing only NaN closes yields no common dates (WARN by default, FAIL when required).
+    ref_all_nan = primary.copy()
+    ref_all_nan["close"] = np.nan
+    assert reconcile_closes(primary, ref_all_nan, tolerance=0.01).severity is Severity.WARN
+    assert reconcile_closes(primary, ref_all_nan, tolerance=0.01, require_latest=True).severity is Severity.FAIL
+
+    # Non-positive reference close and non-finite primary close must still fail as mismatches.
+    for bad_ref_close in (0.0, -5.0):
+        ref_nonpos = primary.copy()
+        ref_nonpos.loc[pd.Timestamp(days[-1]), "close"] = bad_ref_close
+        res = reconcile_closes(primary, ref_nonpos, tolerance=0.01)
+        assert res.severity is Severity.FAIL and len(res.details["mismatches"]) == 1
+
+    bad_primary = primary.copy()
+    bad_primary.loc[pd.Timestamp(days[-1]), "close"] = np.nan
+    res = reconcile_closes(bad_primary, primary.copy(), tolerance=0.01)
+    assert res.severity is Severity.FAIL and len(res.details["mismatches"]) == 1
+
+
+def test_store_backed_does_not_advance_coverage_past_partial_bar():
+    days = NSE.sessions(date(2026, 9, 1), date(2026, 11, 12))
+    full_truth = make_bars(days, [100.0 + i for i in range(len(days))])
+
+    # Initial fetch where the latest bar has close=NaN: cov_end stops at the last finite close, so
+    # a subsequent run re-fetches and fills in the close once upstream publishes it.
+    partial_init = full_truth.loc[: pd.Timestamp("2026-11-06")].copy()
+    partial_init.loc[pd.Timestamp("2026-11-06"), ["close", "adj_close"]] = np.nan
+    store = BarStore(":memory:")
+    upstream = Unadjusted(partial_init, now=NOW)
+    cached = StoreBackedProvider(upstream, store)
+    first = cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 6))
+    assert np.isnan(first.loc[pd.Timestamp("2026-11-06"), "close"])
+    cov = store.coverage(Market.IN, "RELIANCE", "raw")
+    assert cov is not None and cov.end == date(2026, 11, 5)
+
+    # Upstream now publishes the real close for 2026-11-06; next call must re-fetch incrementally and fill it in.
+    upstream.truth = full_truth.loc[: pd.Timestamp("2026-11-06")].copy()
+    second = cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 6))
+    assert np.isfinite(second.loc[pd.Timestamp("2026-11-06"), "close"])
+    assert len(upstream.calls) == 2 and upstream.calls[-1][0] > date(2026, 10, 1)
+    cov = store.coverage(Market.IN, "RELIANCE", "raw")
+    assert cov is not None and cov.end == date(2026, 11, 6)
+    # Once complete, a repeat call hits the cache without calling upstream.
+    cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 6))
+    assert len(upstream.calls) == 2
+
+    # Incremental fetch with a trailing partial bar (2026-11-12 close=NaN) must not advance cov_end to 11-12.
+    later = utc(2026, 11, 12, 12)
+    upstream.now_fn = cached.now_fn = lambda: later
+    partial_inc = full_truth.copy()
+    partial_inc.loc[pd.Timestamp("2026-11-12"), ["close", "adj_close"]] = np.nan
+    upstream.truth = partial_inc
+    cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 12))
+    cov = store.coverage(Market.IN, "RELIANCE", "raw")
+    assert cov is not None and cov.end == date(2026, 11, 11)
+    upstream.truth = full_truth.copy()
+    filled = cached.get_daily_bars(RELIANCE, date(2026, 9, 1), date(2026, 11, 12))
+    assert filled.loc[pd.Timestamp("2026-11-12"), "close"] == full_truth.loc[pd.Timestamp("2026-11-12"), "close"]
+    cov = store.coverage(Market.IN, "RELIANCE", "raw")
+    assert cov is not None and cov.end == date(2026, 11, 12)
+
+    # All-NaN initial fetch leaves coverage unset so the next call retries.
+    all_nan = full_truth.loc[[pd.Timestamp("2026-11-06")]].copy()
+    all_nan[["close", "adj_close"]] = np.nan
+    store2 = BarStore(":memory:")
+    up2 = Unadjusted(all_nan, now=NOW)
+    c2 = StoreBackedProvider(up2, store2)
+    c2.get_daily_bars(RELIANCE, date(2026, 11, 6), date(2026, 11, 6))
+    assert store2.coverage(Market.IN, "RELIANCE", "raw") is None
+    up2.truth = full_truth.loc[[pd.Timestamp("2026-11-06")]].copy()
+    repaired = c2.get_daily_bars(RELIANCE, date(2026, 11, 6), date(2026, 11, 6))
+    assert np.isfinite(repaired.loc[pd.Timestamp("2026-11-06"), "close"])
+    assert store2.coverage(Market.IN, "RELIANCE", "raw") is not None

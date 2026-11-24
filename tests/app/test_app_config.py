@@ -71,8 +71,8 @@ def test_required_symbols_and_optional_universe_for_upgraded_sleeves(tmp_path: P
     assert _universe(us_only, stack=None) is None
 
     risk_in = load_config(load_app_config("paper", Market.IN).risk_config)
-    assert risk_in.limits.max_positions == 90
-    assert risk_in.limits.max_orders_per_day == 120
+    assert risk_in.limits.max_positions == 130
+    assert risk_in.limits.max_orders_per_day == 150
     assert str(risk_in.limits.position_cap("IN", "NIFTYBEES")) == "0.55"
     assert str(risk_in.limits.position_cap("IN", "LIQUIDBEES")) == "1.0"
 
@@ -135,3 +135,122 @@ def test_build_broker_is_the_paper_simulator_and_live_is_not_wired(tmp_path: Pat
     live = dataclasses.replace(settings, mode=TradingMode.LIVE)  # type: ignore[type-var]
     with pytest.raises(LiveNotWiredError):
         build_broker(app, live, paths, AuditLog(tmp_path / "b.jsonl"), lambda: NOW)  # type: ignore[arg-type]
+
+
+def test_required_symbols_drop_retired_sleeves_after_changeover(tmp_path: Path) -> None:
+    from trading_system.app.factory import assemble
+    from trading_system.strategies.instruments import INDIA_DEFENSIVE, INDIA_ETF_RISK, US_DEFENSIVE, US_ETF_RISK
+
+    class DummyProvider:
+        def trading_calendar(self, market: Market, start: date, end: date) -> list[date]:
+            return [start]
+
+    for market, expected_pre, expected_post in [
+        (Market.IN, {"NIFTYBEES", *INDIA_ETF_RISK, INDIA_DEFENSIVE}, {"NIFTYBEES", "LIQUIDBEES"}),
+        (Market.US, {"SPY", *US_ETF_RISK, US_DEFENSIVE}, {"SPY"}),
+    ]:
+        settings = paper_settings(tmp_path / market.value)
+        app = load_app_config("paper", market)
+        pre = assemble(app, settings, reconciled=DummyProvider(), scan=None, universe=lambda _d: [],  # type: ignore[arg-type]
+                       clock=lambda: NOW, session_date=date(2026, 11, 23))
+        post = assemble(app, settings, reconciled=DummyProvider(), scan=None, universe=lambda _d: [],  # type: ignore[arg-type]
+                        clock=lambda: NOW, session_date=date(2026, 12, 2))
+        unbounded = assemble(app, settings, reconciled=DummyProvider(), scan=None, universe=lambda _d: [],  # type: ignore[arg-type]
+                             clock=lambda: NOW, session_date=None)
+        try:
+            assert pre.extras["holdings_guard"].core == expected_pre
+            assert {i.symbol for i in pre.quality_gate.required()} == expected_pre  # type: ignore[union-attr]
+            assert post.extras["holdings_guard"].core == expected_post
+            assert {i.symbol for i in post.quality_gate.required()} == expected_post  # type: ignore[union-attr]
+            assert unbounded.extras["holdings_guard"].core == (expected_pre | expected_post)
+        finally:
+            for comp in (pre, post, unbounded):
+                comp.close()
+
+
+def test_latest_sleeve_targets_survives_blocked_retries_and_force_replays(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    from trading_system.app.factory import latest_sleeve_targets
+    from trading_system.ops.state import BLOCKED, SUCCEEDED, StateStore
+
+    db = tmp_path / "ops.sqlite"
+    now = [datetime(2026, 11, 30, 14, 0, tzinfo=UTC)]
+    store = StateStore(db, clock=lambda: now[0])
+
+    # Real changeover rebalance on 2026-11-30.
+    assert store.acquire_run(run_id="nov30", kind="daily", market="IN", session_date=date(2026, 11, 30),
+                             mode="PAPER", stale_after=timedelta(minutes=60)).acquired
+    store.finish_run("nov30", SUCCEEDED, summary={
+        "sleeve_targets": {"in_low_vol": ["ITC", "TITAN"], "in_momentum_v1": ["RELIANCE"]}})
+
+    # 250 blocked data_pending retries (> old 200-row limit) must not evict nov30.
+    for i in range(250):
+        now[0] += timedelta(minutes=30)
+        rid = f"pending-{i}"
+        assert store.acquire_run(run_id=rid, kind="daily", market="IN", session_date=date(2026, 12, 1),
+                                 mode="PAPER", stale_after=timedelta(minutes=60)).acquired
+        store.finish_run(rid, BLOCKED, error="data_pending")
+
+    # Later wall-clock --force replay of an older session (2026-11-23) must not shadow 2026-11-30.
+    now[0] += timedelta(minutes=30)
+    assert store.acquire_run(run_id="nov23-force", kind="daily", market="IN", session_date=date(2026, 11, 23),
+                             mode="PAPER", stale_after=timedelta(minutes=60), force=True).acquired
+    store.finish_run("nov23-force", SUCCEEDED, summary={
+        "sleeve_targets": {"in_momentum": ["OLD_STOCK"]}})
+
+    # A dry-run on 2026-12-01 must also be ignored.
+    now[0] += timedelta(minutes=30)
+    assert store.acquire_run(run_id="dec01-dry", kind="daily", market="IN", session_date=date(2026, 12, 1),
+                             mode="PAPER", stale_after=timedelta(minutes=60)).acquired
+    store.finish_run("dec01-dry", SUCCEEDED, summary={
+        "dry_run": True, "sleeve_targets": {"in_low_vol": ["DRY_ONLY"]}})
+
+    found = latest_sleeve_targets(db, Market.IN, "PAPER", before=date(2026, 12, 15))
+    assert found == (date(2026, 11, 30), {"in_low_vol": {"ITC", "TITAN"}, "in_momentum_v1": {"RELIANCE"}})
+
+
+def test_new_stock_sleeve_fallback_only_on_or_before_changeover(tmp_path: Path) -> None:
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from trading_system.app.factory import assemble
+    from trading_system.broker.paper import PriceBar
+    from trading_system.core.models import Order, OrderType, Side
+    from trading_system.strategies.instruments import default_instrument
+
+    class DummyProvider:
+        def trading_calendar(self, market: Market, start: date, end: date) -> list[date]:
+            return [start]
+
+    settings = paper_settings(tmp_path)
+    app = load_app_config("paper", Market.IN)
+    # Seed one held stock directly in the paper broker with NO ops.sqlite history (prior is None).
+    paths = MarketPaths.for_settings(settings, Market.IN)  # type: ignore[arg-type]
+    broker = build_broker(app, settings, paths, AuditLog(paths.audit_log, clock=lambda: NOW), lambda: NOW)  # type: ignore[arg-type]
+    try:
+        order = Order(client_order_id="seed-1", strategy_id="IN-core",
+                      instrument=default_instrument("RELIANCE", Market.IN), side=Side.BUY, quantity=Decimal(10),
+                      order_type=OrderType.MOO, limit_price=None, created_at=NOW, mode=TradingMode.PAPER)
+        broker.submit(order)
+        bar = PriceBar(open=Decimal("1000"), close=Decimal("1000"), volume=1_000_000)
+        broker.process_session(NOW + timedelta(days=1), {"RELIANCE": bar})
+        assert {p.instrument.symbol for p in broker.get_account().positions} == {"RELIANCE"}
+    finally:
+        broker.close()
+
+    def incumbents_for(day: date) -> dict[str, set[str]]:
+        comp = assemble(app, settings, reconciled=DummyProvider(), scan=None, universe=lambda _d: [],  # type: ignore[arg-type]
+                        clock=lambda: NOW, session_date=day)
+        try:
+            allocator = comp.extras["allocator"]
+            return {s.strategy.strategy_id: set(s.strategy.holdings_provider()) for s in allocator.sleeves
+                    if s.strategy.strategy_id in ("in_low_vol", "in_momentum_v1")}
+        finally:
+            comp.close()
+
+    # On dry-run before changeover (2026-11-23) and on changeover day (2026-11-30), in_low_vol starts clean.
+    assert incumbents_for(date(2026, 11, 23)) == {"in_low_vol": set(), "in_momentum_v1": {"RELIANCE"}}
+    assert incumbents_for(date(2026, 11, 30)) == {"in_low_vol": set(), "in_momentum_v1": {"RELIANCE"}}
+    # Post-changeover (2026-12-15), missing history must NOT return set() (would trigger mid-month initial build).
+    assert incumbents_for(date(2026, 12, 15)) == {"in_low_vol": {"RELIANCE"}, "in_momentum_v1": {"RELIANCE"}}

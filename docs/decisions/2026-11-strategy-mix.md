@@ -92,9 +92,11 @@ params = { rebalance = "month_end" }
 * **Required data & lazy U.S. universe.** `in_momentum_v1` declares both `NIFTYBEES` (`regime_instrument`) and
   `LIQUIDBEES` (`defensive_instrument`) as required symbols for `DataRefresher`, `QualityGate`,
   `HoldingsGuard`, and `TieredProvider`, and owns `LIQUIDBEES` so risk-off periods do not trigger mid-month
-  initial builds. `NseLiquidityUniverse` caches per signal date so `in_low_vol` and `in_momentum_v1` share one
-  NSE scan. On the U.S. side, once `us_buy_hold` is the sole active sleeve, `NasdaqScreenerUniverse` is never
-  invoked.
+  initial builds. When a session date is known, `required_symbols` is built only from the benchmark and
+  `allocator.active_sleeves(session_date)` (held retired ETFs remain required via broker positions until
+  sold and settled, then stop gating future runs). `NseLiquidityUniverse` caches per signal date so
+  `in_low_vol` and `in_momentum_v1` share one NSE scan. On the U.S. side, once `us_buy_hold` is the sole
+  active sleeve, `NasdaqScreenerUniverse` is never invoked.
 * The run diagnostics show `regime` (active period and mix), `sleeve_targets`, and `changeover: true` on the
   switch session.
 
@@ -139,26 +141,29 @@ real planner and risk engine; nothing sent). Run **2026-11-24** on the **2026-11
 risk limits:
 
 **IN** (equity ₹965,523.96; cash before ₹50,461.34 / 5.23%; NIFTYBEES ₹289.43 vs SMA200 ₹272.68 = **+6.14%,
-risk-on**): 61 targets (NIFTYBEES + 30 LV + 30 Momentum V1, 0 overlap); **56 orders planned (32 sells, 24
-buys), 56/56 approved in full (0 downsized, 0 rejected)**:
+risk-on**): 61 targets (NIFTYBEES + 30 LV + 30 Momentum V1, 0 overlap); **64 orders planned (32 sells, 32
+buys), 64/64 approved in full (0 downsized, 0 rejected)**:
 
 * **Retired ETF exits (3 sells):** `GOLDBEES` 1,400 (~₹144,270 / 14.94%), `MON100` 540 (~₹160,369 / 16.61%),
   `PHARMABEES` 5,584 (~₹162,215 / 16.80%).
 * **Core index buy (1 buy):** `NIFTYBEES` 1,307 (~₹378,285 / **39.18%**).
-* **Momentum V1 re-weighting & turnover (29 sells):** full exits of `PARAS`, `SKYGOLD`, and `APARINDS`
+* **Momentum V1 re-weighting & exits (29 sells):** full exits of `PARAS`, `SKYGOLD`, and `APARINDS`
   (see whole-share note below), plus trims of 26 retained momentum names from ~1.6% down to ~1.0% each
   (re-sizing the momentum sleeve from 50% to 30%).
-* **Low-volatility initial build (23 buys):** ~₹4,764–₹9,457 each (~0.5–1.0% of equity), led by `RELIANCE`,
-  `BAJAJFINSV`, `TITAN`, `ONGC`, `FEDERALBNK`, `ITC`, `POWERGRID`, `APOLLOHOSP`, `GRASIM`, `MARICO`, etc.
+* **New stock buys (31 buys across `in_low_vol` initial build and `in_momentum_v1` entries):** ~₹4,764–₹9,457
+  each (~0.5–1.0% of equity), including `RELIANCE`, `BAJAJFINSV`, `TITAN`, `ONGC`, `FEDERALBNK`, `ITC`,
+  `POWERGRID`, `APOLLOHOSP`, `GRASIM`, `MARICO`, and all 8 previously withheld names below the 1-lot
+  threshold (`BHARTIARTL`, `CIPLA`, `HINDUNILVR`, `LENSKART`, `NESTLEIND`, `SAILIFE`, `SBILIFE`,
+  `SUNPHARMA`).
+* **Target quality on 2026-11-23:** **0 targets withheld** (34/34 checked targets passed; Yahoo partial bars
+  with `close=None` on the latest session warn as unreconciled rather than failing as price mismatches, and
+  do not advance Yahoo `coverage.end`).
 * **Whole-share rounding impact at 30%/30 (~₹9,462/stock):** 3 targets exceeded the single-share threshold on
   2026-11-23: `APARINDS` (momentum, ₹14,184 — 1 held share sold down to 0 target shares), `BAJAJ-AUTO` (LV,
-  ₹10,643 — skipped by planner as below 1 lot), and `ULTRACEMCO` (LV, ₹12,650 — withheld by `target_quality`
-  and also above 1 lot). One other name (`TORNTPHARM`, ₹4,764) rounded down to 1 share (~0.49% vs 0.98%).
-* **Target quality skips on 2026-11-23:** 9 new targets (`BHARTIARTL`, `CIPLA`, `HINDUNILVR`, `LENSKART`,
-  `NESTLEIND`, `SAILIFE`, `SBILIFE`, `SUNPHARMA`, `ULTRACEMCO`) were withheld by the existing `target_quality`
-  reconciliation check (1/21 close differing >1% vs Yahoo). That held back ~9.0% of equity, giving estimated
-  post-trade cash **₹158,180 (16.38% pre-fee; planner reserve estimate ₹151,840 / 15.73%)**; without those
-  transient data-quality holds, post-trade cash would be ~7.4% (2% buffer + ~5.4% whole-share rounding).
+  ₹10,643 — skipped by planner as below 1 lot), and `ULTRACEMCO` (LV, ₹12,650 — skipped by planner as below
+  1 lot). One other name (`TORNTPHARM`, ₹4,764) rounded down to 1 share (~0.49% vs 0.98%). Estimated
+  post-trade cash: **₹87,390 (9.05% pre-fee; planner reserve estimate ₹80,696 / 8.36%)**, reflecting the 2%
+  cash buffer plus whole-share rounding across 58 whole-share stocks.
 
 **US** (equity $96,725.48; cash before $3,783.50 / 3.91%): 1 target (`SPY`); **54 orders planned (53 sells, 1
 buy), 54/54 approved in full (0 downsized, 0 rejected)**:
@@ -179,11 +184,11 @@ All pre-existing safety invariants (paper-only, no LIVE, long-only cash, drawdow
 fail-closed quality gates) remain intact. Updates for the revised 2026-11-30 mix:
 
 1. **India (`risk_in.toml`):**
-   * `max_positions`: **40 → 90** (steady state holds up to 62 positions: 30 LV + 30 Mom + NIFTYBEES +
-     LIQUIDBEES; `rule_max_positions` counts held + pending new buys before same-open sells settle, so 90
-     provides clean headroom for high-turnover month-end rebalances).
-   * `max_orders_per_day`: **80 → 120** (3-pillar month-end rebalances can emit ~60–100 orders across trims,
-     rotations, and index/defensive re-weights).
+   * `max_positions`: **40 → 130** (steady state holds up to 62 positions: 30 LV + 30 Mom + NIFTYBEES +
+     LIQUIDBEES; `rule_max_positions` counts `position_count + pending_new_instruments` without subtracting
+     same-open sells, so 130 covers even a full 60-stock month-end rotation cleanly without rejecting buys).
+   * `max_orders_per_day`: **80 → 150** (high-turnover 3-pillar month-end rebalances can emit up to ~124
+     orders across full exits, trims, new entries, and index/defensive re-weights).
    * Verified unchanged: `"IN:NIFTYBEES" = "0.55"` (40% × 98% = 39.2% target), `"IN:LIQUIDBEES" = "1.0"` (30%
      V1 risk-off / 50% pre-changeover defensive fallback), `max_order_pct_equity = "0.55"`,
      `max_order_notional = "600000"`, `credit_pending_sells = true`.

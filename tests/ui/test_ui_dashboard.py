@@ -120,6 +120,33 @@ def test_performance_and_risk_pages(client: Any) -> None:
     assert "whole shares only" in client.get("/risk").text
 
 
+def test_risk_page_ignores_string_skipped_on_non_rebalance_days(env: dict[str, Any], client: Any) -> None:
+    """Regression: non-rebalance order_planning outputs {"skipped": "no targets"} (str), not a list."""
+    ops = sqlite3.connect(env["state"] / "ops.sqlite")
+    try:
+        for i in range(6):
+            day = f"2026-11-{10 + i:02d}"
+            rid = f"daily-IN-noop-{i}"
+            ts = f"{day}T14:00:00+00:00"
+            ops.execute(
+                "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (rid, f"daily:IN:{day}:PAPER", "daily", "IN", day, "PAPER", "succeeded",
+                 ts, ts, ts, "h", 3 + i, 0, 0, None, json.dumps({"targets": 0})),
+            )
+            ops.execute(
+                "INSERT INTO steps VALUES (?,?,?,?,?,?,?,?,?)",
+                (rid, 0, "order_planning", "succeeded", ts, ts, 10, None, json.dumps({"skipped": "no targets"})),
+            )
+        ops.commit()
+    finally:
+        ops.close()
+
+    r_in = client.get("/api/risk").json()["markets"][0]
+    assert [row["symbol"] for row in r_in["skipped"]] == ["POWERINDIA"]
+    html = client.get("/risk").text
+    assert "POWERINDIA" in html and "whole shares only" in html
+
+
 def test_weekend_charts_use_last_marked_session(env: dict[str, Any]) -> None:
     from fastapi.testclient import TestClient
 

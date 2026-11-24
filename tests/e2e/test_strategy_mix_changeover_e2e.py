@@ -22,6 +22,7 @@ import pandas as pd
 import pytest
 
 from trading_system.core.models import Market, Side
+from trading_system.data.errors import DataUnavailableError
 from trading_system.strategies.instruments import INDIA_DEFENSIVE, INDIA_ETF_RISK, US_DEFENSIVE, US_ETF_RISK
 
 from .harness import Harness, weights
@@ -127,6 +128,14 @@ def test_changeover_only_at_the_november_month_end(tmp_path: Path, market: Marke
         assert not (set(w) & ROTATION[Market.IN]) - allowed_etfs
         assert Decimal("0.37") < w["NIFTYBEES"] < Decimal("0.42"), w["NIFTYBEES"]
         assert account.cash / account.equity < Decimal("0.07")
+
+    # Once retired ETFs are sold & settled, feed failures on retired ETFs must never block post-changeover runs.
+    retired_etfs = (
+        set(INDIA_ETF_RISK) - {"NIFTYBEES"}
+        if market is Market.IN else (set(US_ETF_RISK) | {US_DEFENSIVE}) - {"SPY"}
+    )
+    for sym in retired_etfs:
+        h.failures[sym] = DataUnavailableError(f"retired ETF {sym} feed outage")
 
     dec = h.run(MID_DEC)
     assert dec.status == "succeeded", dec
