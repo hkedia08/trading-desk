@@ -370,10 +370,12 @@ class Pages:
                 for st in steps.get(r["run_id"], []):
                     out = st["output"] if isinstance(st["output"], dict) else {}
                     if st["name"] == "order_planning":
-                        for item in out.get("skipped") or []:
-                            sym, why = [*item, "", ""][:2] if isinstance(item, list) else (str(item), "")
-                            skipped.append({"run_id": r["run_id"], "session": r["session_date"], "symbol": sym,
-                                            "reason": why})
+                        raw_skipped = out.get("skipped")
+                        if isinstance(raw_skipped, list):
+                            for item in raw_skipped:
+                                sym, why = [*item, "", ""][:2] if isinstance(item, list) else (str(item), "")
+                                skipped.append({"run_id": r["run_id"], "session": r["session_date"], "symbol": sym,
+                                                "reason": why})
                     elif st["name"] == "quality_gate":
                         quality.append({"run_id": r["run_id"], "session": r["session_date"], "at": st["started_at"],
                                         "passed": out.get("passed"), "issues": out.get("issues") or []})

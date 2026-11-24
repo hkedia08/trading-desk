@@ -201,6 +201,15 @@ class StoreBackedProvider(CalendarMixin):
                 return True
         return False
 
+    @staticmethod
+    def _last_complete_date(frame: pd.DataFrame) -> date | None:
+        if "close" not in frame.columns or frame.empty:
+            return None
+        close = pd.to_numeric(frame["close"], errors="coerce")
+        valid = close.notna() & np.isfinite(close.to_numpy(dtype=float, na_value=np.nan))
+        complete = frame.index[valid]
+        return complete[-1].date() if len(complete) else None
+
     def update(self, instrument: Instrument, start: date, end: date) -> list[str]:
         """Bring the store up to date for ``[start, end]``; returns a log of actions taken."""
         market, symbol = instrument.market, instrument.symbol
@@ -215,7 +224,9 @@ class StoreBackedProvider(CalendarMixin):
             if frame is None:
                 raise DataUnavailableError(f"{self.name}: no data for {symbol} in [{start}, {end}].")
             self._write(instrument, frame, "initial")
-            self.store.set_coverage(market, symbol, self.name, start, frame.index[-1].date())
+            last_complete = self._last_complete_date(frame)
+            if last_complete is not None:
+                self.store.set_coverage(market, symbol, self.name, start, last_complete)
             return [f"initial fetch {start}..{end} ({len(frame)} bars)"]
         cov_start, cov_end = coverage.start, coverage.end
         if start < cov_start:
@@ -238,11 +249,15 @@ class StoreBackedProvider(CalendarMixin):
                 if full is not None:
                     self._write(instrument, full, "history revised; full refetch")
                     log.append(f"history revised; refetched {cov_start}..{end} ({len(full)} bars)")
-                    cov_end = max(cov_end, full.index[-1].date())
+                    last_complete = self._last_complete_date(full)
+                    if last_complete is not None:
+                        cov_end = max(cov_end, last_complete)
             elif frame is not None:
                 self._write(instrument, frame, "incremental")
                 log.append(f"incremental {overlap_from}..{end} ({len(frame)} bars)")
-                cov_end = max(cov_end, frame.index[-1].date())
+                last_complete = self._last_complete_date(frame)
+                if last_complete is not None:
+                    cov_end = max(cov_end, last_complete)
             else:
                 log.append(f"no new bars {overlap_from}..{end}")
                 if cov_end < end:

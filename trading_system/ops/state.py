@@ -382,6 +382,22 @@ class StateStore:
             ).fetchone()
         return self._run(row) if row else None
 
+    def succeeded_runs(self, kind: str, market: str, mode: str, *, before: date | None = None,
+                       limit: int | None = None) -> list[RunRecord]:
+        """Succeeded runs for ``(kind, market, mode)`` ordered by ``session_date DESC, started_at DESC``."""
+        sql = ("SELECT * FROM runs WHERE kind = ? AND market = ? AND mode = ? AND status = ? "
+               "AND session_date IS NOT NULL")
+        args: list[Any] = [kind, market, mode, SUCCEEDED]
+        if before is not None:
+            sql += " AND session_date < ?"
+            args.append(before.isoformat())
+        sql += " ORDER BY session_date DESC, started_at DESC, rowid DESC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        with self._connect() as conn:
+            return [self._run(r) for r in conn.execute(sql, args).fetchall()]
+
     def has_succeeded(self, kind: str, market: str, session_date: date, mode: str) -> bool:
         with self._connect() as conn:
             row = conn.execute("SELECT 1 FROM runs WHERE run_key = ? AND status = ? LIMIT 1",

@@ -232,13 +232,13 @@ def latest_sleeve_targets(state_db: Path, market: Market, mode: str,
     from trading_system.ops.state import StateStore
 
     try:
-        runs = StateStore(state_db, read_only=True).recent_runs(
-            200, market=market.value, kind="daily", include_skipped=False)
+        runs = StateStore(state_db, read_only=True).succeeded_runs(
+            "daily", market.value, mode, before=before)
     except Exception as exc:
         log.warning("sleeve incumbents: run history unavailable (%s); falling back to account holdings", exc)
         return None
     for run in runs:
-        if run.status != "succeeded" or run.mode != mode or not run.session_date or run.summary.get("dry_run"):
+        if not run.session_date or run.summary.get("dry_run"):
             continue
         session = date.fromisoformat(run.session_date)
         if before is not None and session >= before:
@@ -295,6 +295,8 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
             return False
         if sleeve_cfg.strategy in SLEEVE_PREDECESSORS:
             return False
+        if session_date is not None and session_date > sleeve_cfg.effective_from:
+            return False
         return any(
             other.strategy in STOCK_STRATEGIES
             and (other.effective_from is None or other.effective_from < sleeve_cfg.effective_from)
@@ -342,10 +344,11 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
             _sleeve_strategy(sleeve.strategy, market, dict(sleeve.params), universe, sleeve_held(sleeve)),
             sleeve.allocation, sleeve.effective_from, sleeve.effective_until))
     allocator = SleeveAllocator(app.strategy_id, sleeves)
-    # Every scheduled sleeve (past, current and future) keeps its instruments "required": clean data is needed
-    # before a changeover and retired sleeves' holdings until they are sold.
+    # When a session date is known, only active sleeves' instruments (plus the benchmark) are core-required;
+    # retired sleeves' holdings remain in required() via broker positions until sold and settled.
+    active_for_required = allocator.active_sleeves(session_date) if session_date is not None else sleeves
     required_symbols: set[str] = {app.benchmark}
-    for scheduled in sleeves:
+    for scheduled in active_for_required:
         required_symbols |= required_symbols_of(scheduled.strategy)
     benchmark = default_instrument(app.benchmark, market)
     alert = Alerter(alerts, market)

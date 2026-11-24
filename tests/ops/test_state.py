@@ -8,6 +8,7 @@ import pytest
 
 from trading_system.ops.state import (
     ABANDONED,
+    BLOCKED,
     FAILED,
     RUNNING,
     SUCCEEDED,
@@ -150,3 +151,36 @@ def test_streamlit_app_imports_without_streamlit() -> None:
 
     mod = importlib.import_module("trading_system.ops.streamlit_app")
     assert callable(mod.render)
+
+
+def test_succeeded_runs_filters_status_and_orders_by_session_date(tmp_path: Path) -> None:
+    clock = Clock(datetime(2026, 11, 30, 14, 0, tzinfo=UTC))
+    store = StateStore(tmp_path / "s.sqlite", clock=clock)
+
+    # Succeeded changeover rebalance on 2026-11-30.
+    assert store.acquire_run(
+        run_id="ok-nov30", kind="daily", market="IN", session_date=date(2026, 11, 30), mode="PAPER",
+        stale_after=timedelta(minutes=60)).acquired
+    store.finish_run("ok-nov30", SUCCEEDED, summary={"sleeve_targets": {"in_low_vol": ["ITC"]}})
+
+    # >200 blocked/failed retries must not evict succeeded runs.
+    for i in range(250):
+        clock.advance(minutes=30)
+        rid = f"blk-{i}"
+        assert store.acquire_run(
+            run_id=rid, kind="daily", market="IN", session_date=date(2026, 12, 1), mode="PAPER",
+            stale_after=timedelta(minutes=60)).acquired
+        store.finish_run(rid, BLOCKED if i % 2 == 0 else FAILED, error="data_pending")
+
+    # A later wall-clock --force replay of an older session (2026-11-23) must NOT shadow 2026-11-30.
+    clock.advance(minutes=30)
+    assert store.acquire_run(
+        run_id="ok-nov23-replay", kind="daily", market="IN", session_date=date(2026, 11, 23), mode="PAPER",
+        stale_after=timedelta(minutes=60), force=True).acquired
+    store.finish_run("ok-nov23-replay", SUCCEEDED, summary={"sleeve_targets": {"in_momentum": ["RELIANCE"]}})
+
+    runs = store.succeeded_runs("daily", "IN", "PAPER")
+    assert [r.run_id for r in runs] == ["ok-nov30", "ok-nov23-replay"]
+    assert [r.run_id for r in store.succeeded_runs("daily", "IN", "PAPER", before=date(2026, 11, 30))] == [
+        "ok-nov23-replay"]
+    assert [r.run_id for r in store.succeeded_runs("daily", "IN", "PAPER", limit=1)] == ["ok-nov30"]
