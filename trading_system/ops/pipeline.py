@@ -262,6 +262,7 @@ def step_strategy_targets(ctx: RunContext) -> dict[str, Any]:
     provider = ctx.require("data_provider", ctx.components.data_provider)
     targets: list[TargetWeight] = []
     per_strategy: dict[str, int] = {}
+    sleeve_targets: dict[str, list[str]] = {}
     for strategy in ctx.components.strategies:
         tws = list(strategy.target_weights(ctx.session_date, provider))
         for tw in tws:
@@ -270,10 +271,20 @@ def step_strategy_targets(ctx: RunContext) -> dict[str, Any]:
                                     f"for market {tw.instrument.market.value} in a {ctx.market.value} run")
         targets.extend(tws)
         per_strategy[strategy.strategy_id] = len(tws)
+        diag = getattr(strategy, "last_diagnostics", None)
+        if isinstance(diag, Mapping) and isinstance(diag.get("sleeve_targets"), Mapping):
+            for sleeve_id, symbols in diag["sleeve_targets"].items():
+                if isinstance(symbols, list | tuple | set):
+                    sleeve_targets[str(sleeve_id)] = sorted({str(s) for s in symbols})
     gross = sum((abs(t.weight) for t in targets), Decimal(0))
     ctx.artifacts["targets"] = targets
     ctx.summary["targets"] = len(targets)
-    return {"targets": len(targets), "per_strategy": per_strategy, "gross_weight": str(gross)}
+    if sleeve_targets:
+        ctx.summary["sleeve_targets"] = sleeve_targets
+    out: dict[str, Any] = {"targets": len(targets), "per_strategy": per_strategy, "gross_weight": str(gross)}
+    if sleeve_targets:
+        out["sleeve_targets"] = sleeve_targets
+    return out
 
 
 def _candidate_exclusions(strategies: Sequence[Any]) -> dict[str, Any]:

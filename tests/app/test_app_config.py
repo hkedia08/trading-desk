@@ -38,16 +38,48 @@ def test_packaged_paper_wiring_uses_the_simulator() -> None:
 def test_packaged_sleeve_schedule() -> None:
     changeover = date(2026, 11, 30)
     expected = {
-        Market.IN: [("in_momentum", "0.5", None, None, {}),
+        Market.IN: [("in_momentum", "0.5", None, changeover, {}),
                     ("in_etf_dual_momentum", "0.5", None, changeover, {}),
-                    ("in_buy_hold", "0.5", changeover, None, {"rebalance": "month_end"})],
+                    ("in_buy_hold", "0.4", changeover, None, {"rebalance": "month_end"}),
+                    ("in_low_vol", "0.3", changeover, None, {}),
+                    ("in_momentum_v1", "0.3", changeover, None, {})],
         Market.US: [("us_core_satellite", "0.5", None, changeover, {}),
                     ("us_etf_dual_momentum", "0.5", None, changeover, {}),
-                    ("us_core_satellite", "1.0", changeover, None, {})]}
+                    ("us_buy_hold", "1.0", changeover, None, {"rebalance": "month_end"})]}
     for market in Market:
         sleeves = load_app_config("paper", market).sleeves
         assert [(s.strategy, str(s.allocation), s.effective_from, s.effective_until, dict(s.params))
                 for s in sleeves] == expected[market], market
+
+
+def test_required_symbols_and_optional_universe_for_upgraded_sleeves(tmp_path: Path) -> None:
+    from trading_system.app.factory import _universe, required_symbols_of
+    from trading_system.risk import load_config
+
+    held: Callable[[], set[str]] = set
+    v1 = _sleeve_strategy("in_momentum_v1", Market.IN, {}, lambda d: [], held)
+    assert required_symbols_of(v1) == {"NIFTYBEES", "LIQUIDBEES"}
+    lv = _sleeve_strategy("in_low_vol", Market.IN, {}, lambda d: [], held)
+    assert required_symbols_of(lv) == set()
+
+    # A buy-and-hold-only market (after retired stock sleeves are cleaned up) needs no universe config.
+    us_only = load_app_config("paper", Market.US, user_file=user_config(
+        tmp_path,
+        '[US]\nuniverse = {}\n[[US.sleeves]]\nstrategy = "us_buy_hold"\nallocation = "1.0"\n'
+        'params = { rebalance = "month_end" }\n',
+    ))
+    assert _universe(us_only, stack=None) is None
+
+    risk_in = load_config(load_app_config("paper", Market.IN).risk_config)
+    assert risk_in.limits.max_positions == 90
+    assert risk_in.limits.max_orders_per_day == 120
+    assert str(risk_in.limits.position_cap("IN", "NIFTYBEES")) == "0.55"
+    assert str(risk_in.limits.position_cap("IN", "LIQUIDBEES")) == "1.0"
+
+    risk_us = load_config(load_app_config("paper", Market.US).risk_config)
+    assert str(risk_us.limits.position_cap("US", "SPY")) == "1.0"
+    assert str(risk_us.limits.max_order_pct_equity) == "1.0"
+    assert str(risk_us.markets[Market.US].max_order_notional) == "150000"
 
 
 SLEEVE = '[[IN.sleeves]]\nstrategy = "{}"\nallocation = "{}"\n{}\n'

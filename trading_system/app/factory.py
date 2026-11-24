@@ -39,7 +39,7 @@ from trading_system.risk import DefaultRiskEngine, calendar_from_provider, load_
 from trading_system.risk.config import RiskConfig
 
 from .completion import FractionalCompletion, latest_plan_skips
-from .config import MarketAppConfig, load_app_config
+from .config import MarketAppConfig, SleeveConfig, load_app_config
 from .corporate_actions import (
     Alerter,
     CorporateActionProcessor,
@@ -164,6 +164,9 @@ def build_broker(app: MarketAppConfig, settings: Settings, paths: MarketPaths, a
 
 
 BUY_HOLD_REBALANCE = ("initial_only", "month_end")
+STOCK_STRATEGIES = frozenset({"in_momentum", "in_momentum_v1", "in_low_vol", "us_core_satellite"})
+# Lineage for incumbent continuity when a sleeve is upgraded at a scheduled changeover.
+SLEEVE_PREDECESSORS: dict[str, str] = {"in_momentum_v1": "in_momentum"}
 
 
 def _sleeve_strategy(name: str, market: Market, params: dict[str, Any], universe: Any,
@@ -171,7 +174,7 @@ def _sleeve_strategy(name: str, market: Market, params: dict[str, Any], universe
     from trading_system.strategies import RebalancePolicy, build_strategy
 
     deps: dict[str, Any] = {"holdings_provider": holdings}
-    if name in ("in_momentum", "us_core_satellite"):
+    if name in STOCK_STRATEGIES:
         deps["universe_provider"] = universe
     if name in ("in_buy_hold", "us_buy_hold"):
         # Buy-and-hold has no research parameters; only its cadence is configurable:
@@ -191,11 +194,11 @@ def _sleeve_strategy(name: str, market: Market, params: dict[str, Any], universe
 
 
 def required_symbols_of(strategy: Any) -> set[str]:
-    """Symbols a sleeve must have clean data for (ETF sets, defensive fallback, SPY core, buy-hold)."""
+    """Symbols a sleeve must have clean data for (ETF sets, defensive/regime anchors, SPY core, buy-hold)."""
     out: set[str] = set()
     for attr in ("instruments",):
         out |= {i.symbol for i in getattr(strategy, attr, None) or ()}
-    for attr in ("defensive_instrument", "core_instrument", "instrument"):
+    for attr in ("defensive_instrument", "regime_instrument", "core_instrument", "instrument"):
         inst = getattr(strategy, attr, None)
         if inst is not None:
             out.add(inst.symbol)
@@ -203,6 +206,8 @@ def required_symbols_of(strategy: Any) -> set[str]:
 
 
 def _universe(app: MarketAppConfig, stack: Any) -> Any:
+    if not any(sleeve.strategy in STOCK_STRATEGIES for sleeve in app.sleeves):
+        return None
     kind = str(app.universe.get("kind", ""))
     if kind == "nse_liquidity":
         return NseLiquidityUniverse(stack.nse, stack.nse_http, pool_size=int(app.universe.get("pool_size", 300)),
@@ -219,12 +224,40 @@ def _universe(app: MarketAppConfig, stack: Any) -> Any:
     raise ValueError(f"[{app.market.value}.universe].kind must be nse_liquidity, nasdaq_screener or static")
 
 
+def latest_sleeve_targets(state_db: Path, market: Market, mode: str,
+                          before: date | None = None) -> tuple[date, dict[str, set[str]]] | None:
+    """Most recent succeeded, non-dry-run daily run's per-sleeve target symbols (for incumbent isolation)."""
+    if not Path(state_db).exists():
+        return None
+    from trading_system.ops.state import StateStore
+
+    try:
+        runs = StateStore(state_db, read_only=True).recent_runs(
+            200, market=market.value, kind="daily", include_skipped=False)
+    except Exception as exc:
+        log.warning("sleeve incumbents: run history unavailable (%s); falling back to account holdings", exc)
+        return None
+    for run in runs:
+        if run.status != "succeeded" or run.mode != mode or not run.session_date or run.summary.get("dry_run"):
+            continue
+        session = date.fromisoformat(run.session_date)
+        if before is not None and session >= before:
+            continue
+        raw = run.summary.get("sleeve_targets")
+        if isinstance(raw, Mapping) and raw:
+            parsed = {str(k): {str(s) for s in v} for k, v in raw.items()
+                      if isinstance(v, list | tuple | set)}
+            if parsed:
+                return session, parsed
+    return None
+
+
 def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan: Any | None,
              universe: Any, calendars: Any | None = None,
              clock: Callable[[], datetime] = lambda: datetime.now(UTC),
              symbol_changes: Any | None = None, listings: Any | None = None,
              alerts: Any | None = None, source_status: dict[str, Any] | None = None,
-             action_review: Any | None = None) -> Components:
+             action_review: Any | None = None, session_date: date | None = None) -> Components:
     """Wire components from already-built data providers (used by the factory and by offline E2E tests).
 
     ``symbol_changes`` (``changes(market) -> [SymbolChange]``; production: the cached official NSE list),
@@ -233,7 +266,7 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
     the automatic holdings maintenance (see :mod:`trading_system.app.corporate_actions`).
     """
     from trading_system.app.action_review import ReviewStore
-    from trading_system.data.symbol_changes import ListingStore
+    from trading_system.data.symbol_changes import ListingStore, rename_chain
     from trading_system.strategies import Sleeve, SleeveAllocator
     from trading_system.strategies.instruments import default_instrument
 
@@ -249,10 +282,65 @@ def assemble(app: MarketAppConfig, settings: Settings, *, reconciled: Any, scan:
         return {p.instrument.symbol for p in broker.get_account().positions
                 if p.quantity and p.instrument.market is market} - frozen
 
+    prior_cache: dict[str, tuple[date, dict[str, set[str]]] | None] = {}
+
+    def prior_targets() -> tuple[date, dict[str, set[str]]] | None:
+        if "value" not in prior_cache:
+            prior_cache["value"] = latest_sleeve_targets(
+                settings.paths.state_db, market, broker.mode.value, session_date)
+        return prior_cache["value"]
+
+    def _is_new_stock_sleeve_at_changeover(sleeve_cfg: SleeveConfig) -> bool:
+        if sleeve_cfg.strategy not in STOCK_STRATEGIES or sleeve_cfg.effective_from is None:
+            return False
+        if sleeve_cfg.strategy in SLEEVE_PREDECESSORS:
+            return False
+        return any(
+            other.strategy in STOCK_STRATEGIES
+            and (other.effective_from is None or other.effective_from < sleeve_cfg.effective_from)
+            for other in app.sleeves
+        )
+
+    def sleeve_held(sleeve_cfg: SleeveConfig) -> Callable[[], set[str]]:
+        # Isolate per-sleeve incumbents using the latest persisted sleeve target breakdown intersected with
+        # live broker positions so multiple stock sleeves (e.g. in_low_vol + in_momentum_v1) never distort
+        # each other's rank-60 buffer. Falls back cleanly when no prior sleeve breakdown exists yet.
+        name = sleeve_cfg.strategy
+        predecessor = SLEEVE_PREDECESSORS.get(name)
+        new_at_changeover = _is_new_stock_sleeve_at_changeover(sleeve_cfg)
+
+        def resolve() -> set[str]:
+            account_held = held()
+            if not account_held:
+                return set()
+            prior = prior_targets()
+            if prior is None:
+                return set() if new_at_changeover else account_held
+            prior_date, by_sleeve = prior
+            symbols = by_sleeve.get(name)
+            if symbols is None and predecessor is not None:
+                symbols = by_sleeve.get(predecessor)
+            if symbols is None:
+                return set()
+            matched = set(symbols) & account_held
+            unmatched = set(symbols) - matched
+            if unmatched and "guard" in guard_ref:
+                changes = guard_ref["guard"].changes()
+                if changes:
+                    upto = session_date or clock().date()
+                    for old in unmatched:
+                        chain = rename_chain(changes, old, after=prior_date, upto=upto)
+                        if chain and chain[-1].new in account_held:
+                            matched.add(chain[-1].new)
+            return matched
+
+        return resolve
+
     sleeves: list[Sleeve] = []
     for sleeve in app.sleeves:
-        sleeves.append(Sleeve(_sleeve_strategy(sleeve.strategy, market, dict(sleeve.params), universe, held),
-                              sleeve.allocation, sleeve.effective_from, sleeve.effective_until))
+        sleeves.append(Sleeve(
+            _sleeve_strategy(sleeve.strategy, market, dict(sleeve.params), universe, sleeve_held(sleeve)),
+            sleeve.allocation, sleeve.effective_from, sleeve.effective_until))
     allocator = SleeveAllocator(app.strategy_id, sleeves)
     # Every scheduled sleeve (past, current and future) keeps its instruments "required": clean data is needed
     # before a changeover and retired sleeves' holdings until they are sold.
@@ -414,4 +502,4 @@ def components_factory(settings: Settings, market: Market, session_date: date | 
                if market is Market.IN else None)
     return assemble(app, settings, reconciled=stack.reconciled, scan=stack.scan, universe=_universe(app, stack),
                     calendars=stack.calendars, symbol_changes=changes, alerts=_production_alerts(settings),
-                    source_status=stack.configured)
+                    source_status=stack.configured, session_date=session_date)

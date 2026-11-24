@@ -36,14 +36,23 @@ from .instruments import (
     india_instrument,
     us_instrument,
 )
-from .momentum import IndiaMomentumConfig, IndiaMomentumStrategy, USCoreSatelliteConfig, USCoreSatelliteStrategy
+from .momentum import (
+    IndiaLowVolConfig,
+    IndiaLowVolStrategy,
+    IndiaMomentumConfig,
+    IndiaMomentumStrategy,
+    IndiaMomentumV1Strategy,
+    USCoreSatelliteConfig,
+    USCoreSatelliteStrategy,
+)
 from .registry import STRATEGY_MARKETS, STRATEGY_NAMES, build_strategy
 from .signals import month_end_sessions, month_end_signal
 
 __all__ = [
     "BaseStrategy", "BuyAndHoldStrategy", "HoldingsProvider", "INDIA_BENCHMARK", "INDIA_DEFENSIVE",
     "INDIA_ETFS", "INDIA_ETF_RISK", "IndiaEtfDualMomentumConfig", "IndiaEtfDualMomentumStrategy",
-    "IndiaMomentumConfig", "IndiaMomentumStrategy", "InstrumentFactory", "PriceWindow", "RebalancePolicy",
+    "IndiaLowVolConfig", "IndiaLowVolStrategy", "IndiaMomentumConfig", "IndiaMomentumStrategy",
+    "IndiaMomentumV1Strategy", "InstrumentFactory", "PriceWindow", "RebalancePolicy",
     "RebalanceSkipped", "STRATEGY_MARKETS", "STRATEGY_NAMES", "Sleeve", "SleeveAllocator", "SleeveStrategy",
     "USCoreSatelliteConfig", "USCoreSatelliteStrategy", "USEtfDualMomentumConfig", "USEtfDualMomentumStrategy",
     "US_BENCHMARK", "US_DEFENSIVE", "US_ETF_RISK", "US_ETF_SYMBOLS", "UniverseProvider", "build_strategy",

@@ -13,7 +13,9 @@ from trading_system.strategies import (
     STRATEGY_NAMES,
     BuyAndHoldStrategy,
     IndiaEtfDualMomentumStrategy,
+    IndiaLowVolStrategy,
     IndiaMomentumStrategy,
+    IndiaMomentumV1Strategy,
     USCoreSatelliteStrategy,
     USEtfDualMomentumStrategy,
     build_strategy,
@@ -27,6 +29,8 @@ def test_build_strategy_names(india):
     universe = india.universe()
     built = {
         "in_momentum": build_strategy("in_momentum", Market.IN, universe_provider=universe),
+        "in_momentum_v1": build_strategy("in_momentum_v1", Market.IN, universe_provider=universe),
+        "in_low_vol": build_strategy("in_low_vol", Market.IN, universe_provider=universe),
         "in_etf_dual_momentum": build_strategy("in_etf_dual_momentum", "IN"),
         "in_buy_hold": build_strategy("in_buy_hold"),
         "us_etf_dual_momentum": build_strategy("us_etf_dual_momentum", Market.US),
@@ -35,6 +39,10 @@ def test_build_strategy_names(india):
     }
     assert set(built) == set(STRATEGY_NAMES)
     assert isinstance(built["in_momentum"], IndiaMomentumStrategy)
+    assert isinstance(built["in_momentum_v1"], IndiaMomentumV1Strategy)
+    assert built["in_momentum_v1"].config.regime_symbol == "NIFTYBEES"
+    assert built["in_momentum_v1"].config.defensive_symbol == "LIQUIDBEES"
+    assert isinstance(built["in_low_vol"], IndiaLowVolStrategy)
     assert isinstance(built["in_etf_dual_momentum"], IndiaEtfDualMomentumStrategy)
     assert isinstance(built["us_etf_dual_momentum"], USEtfDualMomentumStrategy)
     assert isinstance(built["us_core_satellite"], USCoreSatelliteStrategy)
@@ -54,8 +62,9 @@ def test_build_strategy_errors():
         build_strategy("nope")
     with pytest.raises(ValueError, match="trades IN"):
         build_strategy("in_buy_hold", Market.US)
-    with pytest.raises(ValueError, match="universe_provider"):
-        build_strategy("in_momentum")
+    for stock_name in ("in_momentum", "in_momentum_v1", "in_low_vol"):
+        with pytest.raises(ValueError, match="universe_provider"):
+            build_strategy(stock_name)
     with pytest.raises(TypeError, match="Unexpected"):
         build_strategy("in_etf_dual_momentum", universe_provider=lambda _day: [])
     with pytest.raises(ValueError, match="must be a IN"):

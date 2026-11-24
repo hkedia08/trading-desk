@@ -432,8 +432,11 @@ class NseLiquidityUniverse:
         self.nse, self.http = nse, universe_http
         self.pool_size, self.sessions, self.min_price = pool_size, sessions, min_price
         self.diagnostics: dict[str, Any] = {}
+        self._cache: dict[date, list[Instrument]] = {}
 
     def __call__(self, as_of: date) -> list[Instrument]:
+        if as_of in self._cache:
+            return list(self._cache[as_of])
         import pandas as pd
 
         from trading_system.data import fetch_nse_universe
@@ -449,7 +452,9 @@ class NseLiquidityUniverse:
         self.diagnostics = {"listed": len(members), "with_full_history": len(mean_value),
                             "price_ok": len(eligible), "pool": len(ranked),
                             "sessions": [str(min(snaps)), str(max(snaps))]}
-        return [members[s].to_instrument() for s in ranked.index]
+        pool = [members[s].to_instrument() for s in ranked.index]
+        self._cache[as_of] = pool
+        return list(pool)
 
 
 SCREENER_URL = "https://api.nasdaq.com/api/screener/stocks"
@@ -464,6 +469,7 @@ class NasdaqScreenerUniverse:
         self.listings_http, self.screener_http = listings_http, screener_http
         self.pool_size, self.min_price = pool_size, min_price
         self.diagnostics: dict[str, Any] = {}
+        self._cache: dict[date, list[Instrument]] = {}
 
     @staticmethod
     def _num(text: Any) -> float | None:
@@ -474,6 +480,8 @@ class NasdaqScreenerUniverse:
         return value
 
     def __call__(self, as_of: date) -> list[Instrument]:
+        if as_of in self._cache:
+            return list(self._cache[as_of])
         import json
 
         from trading_system.data import fetch_us_universe
@@ -496,7 +504,8 @@ class NasdaqScreenerUniverse:
         pool = [members[s].to_instrument() for _, s in caps[: self.pool_size]]
         self.diagnostics = {"listed_common": len(members), "screener_rows": len(rows), "eligible": len(caps),
                             "pool": len(pool)}
-        return pool
+        self._cache[as_of] = pool
+        return list(pool)
 
 
 # --------------------------------------------------------------------------- production stack
