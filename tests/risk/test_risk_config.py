@@ -113,3 +113,14 @@ def test_fingerprint_changes_with_limits():
 def test_json_schema_exposes_limits():
     schema = config_json_schema()
     assert "limits" in schema["properties"]
+
+
+@pytest.mark.parametrize("name,content", [
+    ("risk.toml", "[limits]\nmax_orders_per_day = 17\n"),
+    ("risk.json", '{"limits": {"max_orders_per_day": 17}}\n'),
+    ("risk.yaml", "limits:\n  max_orders_per_day: 17\n"),
+])
+def test_utf8_bom_configs_load(tmp_path, name, content):
+    path = tmp_path / name
+    path.write_bytes(b"\xef\xbb\xbf" + content.encode("utf-8"))
+    assert load_config(path).limits.max_orders_per_day == 17

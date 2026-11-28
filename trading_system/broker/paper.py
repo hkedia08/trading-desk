@@ -365,10 +365,6 @@ class PaperBroker:
         return {r[0]: Decimal(r[1]) for r in self._conn.execute(
             "SELECT symbol, realized_pnl FROM positions ORDER BY symbol")}
 
-    def is_session_processed(self, as_of: datetime) -> bool:
-        return self._conn.execute("SELECT 1 FROM sessions WHERE session_key=?",
-                                  (as_of.isoformat(),)).fetchone() is not None
-
     # ------------------------------------------------------------------ simulation
     def _set_status(self, conn: sqlite3.Connection, client_order_id: str, status: OrderStatus,
                     reason: str | None = None, filled_qty: Quantity | None = None) -> None:

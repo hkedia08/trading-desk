@@ -100,9 +100,6 @@ class ExchangeCalendar(ABC):
             return candidate
         return self.previous_session(candidate)
 
-    def local_date(self, now: datetime | None = None) -> date:
-        return _aware(now).astimezone(self.tz).date()
-
     def is_open(self, now: datetime | None = None) -> bool:
         now = _aware(now)
         day = now.astimezone(self.tz).date()

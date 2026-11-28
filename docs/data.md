@@ -152,7 +152,7 @@ calls `reset_block()`. Nothing is ever bypassed.
 * All completeness checks take an aware `now` and convert to the exchange zone, so they are
   independent of the host time zone and DST.
 
-### Automatic calendar sync (`calendar_sync.py`, zero manual edits)
+### Automatic calendar sync (`calendar_sync/`, zero manual edits)
 
 Production (`app.data.build_data_stack`) uses `load_calendars(state_dir)`: the bundled calendars
 overlaid with the latest **valid** synced snapshot under `<state_dir>/calendars/`. A newly published

@@ -62,10 +62,6 @@ def quantity_json(value: Quantity) -> int | str:
     return value if isinstance(value, int) else quantity_text(value)
 
 
-def is_fractional(value: Quantity) -> bool:
-    return not isinstance(as_quantity(value), int)
-
-
 def step_of(instrument: "Instrument") -> Decimal:
     """Smallest tradeable increment: ``qty_step`` if fractionable, else the lot size."""
     if instrument.fractionable:

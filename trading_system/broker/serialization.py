@@ -11,7 +11,6 @@ from enum import Enum
 from typing import Any
 
 from trading_system.core.models import (
-    Fill,
     Instrument,
     Market,
     Order,
@@ -57,11 +56,6 @@ def canonical_json(value: Any) -> str:
     return json.dumps(to_jsonable(value), sort_keys=True, separators=(",", ":"))
 
 
-def instrument_to_dict(instrument: Instrument) -> dict[str, Any]:
-    result: dict[str, Any] = to_jsonable(instrument)
-    return result
-
-
 def instrument_from_dict(data: dict[str, Any]) -> Instrument:
     return Instrument(
         symbol=data["symbol"], market=Market(data["market"]), exchange=data["exchange"],
@@ -86,20 +80,6 @@ def order_from_dict(data: dict[str, Any]) -> Order:
         limit_price=None if limit is None else Decimal(str(limit)),
         created_at=datetime.fromisoformat(data["created_at"]), mode=TradingMode(data["mode"]),
         tag=data.get("tag"),
-    )
-
-
-def fill_to_dict(fill: Fill) -> dict[str, Any]:
-    result: dict[str, Any] = to_jsonable(fill)
-    return result
-
-
-def fill_from_dict(data: dict[str, Any]) -> Fill:
-    return Fill(
-        client_order_id=data["client_order_id"], broker_order_id=data["broker_order_id"],
-        instrument=instrument_from_dict(data["instrument"]), side=Side(data["side"]),
-        quantity=as_quantity(data["quantity"]), price=Decimal(str(data["price"])),
-        fees=Decimal(str(data["fees"])), filled_at=datetime.fromisoformat(data["filled_at"]),
     )
 
 

@@ -173,10 +173,6 @@ def status(name: str, *, environ: Mapping[str, str] | None = None, use_keyring: 
             "env": s.env, "description": s.description}
 
 
-def status_all(*, environ: Mapping[str, str] | None = None, use_keyring: bool = True) -> list[dict[str, Any]]:
-    return [status(n, environ=environ, use_keyring=use_keyring) for n in SECRETS]
-
-
 def keyring_backend() -> str:
     module = _keyring()
     if module is None:

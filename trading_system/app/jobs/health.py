@@ -13,13 +13,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.layout import MISSED_RUNS_NAME, StateLayout
 from trading_system.ops import backup as backup_mod
 from trading_system.ops.killswitch import FileKillSwitch, atomic_write_json
 from trading_system.ops.maintenance import JobContext, MaintenanceJob, register
 from trading_system.ops.schedule import TradingCalendar, expired_sessions, next_run, trading_calendar
 from trading_system.ops.state import StateStore
 
-MISSED_RUNS_FILE = "missed_runs.json"
+MISSED_RUNS_FILE = MISSED_RUNS_NAME
 MISSED_LOOKBACK_DAYS = 14
 _KEEP_ALERTED = 60
 
@@ -51,7 +52,7 @@ def check_missed_runs(ctx: JobContext, *, calendar: TradingCalendar | None = Non
     failure paths already alert on their own. Missed sessions are never traded retroactively.
     """
     settings = ctx.settings
-    path = ctx.state_dir / MISSED_RUNS_FILE
+    path = StateLayout(ctx.state_dir).missed_runs_file
     state = _load_json(path)
     if not state.get("since"):
         state = {"since": ctx.now.isoformat(), "alerted": {}}
@@ -188,13 +189,11 @@ def daily_heartbeat(ctx: JobContext) -> Mapping[str, Any]:
     return {"kill_switch": ks.active, "free_gb": free_gb}
 
 
-HEALTH_JOBS = (
-    register(MaintenanceJob("missed_runs", timedelta(hours=1), check_missed_runs,
-                            "alert once per session whose run window passed with no run (never trades)")),
-    register(MaintenanceJob("backup", timedelta(days=1), run_backup_job,
-                            "verified backup of state/logs with retention ([backup])")),
-    register(MaintenanceJob("disk_space", timedelta(days=1), check_disk_space,
-                            "alert when free space on the var/ volume < [health] min_free_gb")),
-    register(MaintenanceJob("daily_heartbeat", timedelta(days=1), daily_heartbeat,
-                            "daily INFO summary proving the scheduler is alive")),
-)
+register(MaintenanceJob("missed_runs", timedelta(hours=1), check_missed_runs,
+                        "alert once per session whose run window passed with no run (never trades)"))
+register(MaintenanceJob("backup", timedelta(days=1), run_backup_job,
+                        "verified backup of state/logs with retention ([backup])"))
+register(MaintenanceJob("disk_space", timedelta(days=1), check_disk_space,
+                        "alert when free space on the var/ volume < [health] min_free_gb"))
+register(MaintenanceJob("daily_heartbeat", timedelta(days=1), daily_heartbeat,
+                        "daily INFO summary proving the scheduler is alive"))

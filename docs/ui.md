@@ -119,8 +119,10 @@ Rendered from **synthetic sample data** (test fixture, not the real account):
 
 ## Code
 
-`trading_system/ui/`: `readonly.py` (read-only SQLite/JSON/CSV access), `production.py` (paper system
-view models), `research.py` (research-repository view models), `pages.py` (per-page data), `cache.py`
+`trading_system/ui/`: `readonly.py` (read-only SQLite/JSON/CSV access), `config.py` (`UiConfig` and
+display constants), `market_data.py` (market-data, coverage, review-queue and sector queries),
+`broker_views.py` (OMS, broker, risk and account KPI builders), `production.py` (`Production` façade
+and system/calendar/ops accessors), `research.py` (research-repository view models), `pages.py` (per-page data), `cache.py`
 (in-memory fingerprint/TTL cache), `app.py` (FastAPI,
 GET-only, security headers), `server.py` (loopback-only launcher), `templates/` (Jinja2),
 `static/` (CSS, JS, vendored ECharts). The older static `report` dashboard and the optional Streamlit
