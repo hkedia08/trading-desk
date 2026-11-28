@@ -18,6 +18,7 @@ from typing import Any
 
 from trading_system.app.action_review import FREEZE, ReviewStore, india_findings, sec_findings
 from trading_system.app.jobs.universe import held_symbols
+from trading_system.core.layout import StateLayout
 from trading_system.core.models import Market
 from trading_system.data.symbol_changes import atomic_write_json, read_json
 from trading_system.ops.maintenance import JobContext, MaintenanceJob, register
@@ -31,7 +32,7 @@ SEC_MAX_COMPANIES = 120
 
 def isin_map(state_dir: Path, now: datetime, http_factory: Callable[[], Any] | None) -> dict[str, list[str]]:
     """NSE symbol -> [ISIN] from the official lists (cached; refreshed weekly; stale copy kept on failure)."""
-    path = Path(state_dir) / "universe" / Market.IN.value / "isins.json"
+    path = StateLayout(state_dir).universe_dir(Market.IN) / "isins.json"
     cached = read_json(path, {})
     cached = cached if isinstance(cached, dict) else {}
     try:
@@ -78,7 +79,7 @@ def watch_india(state_dir: Path, now: datetime, held: set[str], *, alerts: Any,
 
     if not held:
         return {"held": 0, "skipped": "no holdings"}
-    feed = BseCorporateActionFeed(Path(state_dir) / "reference" / "IN" / "bse")
+    feed = BseCorporateActionFeed(StateLayout(state_dir).reference_dir / "IN" / "bse")
     years = [now.year - 1, now.year]
     actions = feed.actions(years)
     if not actions:
@@ -104,14 +105,15 @@ def watch_us(state_dir: Path, now: datetime, held: set[str], *, alerts: Any, env
         return {"held": len(held), "skipped": "SEC contact not configured (TS_SEC_CONTACT or keyring sec_contact)"}
     from trading_system.data.store import BarStore
 
-    db = Path(state_dir) / "reference" / "reference.sqlite"
+    layout = StateLayout(state_dir)
+    db = layout.reference_db
     db.parent.mkdir(parents=True, exist_ok=True)
     documents = BarStore(db)
     try:
         client = (client_factory or (lambda c, d: SecEdgarClient(c, documents=d, clock=lambda: now)))(contact,
                                                                                                     documents)
         tickers = client.company_tickers()
-        history = read_json(Path(state_dir) / "reference" / "US" / "sec" / "cik_history.json", {})
+        history = read_json(layout.reference_dir / "US" / "sec" / "cik_history.json", {})
         history = history if isinstance(history, dict) else {}
         findings: list[dict[str, Any]] = []
         errors: dict[str, str] = {}

@@ -502,7 +502,7 @@ class Pages:
                 "events": events, "severity": severity or "", "maintenance": self.prod.maintenance(issues),
                 "heartbeat": self.prod.heartbeat(issues),
                 "data_sources": coverage, "optional_sources": self.prod.optional_sources(list(coverage.values())),
-                "missed": read_json(self.cfg.state_dir / "missed_runs.json", issues=issues) or {},
+                "missed": read_json(self.cfg.layout.missed_runs_file, issues=issues) or {},
                 "retried": [r for r in runs if r["attempts"] > 1][:50],
                 "pending_data": [r for r in runs if r["data_pending"]][:50]}
 

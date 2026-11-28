@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from trading_system.core.layout import StateLayout
 from trading_system.core.models import Market, TradingMode
 from trading_system.live_guard import LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE, live_confirm_hint, live_confirmed
 
@@ -108,23 +109,28 @@ class PathsConfig:
     backup_dir: Path
     backup_extra: tuple[Path, ...]
     research_dir: Path  # research repository's honest-test/ (read-only dashboard view; may be missing)
+
+    @property
+    def layout(self) -> StateLayout:
+        return StateLayout(self.state_dir, self.report_dir)
+
     @property
     def state_db(self) -> Path:
-        return self.state_dir / "ops.sqlite"
+        return self.layout.ops_db
 
     @property
     def kill_switch_file(self) -> Path:
         """The single system kill switch state (shared by ops and every risk engine)."""
-        return self.state_dir / "KILL_SWITCH.json"
+        return self.layout.kill_switch_file
 
     @property
     def kill_switch_flag_file(self) -> Path:
         """Operator flag file: creating it engages the kill switch (latched until reset)."""
-        return self.state_dir / "KILL"
+        return self.layout.kill_switch_flag_file
 
     @property
     def kill_switch_audit_file(self) -> Path:
-        return self.state_dir / "kill_switch_audit.jsonl"
+        return self.layout.kill_switch_audit_file
 
 
 @dataclass(frozen=True)
@@ -461,92 +467,108 @@ def _rel(p: str, base: Path) -> Path:
     return q if q.is_absolute() else base / q
 
 
+def _build_paths(app: Mapping[str, Any], paths: Mapping[str, Any]) -> PathsConfig:
+    home = Path(str(app["home"])).expanduser()
+    return PathsConfig(
+        home=home,
+        state_dir=_rel(paths["state_dir"], home),
+        log_dir=_rel(paths["log_dir"], home),
+        report_dir=_rel(paths["report_dir"], home),
+        backup_dir=_rel(paths["backup_dir"], home),
+        backup_extra=tuple(_rel(p, home) for p in paths.get("backup_extra", [])),
+        research_dir=_rel(paths.get("research_dir") or "../trading-research/honest-test", home),
+    )
+
+
+def _build_logging(lg: Mapping[str, Any]) -> LoggingConfig:
+    return LoggingConfig(
+        level=_level(lg["level"], "logging.level"),
+        json=bool(lg["json"]),
+        console=bool(lg["console"]),
+        file_name=str(lg["file_name"]),
+        max_bytes=_positive(lg["max_bytes"], "logging.max_bytes"),
+        backup_count=_positive(lg["backup_count"], "logging.backup_count", allow_zero=True),
+    )
+
+
+def _build_markets(trading: Mapping[str, Any]) -> tuple[Market, ...]:
+    try:
+        markets = tuple(Market(str(m).upper()) for m in trading["markets"])
+    except ValueError as exc:
+        raise ConfigError(f"trading.markets: {exc}") from exc
+    if not markets:
+        raise ConfigError("trading.markets must not be empty")
+    return markets
+
+
+def _build_schedules(data: Mapping[str, Any], markets: tuple[Market, ...], home: Path) -> dict[Market, MarketSchedule]:
+    schedules: dict[Market, MarketSchedule] = {}
+    for market in markets:
+        raw = data.get("schedule", {}).get(market.value)
+        if raw is None:
+            raise ConfigError(f"schedule.{market.value} missing for enabled market")
+        where = f"schedule.{market.value}"
+        weekdays = frozenset(int(d) for d in raw["weekdays"])
+        if not weekdays or not weekdays <= set(range(7)):
+            raise ConfigError(f"{where}.weekdays must be a non-empty subset of 0..6")
+        hol = str(raw.get("holidays_file", "") or "")
+        run_tz = str(raw.get("run_timezone", "") or "")
+        close = str(raw.get("session_close", "") or "")
+        schedules[market] = MarketSchedule(
+            market=market,
+            timezone=_zone(str(raw["timezone"]), where),
+            run_time=_hhmm(raw["run_time"], where),
+            weekdays=weekdays,
+            max_catchup=timedelta(hours=_positive(raw["max_catchup_hours"], f"{where}.max_catchup_hours")),
+            holidays_file=_rel(hol, home) if hol else None,
+            run_timezone=_zone(run_tz, f"{where}.run_timezone") if run_tz else None,
+            session_close=_hhmm(close, f"{where}.session_close") if close else None,
+            data_retry=timedelta(minutes=_positive(raw.get("data_retry_minutes", 30),
+                                                   f"{where}.data_retry_minutes")),
+        )
+    return schedules
+
+
+def _build_notifications(n: Mapping[str, Any], log_dir: Path) -> NotificationsConfig:
+    channels = tuple(str(c).lower() for c in n["channels"])
+    bad = [c for c in channels if c not in NOTIFIER_CHANNELS]
+    if bad:
+        raise ConfigError(f"notifications.channels: unknown {bad}; allowed {NOTIFIER_CHANNELS}")
+    e, w = n["email"], n["webhook"]
+    return NotificationsConfig(
+        channels=channels,
+        min_level=_level(n["min_level"], "notifications.min_level"),
+        file_path=_rel(n["file_path"], log_dir),
+        email=EmailConfig(
+            min_level=_level(e["min_level"], "notifications.email.min_level"),
+            smtp_host=str(e["smtp_host"]),
+            smtp_port=_positive(e["smtp_port"], "notifications.email.smtp_port"),
+            use_tls=bool(e["use_tls"]),
+            use_ssl=bool(e["use_ssl"]),
+            sender=str(e["sender"]),
+            recipients=tuple(str(r) for r in e["recipients"]),
+            timeout_seconds=float(e["timeout_seconds"]),
+            username_secret=str(e["username_secret"]),
+            password_secret=str(e["password_secret"]),
+        ),
+        webhook=WebhookConfig(
+            min_level=_level(w["min_level"], "notifications.webhook.min_level"),
+            format=str(w["format"]).lower(),
+            timeout_seconds=float(w["timeout_seconds"]),
+            retries=_positive(w["retries"], "notifications.webhook.retries", allow_zero=True),
+            url_secret=str(w["url_secret"]),
+        ),
+    )
+
+
 def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
     try:
-        app, paths, trading = data["app"], data["paths"], data["trading"]
-        home = Path(str(app["home"])).expanduser()
-        state_dir = _rel(paths["state_dir"], home)
-        log_dir = _rel(paths["log_dir"], home)
-        pc = PathsConfig(
-            home=home,
-            state_dir=state_dir,
-            log_dir=log_dir,
-            report_dir=_rel(paths["report_dir"], home),
-            backup_dir=_rel(paths["backup_dir"], home),
-            backup_extra=tuple(_rel(p, home) for p in paths.get("backup_extra", [])),
-            research_dir=_rel(paths.get("research_dir") or "../trading-research/honest-test", home),
-        )
-        lg = data["logging"]
-        logging_cfg = LoggingConfig(
-            level=_level(lg["level"], "logging.level"),
-            json=bool(lg["json"]),
-            console=bool(lg["console"]),
-            file_name=str(lg["file_name"]),
-            max_bytes=_positive(lg["max_bytes"], "logging.max_bytes"),
-            backup_count=_positive(lg["backup_count"], "logging.backup_count", allow_zero=True),
-        )
-        try:
-            markets = tuple(Market(str(m).upper()) for m in trading["markets"])
-        except ValueError as exc:
-            raise ConfigError(f"trading.markets: {exc}") from exc
-        if not markets:
-            raise ConfigError("trading.markets must not be empty")
-
-        schedules: dict[Market, MarketSchedule] = {}
-        for market in markets:
-            raw = data.get("schedule", {}).get(market.value)
-            if raw is None:
-                raise ConfigError(f"schedule.{market.value} missing for enabled market")
-            where = f"schedule.{market.value}"
-            weekdays = frozenset(int(d) for d in raw["weekdays"])
-            if not weekdays or not weekdays <= set(range(7)):
-                raise ConfigError(f"{where}.weekdays must be a non-empty subset of 0..6")
-            hol = str(raw.get("holidays_file", "") or "")
-            run_tz = str(raw.get("run_timezone", "") or "")
-            close = str(raw.get("session_close", "") or "")
-            schedules[market] = MarketSchedule(
-                market=market,
-                timezone=_zone(str(raw["timezone"]), where),
-                run_time=_hhmm(raw["run_time"], where),
-                weekdays=weekdays,
-                max_catchup=timedelta(hours=_positive(raw["max_catchup_hours"], f"{where}.max_catchup_hours")),
-                holidays_file=_rel(hol, home) if hol else None,
-                run_timezone=_zone(run_tz, f"{where}.run_timezone") if run_tz else None,
-                session_close=_hhmm(close, f"{where}.session_close") if close else None,
-                data_retry=timedelta(minutes=_positive(raw.get("data_retry_minutes", 30),
-                                                       f"{where}.data_retry_minutes")),
-            )
-
-        n = data["notifications"]
-        channels = tuple(str(c).lower() for c in n["channels"])
-        bad = [c for c in channels if c not in NOTIFIER_CHANNELS]
-        if bad:
-            raise ConfigError(f"notifications.channels: unknown {bad}; allowed {NOTIFIER_CHANNELS}")
-        e, w = n["email"], n["webhook"]
-        notifications = NotificationsConfig(
-            channels=channels,
-            min_level=_level(n["min_level"], "notifications.min_level"),
-            file_path=_rel(n["file_path"], log_dir),
-            email=EmailConfig(
-                min_level=_level(e["min_level"], "notifications.email.min_level"),
-                smtp_host=str(e["smtp_host"]),
-                smtp_port=_positive(e["smtp_port"], "notifications.email.smtp_port"),
-                use_tls=bool(e["use_tls"]),
-                use_ssl=bool(e["use_ssl"]),
-                sender=str(e["sender"]),
-                recipients=tuple(str(r) for r in e["recipients"]),
-                timeout_seconds=float(e["timeout_seconds"]),
-                username_secret=str(e["username_secret"]),
-                password_secret=str(e["password_secret"]),
-            ),
-            webhook=WebhookConfig(
-                min_level=_level(w["min_level"], "notifications.webhook.min_level"),
-                format=str(w["format"]).lower(),
-                timeout_seconds=float(w["timeout_seconds"]),
-                retries=_positive(w["retries"], "notifications.webhook.retries", allow_zero=True),
-                url_secret=str(w["url_secret"]),
-            ),
-        )
+        app, trading = data["app"], data["trading"]
+        pc = _build_paths(app, data["paths"])
+        logging_cfg = _build_logging(data["logging"])
+        markets = _build_markets(trading)
+        schedules = _build_schedules(data, markets, pc.home)
+        notifications = _build_notifications(data["notifications"], pc.log_dir)
         env_name = str(app["environment"])
         return Settings(
             environment=env_name,
@@ -560,7 +582,7 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             schedules=schedules,
             lock_stale_after=timedelta(minutes=_positive(data["locks"]["stale_after_minutes"],
                                                          "locks.stale_after_minutes")),
-            heartbeat_file=_rel(data["health"]["heartbeat_file"], state_dir),
+            heartbeat_file=_rel(data["health"]["heartbeat_file"], pc.state_dir),
             heartbeat_stale_after=timedelta(minutes=_positive(data["health"]["stale_after_minutes"],
                                                               "health.stale_after_minutes")),
             scheduler_poll_seconds=_positive(data["scheduler"]["poll_seconds"], "scheduler.poll_seconds"),
@@ -574,7 +596,7 @@ def _build(data: Mapping[str, Any], sources: tuple[str, ...]) -> Settings:
             health_min_free_gb=_non_negative_float(data["health"].get("min_free_gb", 2), "health.min_free_gb"),
             maintenance_enabled=bool(data.get("maintenance", {}).get("enabled", True)),
             maintenance_skip_jobs=tuple(str(j) for j in data.get("maintenance", {}).get("skip_jobs", [])),
-            backup_secondary_dir=_secondary_dir(data["backup"].get("secondary_dir", ""), home),
+            backup_secondary_dir=_secondary_dir(data["backup"].get("secondary_dir", ""), pc.home),
             backup_include_env_file=bool(data["backup"].get("include_env_file", False)),
             backup_max_archives=_positive(data["backup"].get("max_archives", 30), "backup.max_archives"),
             sources=sources,

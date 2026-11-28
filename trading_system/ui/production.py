@@ -17,103 +17,38 @@ from __future__ import annotations
 import logging
 import threading
 import time
-import tomllib
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
-from functools import lru_cache
-from importlib import resources
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import fmt
+from . import broker_views, fmt, market_data
 from .cache import SnapshotCache, fingerprint
-from .readonly import Issues, loads, num, query, read_csv, read_json, read_jsonl, read_text
+from .config import (
+    CALENDAR_TTL_S,
+    CURRENCY,
+    ETF_LABELS,
+    EXCHANGES,
+    FINAL_STATUSES,
+    MARKET_NAMES,
+    OFFICIAL_SOURCES,
+    OPEN_STATUSES,
+    OPTIONAL_SOURCES,
+    ORDER_STATUSES,
+    SEVERITY_RANK,
+    UiConfig,
+    iso_day,
+)
+from .readonly import Issues, loads, num, query, read_json, read_jsonl, read_text
 
 log = logging.getLogger("trading_system.ui")
-OPEN_STATUSES = ("NEW", "SUBMITTED", "PARTIALLY_FILLED")
-FINAL_STATUSES = ("FILLED", "CANCELLED", "REJECTED", "EXPIRED")
-ORDER_STATUSES = OPEN_STATUSES + FINAL_STATUSES
-SEVERITY_RANK = {"DEBUG": 0, "INFO": 1, "WARNING": 2, "ERROR": 3, "CRITICAL": 4}
-CURRENCY = {"IN": "INR", "US": "USD"}
-CALENDAR_TTL_S = 6 * 3600
-EXCHANGES = {"IN": ("NSE", "Asia/Kolkata"), "US": ("NYSE", "America/New_York")}
-# What each ETF the strategies can hold tracks (fund names, used only as exposure-bar labels).
-ETF_LABELS = {
-    "NIFTYBEES": "Nifty 50", "BANKBEES": "Nifty Bank", "JUNIORBEES": "Nifty Next 50", "ITBEES": "Nifty IT",
-    "PSUBNKBEES": "Nifty PSU Bank", "PHARMABEES": "Nifty Pharma", "MON100": "Nasdaq-100 (INR)",
-    "GOLDBEES": "Gold", "LIQUIDBEES": "Liquid (overnight)",
-    "SPY": "S&P 500", "QQQ": "Nasdaq-100", "IWM": "Russell 2000", "RSP": "S&P 500 equal weight",
-    "XLB": "Materials", "XLC": "Communication services", "XLE": "Energy", "XLF": "Financials", "XLI": "Industrials",
-    "XLK": "Information technology", "XLP": "Consumer staples", "XLRE": "Real estate", "XLU": "Utilities",
-    "XLV": "Health care", "XLY": "Consumer discretionary", "IEF": "7-10y Treasuries", "TLT": "20y+ Treasuries",
-    "BIL": "1-3m T-bills",
-}
-OFFICIAL_SOURCES = ("nse_bhavcopy", "nse_official", "nasdaq", "official")
-# Optional signup-based sources (presence of a key only; values are never read by the dashboard).
-OPTIONAL_SOURCES = {"tiingo": "Tiingo U.S. EOD (incl. delisted)", "alpaca_data": "Alpaca market data (paper keys)",
-                    "sec_edgar": "SEC EDGAR (contact e-mail)"}
-MARKET_NAMES = {"IN": "India · NSE", "US": "United States · NYSE/Nasdaq"}
+_iso_day = iso_day
 
-
-@dataclass(frozen=True)
-class UiConfig:
-    """Where to read from. Built from ops ``Settings`` (or directly in tests)."""
-
-    environment: str
-    mode: str
-    state_dir: Path
-    report_dir: Path
-    research_dir: Path
-    markets: tuple[str, ...] = ("IN", "US")
-    benchmarks: dict[str, str] = field(default_factory=lambda: {"IN": "NIFTYBEES", "US": "SPY"})
-    heartbeat_file: Path | None = None
-    heartbeat_stale_after: timedelta = timedelta(minutes=30)
-    refresh_seconds: int = 60
-    settings: Any = None  # ops Settings, used for exchange-calendar based next-run times
-
-    @classmethod
-    def from_settings(cls, settings: Any, *, research_dir: Path | None = None, refresh_seconds: int = 60) -> UiConfig:
-        return cls(
-            environment=settings.environment,
-            mode=settings.mode.value,
-            state_dir=Path(settings.paths.state_dir).resolve(),
-            report_dir=Path(settings.paths.report_dir).resolve(),
-            research_dir=(research_dir or settings.paths.research_dir).resolve(),
-            markets=tuple(m.value for m in settings.markets),
-            benchmarks=dict(settings.benchmarks),
-            heartbeat_file=Path(settings.heartbeat_file).resolve(),
-            heartbeat_stale_after=settings.heartbeat_stale_after,
-            refresh_seconds=refresh_seconds,
-            settings=settings,
-        )
-
-    @property
-    def ops_db(self) -> Path:
-        return self.state_dir / "ops.sqlite"
-
-    @property
-    def market_data_db(self) -> Path:
-        return self.state_dir / "market_data.sqlite"
-
-    def market_dir(self, market: str) -> Path:
-        return self.state_dir / "markets" / market
-
-    def oms_db(self, market: str) -> Path:
-        return self.market_dir(market) / "oms.sqlite"
-
-    def broker_db(self, market: str) -> Path:
-        return self.market_dir(market) / "paper_broker.sqlite"
-
-    def risk_dir(self, market: str) -> Path:
-        return self.market_dir(market) / "risk"
-
-    def statements_dir(self, market: str) -> Path:
-        return self.report_dir / "statements" / market
-
-
-def _iso_day(value: Any) -> str:
-    return str(value or "")[:10]
+__all__ = [
+    "CALENDAR_TTL_S", "CURRENCY", "ETF_LABELS", "EXCHANGES", "FINAL_STATUSES", "MARKET_NAMES",
+    "OFFICIAL_SOURCES", "OPEN_STATUSES", "OPTIONAL_SOURCES", "ORDER_STATUSES", "SEVERITY_RANK",
+    "Production", "UiConfig",
+]
 
 
 class Production:
@@ -134,8 +69,9 @@ class Production:
     # ------------------------------------------------------------------ system status
 
     def kill_switch(self, issues: Issues) -> dict[str, Any]:
-        path = self.cfg.state_dir / "KILL_SWITCH.json"
-        flag = self.cfg.state_dir / "KILL"
+        layout = self.cfg.layout
+        path = layout.kill_switch_file
+        flag = layout.kill_switch_flag_file
         out: dict[str, Any] = {"active": False, "state": "off", "reason": None, "since": None, "by": None,
                                "source": None, "flag_present": flag.exists(), "path": str(path)}
         if not path.exists():
@@ -157,11 +93,11 @@ class Production:
         return out
 
     def kill_switch_audit(self, issues: Issues, limit: int = 50) -> list[dict[str, Any]]:
-        rows = read_jsonl(self.cfg.state_dir / "kill_switch_audit.jsonl", issues=issues)
+        rows = read_jsonl(self.cfg.layout.kill_switch_audit_file, issues=issues)
         return list(reversed(rows[-limit:]))
 
     def heartbeat(self, issues: Issues) -> dict[str, Any]:
-        path = self.cfg.heartbeat_file or self.cfg.state_dir / "heartbeat.json"
+        path = self.cfg.heartbeat_file or self.cfg.layout.heartbeat_file
         data = read_json(path, issues=issues)
         if not isinstance(data, dict):
             return {"ok": False, "message": f"no heartbeat at {path}", "data": {}}
@@ -285,7 +221,7 @@ class Production:
         return out
 
     def maintenance(self, issues: Issues) -> list[dict[str, Any]]:
-        data = read_json(self.cfg.state_dir / "maintenance.json", issues=issues)
+        data = read_json(self.cfg.layout.maintenance_file, issues=issues)
         if not isinstance(data, dict):
             return []
         out = []
@@ -369,449 +305,97 @@ class Production:
     # ------------------------------------------------------------------ market data
 
     def latest_prices(self, issues: Issues, market: str, symbols: list[str]) -> dict[str, dict[str, Any]]:
-        if not symbols:
-            return {}
-        marks = ",".join("?" * len(symbols))
-        sql = ("SELECT symbol, source, MAX(date) AS date, close FROM bars WHERE market = ? "  # noqa: S608 - placeholders
-               f"AND symbol IN ({marks}) AND close IS NOT NULL GROUP BY symbol, source")
-        rows = query(self.cfg.market_data_db, sql, (market, *symbols), issues=issues, source="market_data.sqlite")
-        best: dict[str, dict[str, Any]] = {}
-        for r in rows:
-            cur = best.get(r["symbol"])
-            key = (r["date"], r["source"] in OFFICIAL_SOURCES)
-            if cur is None or key > (cur["date"], cur["source"] in OFFICIAL_SOURCES):
-                best[r["symbol"]] = {"price": num(r["close"]), "date": r["date"], "source": r["source"]}
-        return best
+        return market_data.latest_prices(self.cfg.market_data_db, issues, market, symbols)
 
     def price_history(self, issues: Issues, market: str, symbol: str,
                       start: str | None = None) -> list[tuple[str, float]]:
-        rows = query(self.cfg.market_data_db,
-                     "SELECT date, source, close FROM bars WHERE market = ? AND symbol = ? AND date >= ? "
-                     "AND close IS NOT NULL ORDER BY date", (market, symbol, start or "0000"), issues=issues,
-                     source="market_data.sqlite")
-        by_day: dict[str, tuple[bool, float]] = {}
-        for r in rows:
-            v = num(r["close"])
-            if v is None:
-                continue
-            official = r["source"] in OFFICIAL_SOURCES
-            cur = by_day.get(r["date"])
-            if cur is None or (official and not cur[0]):
-                by_day[r["date"]] = (official, v)
-        return [(d, v) for d, (_, v) in sorted(by_day.items())]
+        return market_data.price_history(self.cfg.market_data_db, issues, market, symbol, start)
 
     def data_coverage(self, issues: Issues, market: str) -> dict[str, Any]:
-        rows = query(self.cfg.market_data_db,
-                     "SELECT source, COUNT(DISTINCT symbol) AS symbols, MIN(start) AS first, MAX(end) AS last, "
-                     "MAX(updated_at) AS updated FROM coverage WHERE market = ? GROUP BY source", (market,),
-                     issues=issues, source="market_data.sqlite")
-        fetches = query(self.cfg.market_data_db,
-                        "SELECT symbol, source, fetched_at, rows, inserted, updated, basis, meta_json FROM fetches "
-                        "WHERE market = ? ORDER BY fetch_id DESC LIMIT 400", (market,), issues=issues,
-                        source="market_data.sqlite")
-        notes = []
-        for f in fetches:
-            meta = loads(f.get("meta_json"), {}) or {}
-            for n in meta.get("notes") or []:
-                if "unavailable" in n or "missing" in n or "rejected" in n:
-                    notes.append({"symbol": f["symbol"], "source": f["source"], "at": f["fetched_at"], "note": n})
-            rejected = meta.get("rejected_non_session_dates") or []
-            if rejected:
-                notes.append({"symbol": f["symbol"], "source": f["source"], "at": f["fetched_at"],
-                              "note": f"rejected non-session dates: {', '.join(map(str, rejected[:5]))}"})
-        revisions = query(self.cfg.market_data_db,
-                          "SELECT symbol, source, field, rows, first_date, last_date, max_rel_change FROM revisions "
-                          "WHERE market = ? ORDER BY fetch_id DESC LIMIT 50", (market,), issues=issues,
-                          source="market_data.sqlite")
-        return {"sources": rows, "notes": notes[:60], "revisions": revisions,
-                "fetches": len(fetches), "last_fetch": fetches[0]["fetched_at"] if fetches else None}
+        return market_data.data_coverage(self.cfg.market_data_db, issues, market)
 
     @staticmethod
     def source_coverage(runs: list[dict[str, Any]], steps: dict[str, list[dict[str, Any]]],
                         market: str) -> dict[str, Any] | None:
-        """``sources`` from the market's latest ``data_refresh`` step: provider per instrument, fallbacks,
-        cross-check mismatches and optional-source configuration (recorded by the run)."""
-        for r in runs:
-            if r.get("market") != market:
-                continue
-            for st in steps.get(r["run_id"], []):
-                out = st.get("output")
-                if st.get("name") == "data_refresh" and isinstance(out, dict) and isinstance(out.get("sources"), dict):
-                    src = dict(out["sources"])
-                    instruments = src.get("instruments") or {}
-                    return {"run_id": r["run_id"], "session": r.get("session_date"), "at": st.get("started_at"),
-                            "by_source": src.get("by_source") or {},
-                            "cross_check_issues": src.get("cross_check_issues") or {},
-                            "secondary_checks": src.get("secondary_checks") or {},
-                            "fallbacks": src.get("fallbacks") or {},
-                            "configured": src.get("configured") or {},
-                            "failed": out.get("failed") or {},
-                            "references": dict(Counter(str(v.get("reference")) for v in instruments.values()
-                                                       if isinstance(v, dict) and v.get("reference")))}
-        return None
+        return market_data.source_coverage(runs, steps, market)
 
     def optional_sources(self, coverages: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
-        """Configured / not configured per optional source, as recorded by the latest runs."""
-        recorded: dict[str, str] = {}
-        when: str | None = None
-        for cov in coverages:
-            if cov and isinstance(cov.get("configured"), dict) and "error" not in cov["configured"] \
-                    and (when is None or str(cov.get("at")) > when):
-                recorded, when = {str(k): str(v) for k, v in cov["configured"].items()}, str(cov.get("at"))
-        return [{"name": name, "label": label, "state": recorded.get(name, "unknown (no run recorded it yet)"),
-                 "configured": recorded.get(name) == "configured", "as_of": when}
-                for name, label in OPTIONAL_SOURCES.items()]
+        return market_data.optional_sources(coverages)
 
     def action_reviews(self, issues: Issues, market: str) -> dict[str, Any]:
-        """The corporate-action review queue (``markets/<M>/corporate_action_review.json``), read only."""
-        data = read_json(self.cfg.market_dir(market) / "corporate_action_review.json", issues=issues)
-        items = data.get("items") if isinstance(data, dict) else None
-        rows = [{"key": k, **v} for k, v in sorted(items.items()) if isinstance(v, dict)] \
-            if isinstance(items, dict) else []
-        pending = [r for r in rows if r.get("status") == "pending"]
-        pending.sort(key=lambda r: (r.get("action") != "freeze", str(r.get("symbol"))))
-        resolved = sorted((r for r in rows if r.get("status") == "resolved"),
-                          key=lambda r: str(r.get("resolved_at") or ""), reverse=True)
-        return {"pending": pending, "resolved": resolved[:20],
-                "frozen": sum(1 for r in pending if r.get("action") == "freeze")}
+        return market_data.action_reviews(self.cfg.layout.market(market).corporate_action_review, issues)
 
     # ------------------------------------------------------------------ OMS / broker
 
     def orders(self, issues: Issues, market: str) -> list[dict[str, Any]]:
-        db = self.cfg.oms_db(market)
-        src = f"{market}/oms.sqlite"
-        rows = query(db, "SELECT seq, client_order_id, strategy_id, symbol, order_json, status, broker_order_id, "
-                     "filled_qty, avg_fill_price, attempts, last_error, reasons_json, created_at, updated_at "
-                     "FROM orders ORDER BY seq DESC", issues=issues, source=src)
-        events = query(db, "SELECT seq, client_order_id, from_status, to_status, at, detail FROM order_events "
-                       "ORDER BY seq", issues=issues, source=src)
-        by_order: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for e in events:
-            by_order[e["client_order_id"]].append(e)
-        for r in rows:
-            o = loads(r.pop("order_json"), {}) or {}
-            r["market"] = market
-            r["currency"] = (o.get("instrument") or {}).get("currency") or CURRENCY.get(market, "")
-            r["side"] = o.get("side")
-            q = o.get("quantity")
-            r["quantity"] = num(q) if isinstance(q, str) else q  # fractional shares are JSON strings
-            r["order_type"] = o.get("order_type")
-            r["limit_price"] = o.get("limit_price")
-            r["order_created_at"] = o.get("created_at") or r["created_at"]
-            r["reasons"] = loads(r.pop("reasons_json"), []) or []
-            r["events"] = by_order.get(r["client_order_id"], [])
-            r["is_open"] = r["status"] in OPEN_STATUSES
-            r["avg_fill_price"] = num(r.get("avg_fill_price"))
-        return rows
+        return broker_views.orders(self.cfg.oms_db(market), issues, market)
 
     def fills(self, issues: Issues, market: str) -> list[dict[str, Any]]:
-        src = f"{market}/oms.sqlite"
-        rows = query(self.cfg.oms_db(market),
-                     "SELECT f.seq, f.client_order_id, f.broker_order_id, f.instrument_json, f.side, f.quantity, "
-                     "f.price, f.fees, f.filled_at, f.realized_pnl, o.strategy_id FROM fills f LEFT JOIN orders o "
-                     "ON o.client_order_id = f.client_order_id ORDER BY f.filled_at DESC, f.seq DESC",
-                     issues=issues, source=src)
-        broker = query(self.cfg.broker_db(market), "SELECT client_order_id, quantity, price, fee_items, filled_at "
-                       "FROM fills", issues=issues, source=f"{market}/paper_broker.sqlite")
-        fee_items: dict[tuple[str, str], Any] = {}
-        for b in broker:
-            fee_items[(b["client_order_id"], str(b["quantity"]))] = loads(b.get("fee_items"), {})
-        for r in rows:
-            inst = loads(r.pop("instrument_json"), {}) or {}
-            r["market"] = market
-            r["symbol"] = inst.get("symbol", "?")
-            r["currency"] = inst.get("currency") or CURRENCY.get(market, "")
-            r["price"] = num(r["price"], 0.0)
-            r["fees"] = num(r["fees"], 0.0)
-            r["realized_pnl"] = num(r["realized_pnl"], 0.0)
-            r["notional"] = (r["price"] or 0.0) * (r["quantity"] or 0)
-            r["fee_items"] = fee_items.get((r["client_order_id"], str(r["quantity"]))) or {}
-        return rows
+        return broker_views.fills(self.cfg.oms_db(market), self.cfg.broker_db(market), issues, market)
 
     def reconciliations(self, issues: Issues, market: str, limit: int = 20) -> list[dict[str, Any]]:
-        rows = query(self.cfg.oms_db(market), "SELECT seq, at, ok, report_json FROM reconciliations "
-                     "ORDER BY seq DESC LIMIT ?", (limit,), issues=issues, source=f"{market}/oms.sqlite")
-        for r in rows:
-            r["report"] = loads(r.pop("report_json"), {}) or {}
-        return rows
+        return broker_views.reconciliations(self.cfg.oms_db(market), issues, market, limit)
 
     def ledger_meta(self, issues: Issues, market: str) -> dict[str, str]:
-        rows = query(self.cfg.oms_db(market), "SELECT key, value FROM ledger_meta", issues=issues,
-                     source=f"{market}/oms.sqlite")
-        return {r["key"]: r["value"] for r in rows}
+        return broker_views.ledger_meta(self.cfg.oms_db(market), issues, market)
 
     def broker_meta(self, issues: Issues, market: str) -> dict[str, str]:
-        rows = query(self.cfg.broker_db(market), "SELECT key, value FROM meta", issues=issues,
-                     source=f"{market}/paper_broker.sqlite")
-        return {r["key"]: r["value"] for r in rows}
+        return broker_views.broker_meta(self.cfg.broker_db(market), issues, market)
 
     def broker_positions(self, issues: Issues, market: str) -> list[dict[str, Any]]:
-        src = f"{market}/paper_broker.sqlite"
-        rows = query(self.cfg.broker_db(market), "SELECT symbol, instrument_json, quantity, avg_cost, realized_pnl "
-                     "FROM positions ORDER BY symbol", issues=issues, source=src)
-        marks = {r["symbol"]: r for r in query(self.cfg.broker_db(market), "SELECT symbol, price, as_of FROM marks",
-                                               issues=issues, source=src)}
-        for r in rows:
-            r["instrument"] = loads(r.pop("instrument_json"), {}) or {}
-            r["avg_cost"] = num(r["avg_cost"], 0.0)
-            r["realized_pnl"] = num(r["realized_pnl"], 0.0)
-            m = marks.get(r["symbol"])
-            r["mark"] = num(m["price"]) if m else None
-            r["mark_as_of"] = m["as_of"] if m else None
-        return rows
+        return broker_views.broker_positions(self.cfg.broker_db(market), issues, market)
 
     def statements(self, issues: Issues, market: str, limit: int = 30) -> list[dict[str, Any]]:
-        folder = self.cfg.statements_dir(market)
-        if not folder.is_dir():
-            return []
-        out = []
-        for p in sorted(folder.glob("eod_*.json"), reverse=True)[:limit]:
-            data = read_json(p, issues=issues)
-            if isinstance(data, dict):
-                data["_file"] = p.name
-                out.append(data)
-        return out
+        return broker_views.statements(self.cfg.statements_dir(market), issues, limit)
 
     # ------------------------------------------------------------------ risk
 
     def risk_state(self, issues: Issues, market: str) -> dict[str, Any]:
-        data = read_json(self.cfg.risk_dir(market) / "state.json", issues=issues)
-        if not isinstance(data, dict):
-            return {}
-        accounts = data.get("accounts") or {}
-        return next(iter(accounts.values()), {}) if isinstance(accounts, dict) else {}
+        return broker_views.risk_state(self.cfg.layout.market(market).risk_state, issues)
 
     def risk_audit(self, issues: Issues, market: str) -> list[dict[str, Any]]:
-        return read_jsonl(self.cfg.risk_dir(market) / "audit.jsonl", issues=issues)
+        return broker_views.risk_audit(self.cfg.layout.market(market).risk_audit_log, issues)
 
     @staticmethod
-    @lru_cache(maxsize=8)
     def risk_limits(market: str) -> dict[str, Any]:
-        name = {"IN": "risk_in.toml", "US": "risk_us.toml"}.get(market)
-        if not name:
-            return {}
-        try:
-            text = resources.files("trading_system.app").joinpath("config", name).read_text(encoding="utf-8")
-            return tomllib.loads(text)
-        except (OSError, ValueError, ModuleNotFoundError):
-            return {}
+        return broker_views.risk_limits(market)
 
     # ------------------------------------------------------------------ derived account view
 
     def account(self, issues: Issues, market: str) -> dict[str, Any]:
-        """Paper account now: cash + positions marked at the latest known price."""
-        currency = CURRENCY.get(market, "")
-        meta = self.broker_meta(issues, market)
-        ledger = self.ledger_meta(issues, market)
-        positions = self.broker_positions(issues, market)
-        currency = meta.get("currency") or ledger.get("currency") or currency
-        exists = bool(meta) or bool(ledger)
-        initial = num(meta.get("initial_cash"))
-        cash = num(meta.get("cash"), num(ledger.get("cash")))
-        etfs = self.etf_symbols(market)
-        orders = self.orders(issues, market) if exists else []
-        strategy_of: dict[str, str] = {}
-        for o in reversed(orders):  # oldest first, so the latest order wins
-            strategy_of[o["symbol"]] = o["strategy_id"]
-        prices = self.latest_prices(issues, market, [p["symbol"] for p in positions])
-        opened = self.open_dates(issues, market) if exists and positions else {}
-        sectors = self.sectors(issues, market) if positions else {}
-        today = date.fromisoformat(fmt.fmt_day_iso(self.now()))
-        rows = []
-        for p in positions:
-            qty = p["quantity"] or 0
-            if not qty:
-                continue
-            bar = prices.get(p["symbol"])
-            last, as_of, src = p["mark"], p["mark_as_of"], "broker mark"
-            if bar and bar["price"] is not None and (last is None or _iso_day(bar["date"]) >= _iso_day(as_of)):
-                last, as_of, src = bar["price"], bar["date"], bar["source"]
-            if last is None:
-                last, src = p["avg_cost"], "avg cost (no price)"
-            mv = qty * last
-            kind = "ETF" if p["symbol"] in etfs else "Stock"
-            since = opened.get(p["symbol"])
-            try:
-                held_days = (today - date.fromisoformat(since)).days if since else None
-            except ValueError:
-                held_days = None
-            rows.append({
-                "symbol": p["symbol"], "quantity": qty, "avg_cost": p["avg_cost"], "last": last, "last_as_of": as_of,
-                "price_source": src, "market_value": mv, "cost_value": qty * p["avg_cost"],
-                "unrealized": (last - p["avg_cost"]) * qty,
-                "unrealized_pct": (last / p["avg_cost"] - 1) if p["avg_cost"] else None,
-                "realized": p["realized_pnl"], "strategy": strategy_of.get(p["symbol"], "—"),
-                "kind": kind, "group": self.exposure_group(market, p["symbol"], kind, sectors),
-                "isin": p["instrument"].get("isin"), "opened": since, "days_held": held_days,
-            })
-        mv_total = sum(r["market_value"] for r in rows)
-        equity = (cash or 0.0) + mv_total if (cash is not None or rows) else None
-        for r in rows:
-            r["weight"] = r["market_value"] / equity if equity else None
-        rows.sort(key=lambda r: -r["market_value"])
-        open_orders = [o for o in orders if o["is_open"]]
-        return {
-            "market": market, "name": MARKET_NAMES.get(market, market), "currency": currency, "exists": exists,
-            "account_id": meta.get("account_id") or ledger.get("account_id"), "initial": initial, "cash": cash,
-            "equity": equity, "market_value": mv_total, "positions": rows, "orders": orders,
-            "open_orders": open_orders, "seeded_at": ledger.get("seeded_at"),
-            "settled_through": ledger.get("paper_settled_through"),
-            "gross": mv_total / equity if equity else None, "cash_weight": (cash or 0) / equity if equity else None,
-            "unrealized": sum(r["unrealized"] for r in rows),
-            "realized": sum(p["realized_pnl"] or 0 for p in positions),
-        }
+        return broker_views.build_account(self, issues, market)
 
     def etf_symbols(self, market: str) -> set[str]:
-        limits = self.risk_limits(market)
-        over = (limits.get("limits") or {}).get("position_weight_overrides") or {}
-        out = {k.split(":", 1)[-1] for k in over}
-        out |= {"NIFTYBEES", "BANKBEES", "JUNIORBEES", "ITBEES", "PSUBNKBEES", "PHARMABEES", "MON100", "GOLDBEES",
-                "LIQUIDBEES"} if market == "IN" else {"SPY", "QQQ", "IWM", "XLB", "XLC", "XLE", "XLF", "XLI", "XLK",
-                                                      "XLP", "XLRE", "XLU", "XLV", "XLY", "IEF", "TLT", "BIL"}
-        return out
+        return broker_views.etf_symbols(market, self.risk_limits(market))
 
     # ------------------------------------------------------------------ caching / enrichment
 
     def state_fingerprint(self) -> tuple[Any, ...]:
         """mtime/size of every production state file the pages read (changes whenever a run writes)."""
-        s = self.cfg.state_dir
-        paths = [self.cfg.ops_db, self.cfg.market_data_db, s / "KILL_SWITCH.json", s / "KILL",
-                 s / "kill_switch_audit.jsonl", s / "maintenance.json", s / "missed_runs.json",
-                 self.cfg.heartbeat_file or s / "heartbeat.json"]
+        layout = self.cfg.layout
+        paths = [self.cfg.ops_db, self.cfg.market_data_db, layout.kill_switch_file, layout.kill_switch_flag_file,
+                 layout.kill_switch_audit_file, layout.maintenance_file, layout.missed_runs_file,
+                 self.cfg.heartbeat_file or layout.heartbeat_file]
         dirs = []
         for m in self.cfg.markets:
-            paths += [self.cfg.oms_db(m), self.cfg.broker_db(m),
-                      self.cfg.market_dir(m) / "corporate_action_review.json"]
+            mkt = layout.market(m)
+            paths += [self.cfg.oms_db(m), self.cfg.broker_db(m), mkt.corporate_action_review]
             dirs += [self.cfg.risk_dir(m), self.cfg.statements_dir(m)]
         wal = [Path(f"{p}-wal") for p in paths if p.suffix == ".sqlite"]
         return fingerprint([*paths, *wal], dirs)
 
     def open_dates(self, issues: Issues, market: str) -> dict[str, str]:
-        """IST day each current position was opened (its quantity last rose from zero), from the OMS fills."""
-        rows = query(self.cfg.oms_db(market), "SELECT instrument_json, side, quantity, filled_at FROM fills "
-                     "ORDER BY filled_at, seq", issues=issues, source=f"{market}/oms.sqlite")
-        held: dict[str, float] = defaultdict(float)
-        opened: dict[str, str] = {}
-        for r in rows:
-            sym = (loads(r.get("instrument_json"), {}) or {}).get("symbol")
-            q = num(r.get("quantity")) or 0.0
-            if not sym or not q:
-                continue
-            before = held[sym]
-            held[sym] = before + (q if str(r.get("side")).upper() == "BUY" else -q)
-            if before <= 1e-9 < held[sym]:
-                opened[sym] = fmt.fmt_day_iso(r.get("filled_at"))
-            elif held[sym] <= 1e-9:
-                opened.pop(sym, None)
-        return opened
+        return broker_views.open_dates(self.cfg.oms_db(market), issues, market)
 
     def sectors(self, issues: Issues, market: str) -> dict[str, str]:
-        """GICS sector per U.S. symbol from the cached S&P 500 constituents file (none for India: NSE's
-        industry list is not cached by the data layer)."""
-        if market != "US":
-            return {}
-        path = self.cfg.state_dir / "reference" / "US" / "sp500" / "sp500-current.csv"
-
-        def compute(iss: Issues) -> dict[str, str]:
-            out: dict[str, str] = {}
-            for r in read_csv(path, issues=iss):
-                sym, sector = str(r.get("Symbol") or "").strip().upper(), str(r.get("GICS Sector") or "").strip()
-                if sym and sector:
-                    out[sym] = out[sym.replace(".", "-")] = out[sym.replace(".", "")] = sector
-            return out
-
-        return self.cache.get(("sectors", market), fingerprint([path]), compute, issues, ttl=86400)
+        return market_data.sectors(self.cfg.layout.reference_dir, self.cache, issues, market)
 
     def exposure_group(self, market: str, symbol: str, kind: str, sectors: dict[str, str]) -> str:
-        if kind == "ETF":
-            return f"{symbol} · {ETF_LABELS.get(symbol, 'ETF')}"
-        if market == "US":
-            return sectors.get(symbol.upper(), "Stocks · sector n/a")
-        return "Stocks · industry n/a"
+        return broker_views.exposure_group(market, symbol, kind, sectors)
 
     def freshness(self, issues: Issues, market: str, acct: dict[str, Any],
                   next_run: dict[str, Any] | None = None) -> dict[str, Any]:
-        """How current the prices behind the account are, against the exchange's latest completed session."""
-        cal = self._trading_calendar()
-        latest = None
-        ec = None
-        try:
-            from trading_system.core.models import Market
-
-            ec = (getattr(cal, "calendars", None) or {}).get(Market(market))
-            latest = ec.last_completed_session(self.now()).isoformat() if ec is not None else None
-        except Exception:
-            latest = None
-        positions = acct.get("positions") or []
-        days = sorted(str(p.get("last_as_of") or "")[:10] for p in positions if p.get("last_as_of"))
-        no_price = [p["symbol"] for p in positions if str(p.get("price_source", "")).startswith("avg cost")]
-        oldest = days[0] if days else None
-        behind = None
-        if latest and oldest and ec is not None:
-            try:
-                behind = len([d for d in ec.sessions(date.fromisoformat(oldest), date.fromisoformat(latest))
-                              if d.isoformat() > oldest])
-            except Exception:
-                behind = None
-        awaiting = bool(next_run and latest and next_run.get("session_date") == latest)
-        if no_price or (behind is not None and behind >= 3):
-            level = "bad"
-        elif latest is None or (days and behind is None):
-            level = "unknown"  # no verified exchange calendar (yet): staleness was not measured
-        elif behind and not (behind == 1 and awaiting):
-            level = "warn"
-        else:
-            level = "ok"
-        stale = [p["symbol"] for p in positions if latest and str(p.get("last_as_of") or "")[:10] < latest]
-        return {"latest_session": latest, "oldest_price": oldest, "newest_price": days[-1] if days else None,
-                "sessions_behind": behind, "awaiting_run": awaiting, "stale": stale, "no_price": no_price,
-                "priced": len(days), "positions": len(positions), "level": level}
+        return broker_views.build_freshness(self, market, acct, next_run)
 
     def summary(self, issues: Issues, market: str) -> dict[str, Any]:
-        """Account + performance KPIs for one market."""
-        acct = self.account(issues, market)
-        series = self.equity_series(issues, market)
-        portfolio = next((v for k, v in series.items() if k.startswith("portfolio")), [])
-        bench_sym = self.cfg.benchmarks.get(market)
-        bench_series = series.get(f"benchmark:{bench_sym}", [])
-        equity = acct["equity"]
-        values = [v for _, v in portfolio]
-        if equity is not None:
-            values.append(equity)
-        risk = self.risk_state(issues, market)
-        risk_hwm = num(risk.get("high_water_mark"))
-        hwm = max([*values, *([risk_hwm] if risk_hwm is not None else [])], default=None)
-        sod = num(risk.get("sod_equity"))
-        day_pnl, day_basis = None, None
-        if equity is not None and sod:
-            day_pnl, day_basis = equity - sod, f"vs start-of-day equity ({fmt.day(risk.get('sod_day'))})"
-        elif len(portfolio) >= 2:
-            day_pnl, day_basis = portfolio[-1][1] - portfolio[-2][1], f"last session ({fmt.day(portfolio[-1][0])})"
-        start_day = portfolio[0][0] if portfolio else _iso_day(acct.get("seeded_at")) or None
-        bench_ret = bench_last = bench_last_day = None
-        if bench_sym:
-            hist = self.price_history(issues, market, bench_sym, start_day) if start_day else []
-            first = bench_series[0][1] if bench_series else (hist[0][1] if hist else None)
-            if hist:
-                bench_last, bench_last_day = hist[-1][1], hist[-1][0]
-            elif bench_series:
-                bench_last, bench_last_day = bench_series[-1][1], bench_series[-1][0]
-            if first and bench_last:
-                bench_ret = bench_last / first - 1
-        initial = acct["initial"] or (portfolio[0][1] if portfolio else None)
-        ret = equity / initial - 1 if equity is not None and initial else None
-        max_dd = 0.0
-        peak = None
-        for v in values:
-            peak = v if peak is None else max(peak, v)
-            if peak:
-                max_dd = min(max_dd, v / peak - 1)
-        return {
-            **acct, "benchmark": bench_sym, "benchmark_return": bench_ret, "benchmark_last": bench_last,
-            "benchmark_last_day": bench_last_day, "return": ret, "excess": (ret - bench_ret)
-            if ret is not None and bench_ret is not None else None, "day_pnl": day_pnl, "day_basis": day_basis,
-            "day_pct": day_pnl / sod if day_pnl is not None and sod else None, "hwm": hwm,
-            "drawdown": (equity / hwm - 1) if equity is not None and hwm else None, "max_drawdown": max_dd,
-            "start_day": start_day, "series": series, "risk": risk, "benchmark_history": hist if bench_sym else [],
-            "last_equity_day": portfolio[-1][0] if portfolio else None,
-        }
+        return broker_views.build_summary(self, issues, market)
