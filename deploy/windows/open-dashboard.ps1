@@ -4,9 +4,10 @@
 
 .DESCRIPTION
     - Uses the repository's .venv (same interpreter as the scheduled tasks) unless -PythonExe is given.
-    - Sets TS_ENV (default paper) and TS_HOME (default: repository root) like run-task.ps1, so the
-      dashboard reads var\<env>\state of this checkout and the research forward tests from [paths] research_dir
-      (default ..\trading-research\honest-test; shown as a dash when missing).
+    - Optionally loads a git-ignored .env file (via common.ps1's Import-DotEnv) and sets TS_ENV
+      (default paper) and TS_HOME (default: repository root) like run-task.ps1, so the dashboard reads
+      the same TS_HOME / TS_CONFIG_FILE overrides and var\<env>\state tree, plus research forward tests
+      from [paths] research_dir (default ..\trading-research\honest-test; shown as a dash when missing).
     - If a dashboard is already answering on the port it just opens the browser. If the port is held by a
       hung dashboard of this system (/healthz fails 3 times) it is stopped and restarted; any other
       program on the port is never touched (error instead).
@@ -37,6 +38,9 @@ param(
 
     [string]$PythonExe,
 
+    # Defaults to <RepoRoot>\.env. Missing file is fine.
+    [string]$EnvFile,
+
     [switch]$Install,
 
     [switch]$Background,
@@ -47,12 +51,15 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'common.ps1')
+
 if (-not $RepoRoot) { $RepoRoot = Join-Path $PSScriptRoot '..\..' }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path.TrimEnd('\')
 if (-not $PythonExe) {
     $PythonExe = Join-Path $RepoRoot '.venv\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) { $PythonExe = 'python' }
 }
+if (-not $EnvFile) { $EnvFile = Join-Path $RepoRoot '.env' }
 $url = "http://127.0.0.1:$Port/"
 
 function Test-Dashboard {
@@ -108,6 +115,8 @@ if (Test-Dashboard -Attempts 3 -TimeoutSec 5) {
     exit 0
 }
 Stop-HungDashboard
+
+if (Test-Path -LiteralPath $EnvFile -PathType Leaf) { Import-DotEnv -Path $EnvFile }
 
 $env:TS_ENV = $Environment
 if (-not $env:TS_HOME) { $env:TS_HOME = $RepoRoot }

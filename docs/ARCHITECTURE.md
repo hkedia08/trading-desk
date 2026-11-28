@@ -19,7 +19,7 @@ ledger contents and strategy versions in the research repository (`../trading-re
 
 | Package | Responsibility | Docs |
 |---|---|---|
-| `trading_system/core` | Frozen contracts: `Instrument`, `Order`, `Fill`, `AccountSnapshot`, `TargetWeight`, `RiskDecision`; protocols `MarketDataProvider`, `Broker`, `RiskEngine`, `Strategy` | — |
+| `trading_system/core` | Frozen contracts: `Instrument`, `Order`, `Fill`, `AccountSnapshot`, `TargetWeight`, `RiskDecision`; protocols `MarketDataProvider`, `Broker`, `RiskEngine`, `Strategy`; shared clock, fsutil and side-effect-free state layout (`core/layout.py`) | — |
 | `trading_system/data` | Free data providers (official-first NSE bhavcopy adjusted from verified actions, Yahoo, Nasdaq; optional keyed Tiingo / Alpaca market data), verified exchange calendars (+ auto-sync), SQLite bar store, data-quality engine with cross-checks, universes; free reference data (NSE delisted list + bhavcopy archives -> point-in-time universe, BSE corporate actions, Nifty TRI, S&P 500 PIT membership, SEC EDGAR fundamentals/delistings, NSE XBRL quarterly financials) | [data.md](data.md) |
 | `trading_system/strategies` | Ports of the frozen research strategies + `SleeveAllocator`; parity-tested against the research runners (in the research repository) | [strategies.md](strategies.md) |
 | `trading_system/oms` | Planner (targets → orders), order state machine, idempotency, risk forwarding, ledger, reconciliation, EOD statements | [broker.md](broker.md) |

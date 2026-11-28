@@ -360,7 +360,7 @@ def parse_config(data: dict[str, Any]) -> RiskConfig:
 def load_config(path: str | os.PathLike[str]) -> RiskConfig:
     source = Path(path)
     try:
-        text = source.read_text(encoding="utf-8")
+        text = source.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise ConfigError(f"cannot read risk config {source}: {exc}") from exc
     try:

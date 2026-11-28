@@ -378,13 +378,6 @@ class SecEdgarClient:
         return parse_form_index(text, forms)
 
 
-def delistings_by_cik(filings: Iterable[SecFiling]) -> dict[int, list[SecFiling]]:
-    out: dict[int, list[SecFiling]] = {}
-    for filing in filings:
-        out.setdefault(filing.cik, []).append(filing)
-    return {cik: sorted(items, key=lambda f: f.filed) for cik, items in out.items()}
-
-
 def quarters_between(start: date, end: date) -> list[tuple[int, int]]:
     out = []
     year, quarter = start.year, (start.month - 1) // 3 + 1
