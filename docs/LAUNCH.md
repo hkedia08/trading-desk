@@ -4,23 +4,57 @@ Ready-to-use, honest, non-hype launch copy and deployment checklist for **GitHub
 
 ---
 
-## 1. Live Demo Deployment (Render Free Tier — ~3 Minutes)
+## 1. Live Demo Deployment (3 No-Card Free Options — ~2 Minutes)
 
-Before publishing on Product Hunt or Show HN, deploy the hosted read-only synthetic demo so visitors can click straight into the live terminal without installing anything:
+Before publishing on Product Hunt or Show HN, deploy the hosted read-only synthetic demo so visitors can click straight into the live terminal without installing anything.
+
+> **Launch-day recommendation:** Use **Vercel Hobby** or **GitHub Pages / Cloudflare Pages** for Product Hunt & Show HN launch day — both wake up fast with **no 60-second Render free-tier sleep**, require **no credit card**, and serve the exact same deterministic synthetic demo (zero `var/paper` access, zero external CDNs).
+
+| Option | Credit card? | Cold start | Includes `/api/*` & `/healthz`? | Best for |
+| --- | --- | --- | --- | --- |
+| **A. Vercel Hobby** (`api/index.py` + `vercel.json`) | No | Fast serverless wake-up (no 60s sleep) | Yes (live FastAPI, `GET`/`HEAD` only, `405` on writes) | **Product Hunt / Show HN launch day** (full dynamic filters + JSON API) |
+| **B. GitHub Pages / Cloudflare Pages** (`scripts/export_static_demo.py`) | No | **Zero** (pure CDN static HTML + vendored ECharts) | HTML + all interactive ECharts + client-side table sort/filter | **Zero-sleep fallback & permanent docs URL** (handles traffic spikes effortlessly) |
+| **C. Render Blueprint** (`render.yaml`) | No | ~60s spin-up after 15 min idle | Yes (Docker container, full FastAPI) | Container-parity deployment (`deploy/demo/Dockerfile`) |
+
+### Option A: Vercel Hobby — Native FastAPI ASGI (~2 Minutes, Recommended)
+
+1. Push the repository to GitHub (public, MIT licensed).
+2. Open **Vercel → Add New Project** (`https://vercel.com/new`) and import the repository — no credit card required on Hobby.
+3. Vercel automatically detects the **FastAPI** framework via [`vercel.json`](../vercel.json), installs the lean runtime + UI requirements from [`api/requirements.txt`](../api/requirements.txt) on Python 3.12, and boots [`api/index.py`](../api/index.py):
+   * Seeds deterministic synthetic paper & research data into `/tmp/trading-desk-demo` once per cold start (never touches `var/paper`)
+   * Serves strictly read-only (`GET`/`HEAD` only, `405` on all mutations, SQLite `mode=ro`)
+   * Serves all 7 HTML tabs, `/api/*`, `/healthz`, and vendored `/static/*` assets
+4. Click **Deploy** and test after ~60–90 seconds:
+   * `https://<your-project>.vercel.app/`
+   * `https://<your-project>.vercel.app/positions`
+   * `https://<your-project>.vercel.app/risk`
+   * `https://<your-project>.vercel.app/research`
+   * `https://<your-project>.vercel.app/healthz`
+5. *(Optional hardening)* Add environment variable `TS_ALLOWED_HOSTS=<your-project>.vercel.app` in Vercel Project Settings so `TrustedHostMiddleware` pins your exact hostname.
+
+### Option B: GitHub Pages or Cloudflare Pages — Static Export (~2 Minutes, Zero Cold Start)
+
+Export all 7 pages plus vendored ECharts and subpath-safe relative links offline (works on both root domains like Cloudflare Pages and subpath URLs like `https://<user>.github.io/<repo>/`):
+
+```bash
+python -m pip install -c requirements.lock -e ".[ui,dev]"
+python scripts/export_static_demo.py --out dist/demo
+```
+
+* **Cloudflare Pages (zero card, root domain):**
+  1. Open **Cloudflare Dashboard → Workers & Pages → Create → Pages → Direct Upload** (or connect GitHub with build command `pip install -c requirements.lock -e ".[ui,dev]" && python scripts/export_static_demo.py --out dist/demo` and output directory `dist/demo`).
+  2. Upload `dist/demo` (or deploy from Git) — instant global CDN at `https://<project>.pages.dev/`.
+* **GitHub Pages (zero card, subpath-safe):**
+  1. Export into `docs/demo` (or push `dist/demo` to a `gh-pages` branch; `.nojekyll` is written automatically).
+  2. Enable **Repository Settings → Pages** from that branch/folder and open `https://<user>.github.io/<repo>/`.
+
+### Option C: Render Blueprint — Docker Container (~3 Minutes)
 
 1. Push the repository to GitHub (public, MIT licensed).
 2. Open **Render → New → Blueprint** (`https://dashboard.render.com/select-repo?type=blueprint`) and select the repository.
-3. Render automatically reads [`render.yaml`](../render.yaml) and builds [`deploy/demo/Dockerfile`](../deploy/demo/Dockerfile):
-   * Installs `.[ui]` with `requirements.lock`
-   * Pre-seeds deterministic synthetic paper & research data into `/demo` at build time
-   * Runs as non-root user `trading`, honors `$PORT`, and health-checks `/healthz`
-   * Serves strictly read-only (`GET`/`HEAD` only, `405` on all mutations, SQLite `mode=ro`)
-4. Wait ~3 minutes for the build and `/healthz` check to turn green, then test:
-   * `https://<your-service>.onrender.com/`
-   * `https://<your-service>.onrender.com/positions`
-   * `https://<your-service>.onrender.com/risk`
-   * `https://<your-service>.onrender.com/research`
-5. *(Optional hardening)* Once you know the final hostname, add environment variable `TS_ALLOWED_HOSTS=<your-service>.onrender.com` in Render so Starlette's `TrustedHostMiddleware` pins the exact host.
+3. Render reads [`render.yaml`](../render.yaml) and builds [`deploy/demo/Dockerfile`](../deploy/demo/Dockerfile) (installs `.[ui]` with `requirements.lock`, pre-seeds `/demo` at build time, runs as non-root `trading`, honors `$PORT`, health-checks `/healthz`, strictly read-only).
+4. Wait ~3 minutes for the build and `/healthz` check to turn green, then test `https://<your-service>.onrender.com/` (note: Render Free spins down after 15 minutes idle, adding a ~60s wake-up on the first visit).
+5. *(Optional hardening)* Add environment variable `TS_ALLOWED_HOSTS=<your-service>.onrender.com` in Render so Starlette's `TrustedHostMiddleware` pins the exact host.
 
 ---
 

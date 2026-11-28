@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LINT_PATHS = ["trading_system", "tests", "scripts", "deploy"]
+LINT_PATHS = ["trading_system", "tests", "scripts", "deploy", "api"]
 
 
 def run(name: str, cmd: list[str]) -> bool:

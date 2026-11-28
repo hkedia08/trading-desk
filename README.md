@@ -34,9 +34,13 @@ docker compose -f docker-compose.demo.yml up --build
 
 Then open **<http://localhost:8787/>** (runs as a non-root user on a read-only container filesystem).
 
-### Option 3: Hosted read-only demo (Render Blueprint)
+### Option 3: Hosted read-only demo (Vercel, GitHub/Cloudflare Pages, or Render — no card)
 
-Connect your fork on Render using the included [`render.yaml`](render.yaml) (backed by [`deploy/demo/Dockerfile`](deploy/demo/Dockerfile)) to spin up a free, read-only HTTPS demo in ~3 minutes with zero secrets.
+* **Vercel Hobby (recommended, fast wake-up):** import the repo directly — [`vercel.json`](vercel.json) + [`api/index.py`](api/index.py) boot the native read-only FastAPI demo on cold start.
+* **GitHub Pages / Cloudflare Pages (zero cold start):** export a subpath-safe static bundle with `python scripts/export_static_demo.py --out dist/demo`.
+* **Render Blueprint:** connect your fork using [`render.yaml`](render.yaml) (backed by [`deploy/demo/Dockerfile`](deploy/demo/Dockerfile)).
+
+Full 2-minute setup steps for all three options are in [`docs/LAUNCH.md`](docs/LAUNCH.md#1-live-demo-deployment-3-no-card-free-options--2-minutes).
 
 ---
 

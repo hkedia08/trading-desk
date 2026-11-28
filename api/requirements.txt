@@ -1,0 +1,11 @@
+# Minimal runtime + UI dependencies for the Vercel FastAPI read-only demo (api/index.py).
+# Mirrors [project].dependencies + [project.optional-dependencies].ui in pyproject.toml
+# so Vercel installs only what the dashboard needs (excluding dev and research extras).
+fastapi>=0.110
+Jinja2>=3.1
+uvicorn>=0.29
+tzdata>=2024.1
+pandas>=2.2
+numpy>=1.26
+requests>=2.31
+pydantic>=2.6
