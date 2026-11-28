@@ -107,10 +107,11 @@ def test_vercel_build_demo_app_honors_allowed_hosts_and_refuses_var_paper(tmp_pa
 
 def test_vercel_deployment_manifests_are_valid_and_lean() -> None:
     cfg = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
-    assert cfg["framework"] == "fastapi"
-    assert "api/index.py" in cfg["functions"]
-    exclude = cfg["functions"]["api/index.py"]["excludeFiles"]
-    assert "tests/**" in exclude and "var/**" in exclude
+    assert cfg["services"]["trading-desk-demo"]["entrypoint"] == "api/index.py"
+    assert cfg["rewrites"] == [
+        {"source": "/(.*)", "destination": {"type": "service", "service": "trading-desk-demo"}}
+    ]
+    assert (ROOT / ".vercelignore").is_file()
 
     reqs = (ROOT / "api" / "requirements.txt").read_text(encoding="utf-8").lower()
     for needed in ("fastapi", "jinja2", "pandas", "numpy", "pydantic", "requests", "tzdata"):

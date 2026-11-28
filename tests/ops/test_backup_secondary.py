@@ -222,6 +222,7 @@ def test_missing_home_directory_disables_the_copy_instead_of_failing(tmp_path: P
                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("no home"))))
     settings = load_settings("paper", environ=base_env(tmp_path))  # e.g. a bare service shell
     assert settings.backup_secondary_dir is None
 
