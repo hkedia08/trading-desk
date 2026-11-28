@@ -222,7 +222,16 @@ def test_missing_home_directory_disables_the_copy_instead_of_failing(tmp_path: P
                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: (_ for _ in ()).throw(RuntimeError("no home"))))
+    # Path.expanduser() is used in _rel() to expand ~ in the backup path;
+    # on Linux CI it falls back to /etc/passwd instead of throwing.
+    # Patch expanduser to only throw when the path contains "~" (i.e., the backup path),
+    # not when expanding the main TS_HOME which is a real path.
+    orig_expanduser = Path.expanduser
+    def patched_expanduser(self):
+        if "~" in str(self):
+            raise RuntimeError("no home")
+        return orig_expanduser(self)
+    monkeypatch.setattr(Path, "expanduser", patched_expanduser)
     settings = load_settings("paper", environ=base_env(tmp_path))  # e.g. a bare service shell
     assert settings.backup_secondary_dir is None
 
