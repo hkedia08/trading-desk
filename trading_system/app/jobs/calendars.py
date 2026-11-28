@@ -16,9 +16,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
+from trading_system.core.layout import MARKET_DATA_DB_NAME, StateLayout
 from trading_system.data.calendar_sync import (
     NSE,
     NYSE,
@@ -31,7 +31,7 @@ from trading_system.ops.maintenance import JobContext, MaintenanceJob, register
 
 log = logging.getLogger("trading_system.app.jobs.calendars")
 
-STORE_FILENAME = "market_data.sqlite"
+STORE_FILENAME = MARKET_DATA_DB_NAME
 
 
 def make_http(source: str) -> HttpClient:
@@ -60,7 +60,7 @@ def calendar_sync(ctx: JobContext) -> dict[str, Any]:
 
 def calendar_verify(ctx: JobContext) -> dict[str, Any]:
     documents = None
-    store_path = Path(ctx.state_dir) / STORE_FILENAME
+    store_path = StateLayout(ctx.state_dir).market_data_db
     if store_path.exists():
         from trading_system.data.store import BarStore
 

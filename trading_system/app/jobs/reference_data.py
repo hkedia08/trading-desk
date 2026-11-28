@@ -27,6 +27,7 @@ from typing import Any
 
 import pandas as pd
 
+from trading_system.core.layout import StateLayout
 from trading_system.data.bse import BseCorporateActionFeed, bse_http
 from trading_system.data.errors import AccessDeniedError
 from trading_system.data.nifty_indices import (
@@ -59,7 +60,7 @@ OFFICIAL_TRI_EVERY = timedelta(days=7)
 
 
 def reference_dir(state_dir: Path) -> Path:
-    return Path(state_dir) / "reference"
+    return StateLayout(state_dir).reference_dir
 
 
 def _http_factory(name: str) -> Callable[[], Any]:
@@ -71,7 +72,7 @@ def _http_factory(name: str) -> Callable[[], Any]:
 def _documents(state_dir: Path) -> Any:
     from trading_system.data.store import BarStore
 
-    path = reference_dir(state_dir) / "reference.sqlite"
+    path = StateLayout(state_dir).reference_db
     path.parent.mkdir(parents=True, exist_ok=True)
     return BarStore(path)
 

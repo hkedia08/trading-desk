@@ -40,6 +40,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.layout import StateLayout
 from trading_system.core.models import Market
 from trading_system.data.symbol_changes import atomic_write_json
 
@@ -77,7 +78,7 @@ SEC_WINDOW = timedelta(days=30)
 
 
 def review_path(state_dir: Path, market: Market) -> Path:
-    return Path(state_dir) / "markets" / market.value / "corporate_action_review.json"
+    return StateLayout(state_dir).market(market).corporate_action_review
 
 
 class ReviewStore:

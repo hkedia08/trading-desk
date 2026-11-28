@@ -21,6 +21,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
+from trading_system.core.layout import StateLayout
+
 log = logging.getLogger("trading_system.ops.maintenance")
 
 
@@ -59,7 +61,7 @@ def register(job: MaintenanceJob) -> MaintenanceJob:
 
 
 def _state_path(state_dir: Path) -> Path:
-    return state_dir / "maintenance.json"
+    return StateLayout(state_dir).maintenance_file
 
 
 def load_state(state_dir: Path) -> dict[str, Any]:

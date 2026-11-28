@@ -110,42 +110,52 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--force", action="store_true", help="re-run even if this session already succeeded")
     rd.add_argument("--dry-run", action="store_true", help="do everything except sending orders")
     rd.add_argument("--demo", action="store_true", help="use in-memory demo components (paper/backtest only)")
+    rd.set_defaults(handler=_handle_run_daily)
 
     sc = sub.add_parser("scheduler", help="run every due market session and maintenance job (loop or one tick)")
     sc.add_argument("--once", action="store_true",
                     help="one tick then exit (what the 15-minute OS timer runs; idempotent)")
     sc.add_argument("--demo", action="store_true")
+    sc.set_defaults(handler=_handle_scheduler)
 
     mt = sub.add_parser("maintenance", help="run due housekeeping jobs (missed runs, backup, disk, data refresh)")
     mt.add_argument("--force", action="store_true", help="run jobs even if not due")
     mt.add_argument("--job", action="append", metavar="NAME", help="run only this job (implies --force); repeatable")
     mt.add_argument("--list", action="store_true", help="list jobs, cadence and last result")
+    mt.set_defaults(handler=_handle_maintenance)
 
     st = sub.add_parser("status", help="kill switch, health, last runs and next schedule")
     st.add_argument("--json", action="store_true")
+    st.set_defaults(handler=_handle_status)
 
     ks = sub.add_parser("kill-switch", help="engage/release/inspect the kill switch")
     ks.add_argument("action", choices=["on", "off", "status"])
     ks.add_argument("--reason", default="", help="required for on/off")
+    ks.set_defaults(handler=_handle_kill_switch)
 
     rc = sub.add_parser("reconcile", help="reconcile positions with the broker")
     rc.add_argument("--market", type=_market, required=True)
     rc.add_argument("--date", type=_date)
     rc.add_argument("--demo", action="store_true")
+    rc.set_defaults(handler=_handle_reconcile)
 
     rp = sub.add_parser("report", help="write the static HTML dashboard")
     rp.add_argument("--output", type=Path)
     rp.add_argument("--refresh", type=_market, metavar="MARKET",
                     help="also snapshot equity/positions for MARKET via the components first")
     rp.add_argument("--demo", action="store_true")
+    rp.set_defaults(handler=_handle_report)
 
-    sub.add_parser("schedule", help="show due status and next run times")
+    sh = sub.add_parser("schedule", help="show due status and next run times")
+    sh.set_defaults(handler=_handle_schedule)
 
     hc = sub.add_parser("health", help="exit 0 if heartbeat is fresh, else 1")
     hc.add_argument("--max-age-minutes", type=int)
+    hc.set_defaults(handler=_handle_health)
 
     cf = sub.add_parser("config", help="show or validate configuration")
     cf.add_argument("action", choices=["show", "validate"])
+    cf.set_defaults(handler=_handle_config)
 
     bk = sub.add_parser("backup", help="back up state/ledgers with retention")
     bk.add_argument("--dest", type=Path)
@@ -153,11 +163,13 @@ def build_parser() -> argparse.ArgumentParser:
     bk.add_argument("--max-age-days", type=int)
     bk.add_argument("--label", default="")
     bk.add_argument("--no-secondary", action="store_true", help="skip the copy to [backup] secondary_dir")
+    bk.set_defaults(handler=_handle_backup)
 
     rs = sub.add_parser("restore", help="restore a backup archive into a directory")
     rs.add_argument("archive", type=Path)
     rs.add_argument("--target", type=Path, required=True)
     rs.add_argument("--overwrite", action="store_true")
+    rs.set_defaults(handler=_handle_restore)
 
     ui = sub.add_parser("ui", help="read-only local web dashboard on 127.0.0.1 (needs the [ui] extra)")
     ui.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
@@ -165,6 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--research-dir", type=Path,
                     help="research honest-test directory (default: [paths] research_dir, the research repository)")
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
+    ui.set_defaults(handler=_handle_ui)
 
     from trading_system.secrets import SECRETS
 
@@ -175,6 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="set: read the value from the first line of stdin instead of a hidden prompt")
     se.add_argument("--force", action="store_true",
                     help="set: store even if the value fails the known-format check (default: refuse)")
+    se.set_defaults(handler=_handle_secrets)
 
     rv = sub.add_parser("review-actions",
                         help="complex corporate actions on holdings awaiting manual review (frozen symbols)")
@@ -182,6 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     rv.add_argument("--market", type=_market)
     rv.add_argument("--symbol", help="resolve: the held symbol whose pending items are resolved")
     rv.add_argument("--reason", default="", help="resolve: what you checked/did (required)")
+    rv.set_defaults(handler=_handle_review_actions)
     return p
 
 
@@ -438,123 +453,164 @@ def cmd_review_actions(settings: Settings, args: argparse.Namespace, out: TextIO
     return 0
 
 
+@dataclass
+class _CliContext:
+    args: argparse.Namespace
+    out: TextIO
+    factory: ComponentsFactory | None
+    clock: Callable[[], datetime] | None
+    environ: dict[str, str] | None
+
+    def load_settings(self, *, validate_secrets: bool = False) -> Settings:
+        overrides = {"logging": {"level": self.args.log_level}} if self.args.log_level else None
+        return load_settings(self.args.env, config_file=self.args.config, environ=self.environ,
+                             overrides=overrides, validate_secrets=validate_secrets)
+
+    def open_runtime(self, settings: Settings, *, trading: bool = False) -> Runtime:
+        s = settings.logging
+        secrets = settings.secret_provider(self.environ)
+        for name in (settings.notifications.email.password_secret, settings.notifications.webhook.url_secret):
+            secrets.get(name)
+        configure_logging(level=s.level, json_format=s.json, console=s.console,
+                          log_file=settings.paths.log_dir / s.file_name, max_bytes=s.max_bytes,
+                          backup_count=s.backup_count, secrets=secrets.resolved_values())
+        if trading and self.factory is None and not getattr(self.args, "demo", False) \
+                and not settings.components_factory:
+            raise ConfigError("pipeline.components_factory is not configured; set it in your config "
+                              "file (or TS__PIPELINE__COMPONENTS_FACTORY) or pass --demo for a paper smoke test")
+        return build_runtime(settings, demo=getattr(self.args, "demo", False), factory=self.factory,
+                             clock=self.clock, environ=self.environ, strict_notifiers=trading)
+
+
+def _handle_secrets(ctx: _CliContext) -> int:
+    # Needs no configuration: works in a bare shell, never echoes or logs values, writes no files.
+    return cmd_secrets(ctx.args, ctx.out, ctx.environ)
+
+
+def _handle_kill_switch(ctx: _CliContext) -> int:
+    return cmd_kill_switch(ctx.load_settings(), ctx.args, ctx.out, ctx.environ)
+
+
+def _handle_review_actions(ctx: _CliContext) -> int:
+    return cmd_review_actions(ctx.load_settings(), ctx.args, ctx.out)
+
+
+def _handle_ui(ctx: _CliContext) -> int:
+    # Read-only: never builds the runtime (which creates directories/databases) and never trades.
+    from trading_system.ui.server import serve
+
+    settings = ctx.load_settings()
+    if not 1 <= ctx.args.port <= 65535 or ctx.args.refresh_seconds < 5:
+        _print(ctx.out, "configuration error: --port must be 1-65535 and --refresh-seconds >= 5")
+        return EXIT_CONFIG
+    return serve(settings, ctx.out, port=ctx.args.port, open_browser=not ctx.args.no_browser,
+                 research_dir=ctx.args.research_dir, refresh_seconds=ctx.args.refresh_seconds)
+
+
+def _handle_config(ctx: _CliContext) -> int:
+    settings = ctx.load_settings(validate_secrets=ctx.args.action == "validate")
+    if ctx.args.action == "show":
+        _print(ctx.out, json.dumps({"environment": settings.environment, "sources": list(settings.sources),
+                                    "config": settings.redacted()}, indent=2, default=str))
+    else:
+        _print(ctx.out, f"configuration OK ({settings.environment}); sources: {', '.join(settings.sources)}")
+    return 0
+
+
+def _handle_health(ctx: _CliContext) -> int:
+    settings = ctx.load_settings()
+    hb = Heartbeat(settings.heartbeat_file)
+    stale = (timedelta(minutes=ctx.args.max_age_minutes) if ctx.args.max_age_minutes
+             else settings.heartbeat_stale_after)
+    status = hb.check(stale)
+    _print(ctx.out, status.message)
+    return 0 if status.ok else 1
+
+
+def _handle_restore(ctx: _CliContext) -> int:
+    ctx.load_settings()
+    try:
+        written = backup_mod.restore_backup(ctx.args.archive, ctx.args.target, overwrite=ctx.args.overwrite)
+    except Exception as exc:
+        _print(ctx.out, f"restore failed: {exc}")
+        return 1
+    _print(ctx.out, f"restored {len(written)} files into {ctx.args.target}")
+    return 0
+
+
+def _handle_report(ctx: _CliContext) -> int:
+    trading = ctx.args.refresh is not None
+    settings = ctx.load_settings(validate_secrets=trading)
+    if not trading and settings.paths.state_db.exists():
+        # Pure read path: never writes state, so it works on read-only mounts.
+        store = StateStore(settings.paths.state_db, read_only=True)
+        path = write_dashboard(settings, store, ctx.args.output)
+        _print(ctx.out, f"dashboard written to {path}")
+        return 0
+    rt = ctx.open_runtime(settings, trading=trading)
+    if ctx.args.refresh:
+        rt.orchestrator.report(ctx.args.refresh)
+    path = write_dashboard(settings, rt.store, ctx.args.output)
+    _print(ctx.out, f"dashboard written to {path}")
+    return 0
+
+
+def _handle_run_daily(ctx: _CliContext) -> int:
+    rt = ctx.open_runtime(ctx.load_settings(validate_secrets=True), trading=True)
+    return _outcome(ctx.out, rt.orchestrator.run_daily(
+        ctx.args.market, session_date=ctx.args.date, if_due=ctx.args.if_due,
+        force=ctx.args.force, dry_run=ctx.args.dry_run))
+
+
+def _handle_reconcile(ctx: _CliContext) -> int:
+    rt = ctx.open_runtime(ctx.load_settings(validate_secrets=True), trading=True)
+    return _outcome(ctx.out, rt.orchestrator.reconcile(ctx.args.market, session_date=ctx.args.date))
+
+
+def _handle_status(ctx: _CliContext) -> int:
+    return cmd_status(ctx.open_runtime(ctx.load_settings()), ctx.args, ctx.out)
+
+
+def _handle_schedule(ctx: _CliContext) -> int:
+    return cmd_schedule(ctx.open_runtime(ctx.load_settings()), ctx.out)
+
+
+def _handle_backup(ctx: _CliContext) -> int:
+    return cmd_backup(ctx.open_runtime(ctx.load_settings()), ctx.args, ctx.out)
+
+
+def _handle_maintenance(ctx: _CliContext) -> int:
+    return cmd_maintenance(ctx.open_runtime(ctx.load_settings()), ctx.args, ctx.out)
+
+
+def _handle_scheduler(ctx: _CliContext) -> int:
+    settings = ctx.load_settings(validate_secrets=True)
+    rt = ctx.open_runtime(settings, trading=True)
+    sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, sched.stop)
+        except (ValueError, OSError):  # not main thread / unsupported
+            pass
+    log.info("scheduler starting", extra={"markets": [m.value for m in settings.markets]})
+    if ctx.args.once:
+        # One OS-timer tick: exit with the worst outcome so Task Scheduler's "Last Run Result"
+        # (and run-task.ps1's log) shows failed (1) / blocked (2) runs, not just "0".
+        outcomes = sched.tick()
+        return max([o.exit_code for o in outcomes] + [1 if sched.tick_errors else 0])
+    sched.run_forever()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
          factory: ComponentsFactory | None = None, clock: Callable[[], datetime] | None = None,
          environ: dict[str, str] | None = None) -> int:
     out = stdout or sys.stdout
     args = build_parser().parse_args(argv)
-    if args.command == "secrets":
-        # Needs no configuration: works in a bare shell, never echoes or logs values, writes no files.
-        return cmd_secrets(args, out, environ)
-    overrides = {"logging": {"level": args.log_level}} if args.log_level else None
-    # Only commands that trade/contact brokers need secrets and live authorisation; read-only and
-    # emergency commands (kill-switch, status, health, report, backup) must work in a bare shell.
-    trading = args.command in TRADING_COMMANDS or (args.command == "report" and args.refresh is not None)
+    handler: Callable[[_CliContext], int] = args.handler
+    ctx = _CliContext(args=args, out=out, factory=factory, clock=clock, environ=environ)
     try:
-        settings = load_settings(args.env, config_file=args.config, environ=environ, overrides=overrides,
-                                 validate_secrets=trading or (args.command == "config" and args.action == "validate"))
+        return handler(ctx)
     except ConfigError as exc:
         _print(out, f"configuration error: {exc}")
         return EXIT_CONFIG
-
-    if args.command == "kill-switch":
-        return cmd_kill_switch(settings, args, out, environ)
-    if args.command == "review-actions":
-        return cmd_review_actions(settings, args, out)
-    if args.command == "ui":
-        # Read-only: never builds the runtime (which creates directories/databases) and never trades.
-        from trading_system.ui.server import serve
-
-        if not 1 <= args.port <= 65535 or args.refresh_seconds < 5:
-            _print(out, "configuration error: --port must be 1-65535 and --refresh-seconds >= 5")
-            return EXIT_CONFIG
-        return serve(settings, out, port=args.port, open_browser=not args.no_browser,
-                     research_dir=args.research_dir, refresh_seconds=args.refresh_seconds)
-    if args.command == "config":
-        if args.action == "show":
-            _print(out, json.dumps({"environment": settings.environment, "sources": list(settings.sources),
-                                    "config": settings.redacted()}, indent=2, default=str))
-        else:
-            _print(out, f"configuration OK ({settings.environment}); sources: {', '.join(settings.sources)}")
-        return 0
-    if args.command == "health":
-        hb = Heartbeat(settings.heartbeat_file)
-        stale = timedelta(minutes=args.max_age_minutes) if args.max_age_minutes else settings.heartbeat_stale_after
-        status = hb.check(stale)
-        _print(out, status.message)
-        return 0 if status.ok else 1
-    if args.command == "restore":
-        try:
-            written = backup_mod.restore_backup(args.archive, args.target, overwrite=args.overwrite)
-        except Exception as exc:
-            _print(out, f"restore failed: {exc}")
-            return 1
-        _print(out, f"restored {len(written)} files into {args.target}")
-        return 0
-    if args.command == "report" and args.refresh is None and settings.paths.state_db.exists():
-        # Pure read path: never writes state, so it works on read-only mounts.
-        store = StateStore(settings.paths.state_db, read_only=True)
-        path = write_dashboard(settings, store, args.output)
-        _print(out, f"dashboard written to {path}")
-        return 0
-
-    s = settings.logging
-    secrets = settings.secret_provider(environ)
-    for name in (settings.notifications.email.password_secret, settings.notifications.webhook.url_secret):
-        secrets.get(name)
-    configure_logging(level=s.level, json_format=s.json, console=s.console,
-                      log_file=settings.paths.log_dir / s.file_name, max_bytes=s.max_bytes,
-                      backup_count=s.backup_count, secrets=secrets.resolved_values())
-    needs_components = trading
-    if needs_components and factory is None and not getattr(args, "demo", False) \
-            and not settings.components_factory:
-        _print(out, "configuration error: pipeline.components_factory is not configured; set it in your config "
-                    "file (or TS__PIPELINE__COMPONENTS_FACTORY) or pass --demo for a paper smoke test")
-        return EXIT_CONFIG
-    try:
-        rt = build_runtime(settings, demo=getattr(args, "demo", False), factory=factory, clock=clock,
-                           environ=environ, strict_notifiers=trading)
-    except ConfigError as exc:
-        _print(out, f"configuration error: {exc}")
-        return EXIT_CONFIG
-
-    try:
-        if args.command == "run-daily":
-            return _outcome(out, rt.orchestrator.run_daily(args.market, session_date=args.date, if_due=args.if_due,
-                                                           force=args.force, dry_run=args.dry_run))
-        if args.command == "reconcile":
-            return _outcome(out, rt.orchestrator.reconcile(args.market, session_date=args.date))
-        if args.command == "report":
-            if args.refresh:
-                rt.orchestrator.report(args.refresh)
-            path = write_dashboard(settings, rt.store, args.output)
-            _print(out, f"dashboard written to {path}")
-            return 0
-        if args.command == "status":
-            return cmd_status(rt, args, out)
-        if args.command == "schedule":
-            return cmd_schedule(rt, out)
-        if args.command == "backup":
-            return cmd_backup(rt, args, out)
-        if args.command == "maintenance":
-            return cmd_maintenance(rt, args, out)
-        if args.command == "scheduler":
-            sched = Scheduler(rt.orchestrator, poll_seconds=settings.scheduler_poll_seconds)
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                try:
-                    signal.signal(sig, sched.stop)
-                except (ValueError, OSError):  # not main thread / unsupported
-                    pass
-            log.info("scheduler starting", extra={"markets": [m.value for m in settings.markets]})
-            if args.once:
-                # One OS-timer tick: exit with the worst outcome so Task Scheduler's "Last Run Result"
-                # (and run-task.ps1's log) shows failed (1) / blocked (2) runs, not just "0".
-                outcomes = sched.tick()
-                return max([o.exit_code for o in outcomes] + [1 if sched.tick_errors else 0])
-            sched.run_forever()
-            return 0
-    except ConfigError as exc:
-        _print(out, f"configuration error: {exc}")
-        return EXIT_CONFIG
-    _print(out, f"unknown command {args.command}")  # pragma: no cover
-    return EXIT_CONFIG

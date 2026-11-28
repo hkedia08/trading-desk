@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from trading_system.core.layout import StateLayout
 from trading_system.core.models import Market
 from trading_system.data.symbol_changes import ListingSnapshot, ListingStore, SymbolChangeFeed, atomic_write_json
 from trading_system.data.universe import (
@@ -92,7 +93,7 @@ def delisting_evidence(state_dir: Path, market: Market, symbol: str) -> dict[str
 def refresh_market(state_dir: Path, market: Market, *, now: datetime, http: Any,
                    held: Iterable[str]) -> tuple[dict[str, Any], list[tuple[str, str, str, dict[str, Any]]]]:
     """Fetch, snapshot and diff one market. Returns ``(summary, alerts)``."""
-    directory = Path(state_dir) / "universe" / market.value
+    directory = StateLayout(state_dir).universe_dir(market)
     store = ListingStore(directory)
     previous = store.latest()
     texts, docs = fetch_listing_documents(http, market)
