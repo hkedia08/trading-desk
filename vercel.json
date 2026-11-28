@@ -1,9 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "fastapi",
-  "functions": {
-    "api/index.py": {
-      "excludeFiles": "{tests/**,docs/**,deploy/**,scripts/**,var/**,.github/**}"
+  "services": {
+    "trading-desk-demo": {
+      "root": ".",
+      "entrypoint": "api/index.py"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "type": "service",
+        "service": "trading-desk-demo"
+      }
+    }
+  ]
 }

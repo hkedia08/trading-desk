@@ -41,3 +41,4 @@ id_ed25519
 
 # Ops runtime state (ledgers, logs, reports, backups) - back up with 'python -m trading_system backup'
 /var/
+.vercel
