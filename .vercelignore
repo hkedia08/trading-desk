@@ -1,0 +1,10 @@
+.venv/
+var/
+tests/
+docs/
+deploy/
+scripts/
+.github/
+dist-demo/
+__pycache__/
+*.pyc
