@@ -88,7 +88,7 @@
 </div>
 {%- set hb = chrome.health -%}
 <div class="tb-cell" title="{{ hb.message }}">
-  <span class="light">{{ lamp("ok" if hb.ok else "warn") }}Heartbeat <small>{{ hb.data.last_tick|ago if hb.data and hb.data.last_tick else ("ok" if hb.ok else "stale/missing") }}</small></span>
+  <span class="light">{{ lamp("ok" if hb.ok else "warn") }}Heartbeat <small>{{ hb.ago or (hb.data.last_tick|ago if hb.data and hb.data.last_tick else ("ok" if hb.ok else "stale/missing")) }}</small></span>
 </div>
 {%- for m, nr in (chrome.next_runs or {}).items() %}
 <div class="tb-cell clock" title="next {{ m }} run ({{ nr.source }}){% if nr.session_date %} for session {{ nr.session_date }}{% endif %}">

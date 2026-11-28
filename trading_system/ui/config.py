@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +53,9 @@ class UiConfig:
     heartbeat_stale_after: timedelta = timedelta(minutes=30)
     refresh_seconds: int = 60
     settings: Any = None  # ops Settings, used for exchange-calendar based next-run times
+    state_label: str | None = None
+    research_label: str | None = None
+    snapshot_at: datetime | None = None
 
     @classmethod
     def from_settings(cls, settings: Any, *, research_dir: Path | None = None, refresh_seconds: int = 60) -> UiConfig:

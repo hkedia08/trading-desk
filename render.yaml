@@ -1,0 +1,15 @@
+# Render free-tier Web Service blueprint for the read-only Trading Desk synthetic demo.
+# Connect this repository on https://dashboard.render.com/select-repo?type=blueprint
+# to deploy a live HTTPS demo in ~3 minutes with zero secrets or external dependencies.
+
+services:
+  - type: web
+    name: trading-desk-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/demo/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: TS_DEMO_PUBLIC
+        value: "1"

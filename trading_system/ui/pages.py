@@ -76,8 +76,10 @@ class Pages:
                 "next_runs": self.prod.next_runs(issues, hb), "sessions": self.prod.market_sessions(),
                 "environment": self.cfg.environment,
                 "mode": self.cfg.mode, "markets": list(self.cfg.markets), "now": self.prod.now().isoformat(),
-                "refresh_seconds": self.cfg.refresh_seconds, "state_dir": str(self.cfg.state_dir),
-                "research_dir": str(self.cfg.research_dir) if self.cfg.research_dir.is_dir() else "—"}
+                "refresh_seconds": self.cfg.refresh_seconds,
+                "state_dir": self.cfg.state_label or str(self.cfg.state_dir),
+                "research_dir": self.cfg.research_label
+                or (str(self.cfg.research_dir) if self.cfg.research_dir.is_dir() else "—")}
 
     # ------------------------------------------------------------------ shared pieces
 
@@ -168,7 +170,7 @@ class Pages:
             s["concentration"] = self.concentration(s["positions"])
             s["freshness"] = self.prod.freshness(issues, m, s, next_runs.get(m))
             s["last_run"] = next((r for r in runs if r["market"] == m and r["kind"] == "daily"), None)
-            today = fmt.fmt_day_iso(self.prod.now())
+            today = fmt.fmt_day_iso(self.cfg.snapshot_at or self.prod.now())
             s["filled_today"] = sum(1 for o in s["orders"] if o["status"] == "FILLED"
                                     and fmt.fmt_day_iso(o["updated_at"]) == today)
             s["order_count"] = len(s["orders"])
@@ -430,7 +432,7 @@ class Pages:
         sod = num(risk.get("sod_equity"))
         day_loss = (equity / sod - 1) if sod and equity else 0.0
         loss_limit: float = num(port.get("daily_loss_limit_pct"), 0.03) or 0.03
-        today = fmt.fmt_day_iso(self.prod.now())
+        today = fmt.fmt_day_iso(self.cfg.snapshot_at or self.prod.now())
         orders_today = sum(1 for o in acct["orders"] if fmt.fmt_day_iso(o["order_created_at"]) == today)
         breached = risk.get("loss_breached_day")
         rows: list[dict[str, Any]] = [

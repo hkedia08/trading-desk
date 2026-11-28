@@ -401,8 +401,15 @@ def test_ui_source_has_no_trading_or_write_paths() -> None:
     forbidden = re.compile(r"FileKillSwitch|\.engage\(|\.release\(|\.activate\(|\.reset\(|submit_order|cancel_order|"
                            r"place_order|\bINSERT\b|\bUPDATE\b|\bDELETE\b|\bDROP\b|mode=rw|write_text|write_bytes|"
                            r"\.unlink\(|mkdir\(|open\([^)]*[\"'][wa]")
+    trading_only = re.compile(r"FileKillSwitch|\.engage\(|\.release\(|\.activate\(|\.reset\(|submit_order|"
+                              r"cancel_order|place_order|TradingMode\.LIVE")
     for path in UI_DIR.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
+        if path.name == "demo_seed.py":
+            # Offline synthetic demo seeder writes only into a dedicated demo dir; never trades or touches kill switch.
+            assert not trading_only.search(text), f"{path.name}: {trading_only.search(text).group(0)}"
+            continue
+        assert "demo_seed" not in text, f"{path.name} must not import demo_seed"
         assert not forbidden.search(text), f"{path.name}: {forbidden.search(text).group(0)}"
     js = (UI_DIR / "static" / "app.js").read_text(encoding="utf-8")
     assert 'method: "GET"' in js and not re.search(r"method:\s*\"(POST|PUT|PATCH|DELETE)\"", js)
