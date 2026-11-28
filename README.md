@@ -4,8 +4,9 @@ This repository contains **`trading_system/` — a production-grade, paper-first
 U.S. equities/ETFs: free market data with quality gates, verified exchange calendars, ports of the
 frozen research strategies, an order management system, a risk engine with a single kill switch,
 a local paper broker, scheduling, alerts and a
-dashboard. Architecture, safety model, readiness checklist and compliance notes:
-**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+dashboard. Start with **[docs/DESIGN.md](docs/DESIGN.md)** for the full product & system design
+story and architecture diagrams; see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the
+concise subsystem reference, safety model, readiness checklist and compliance notes.
 
 The research (scans, backtests, the *frozen* forward paper ledgers and the early one-off index
 studies) lives in a **separate local repository**, `../trading-research`, with its own venv and CI
@@ -178,7 +179,7 @@ python -m pytest -m "not slow" -q   # fast inner loop: skips the end-to-end sess
 # Research (paper-only, separate repository)
 
 All research moved on 15 November 2026 (history preserved) to `../trading-research`:
-`honest-test/` (studies, backtests and the three frozen forward paper tests: India V2, U.S. V2, India V4),
-`all-index-month/`, the root one-off scripts/data (`demo.py`, `check_nifty_*.py`, ...) and the parity tests
-that compare `trading_system/strategies` with the frozen research runners. Its README documents the layout,
+`honest-test/` (studies, backtests, survivorship analyses, and the four frozen forward paper tests:
+India V2, U.S. V2, India V4, and India LV) and the parity tests that compare
+`trading_system/strategies` with the frozen research runners. Its README documents the layout,
 the forward-runner commands and its CI. The session automation runs the forward runners from there.
