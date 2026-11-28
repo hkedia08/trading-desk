@@ -379,7 +379,13 @@
       var chart = window.echarts.init(div, null, { renderer: "canvas" });
       chart.setOption(opt);
       if (spec.type === "timeline") {
-        chart.on("click", function (p) { if (p.data && p.data.r && p.data.r.run_id) window.location.href = "/runs?run=" + encodeURIComponent(p.data.r.run_id); });
+        chart.on("click", function (p) {
+          if (p.data && p.data.r && p.data.r.run_id) {
+            var runsTab = document.querySelector('.tab[data-hotkey="6"]');
+            var base = (runsTab && runsTab.getAttribute("href")) || "/runs";
+            window.location.href = base + (base.indexOf("?") >= 0 ? "&" : "?") + "run=" + encodeURIComponent(p.data.r.run_id);
+          }
+        });
       }
       charts.push(chart);
     });
@@ -449,6 +455,7 @@
   }
 
   // ------------------------------------------------------------------ refresh (GET only)
+  function isStaticDemo() { return document.body && document.body.getAttribute("data-static-demo") === "1"; }
   function setRefreshLabel(text, cls) {
     var box = document.getElementById("refresh-state"), label = document.getElementById("refresh-label");
     if (!box || !label) return;
@@ -475,6 +482,7 @@
     });
   }
   function refresh() {
+    if (isStaticDemo()) { tick(); renderCharts(); setRefreshLabel("Static snapshot", "paused"); return; }
     if (state.loading) return;
     state.loading = true;
     setRefreshLabel("Refreshing…", "loading");
@@ -503,6 +511,7 @@
   }
   function schedule() {
     clearTimeout(state.timer);
+    if (isStaticDemo()) { setRefreshLabel("Static snapshot", "paused"); return; }
     if (state.paused) { setRefreshLabel("Auto-refresh paused", "paused"); return; }
     var secs = parseInt(document.body.getAttribute("data-refresh"), 10) || 60;
     state.timer = setTimeout(function () { if (document.hidden) { state.pendingWhileHidden = true; return; } refresh(); }, secs * 1000);
@@ -514,6 +523,7 @@
   // ------------------------------------------------------------------ toggles & keyboard
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* ignore */ } }
   function setPaused(p) {
+    if (isStaticDemo()) { state.paused = true; setRefreshLabel("Static snapshot", "paused"); return; }
     state.paused = p;
     store("ts-paused", p ? "1" : "0");
     var btn = document.getElementById("refresh-toggle");
