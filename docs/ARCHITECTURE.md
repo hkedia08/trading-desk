@@ -3,7 +3,8 @@
 A paper-first, production-grade personal trading system for Indian (NSE) and U.S. equities/ETFs.
 It runs the frozen research strategies as **separate paper accounts** (the research forward ledgers
 in the separate research repository are never touched), with real free market data, a risk engine, an order management
-system, a local paper broker, scheduling, alerting and dashboards.
+system, a local paper broker, scheduling, alerting and dashboards. For the narrative product & system
+design walkthrough, trade-offs and detailed diagrams, see **[docs/DESIGN.md](DESIGN.md)**.
 
 > **Paper only.** LIVE trading is not wired in this build: no packaged configuration or factory path
 > creates a live broker, risk configs exclude the `LIVE` mode, and every live path needs explicit,
@@ -119,7 +120,7 @@ Per environment, state lives under `var/<env>/state/`:
 * **Risk limits (packaged, per market):** long-only, no leverage (gross ≤ 100%), ≤ 10% per stock,
   ≤ 40% per ETF (cash-equivalent LIQUIDBEES/BIL up to 100%; NIFTYBEES index sleeve ≤ 55%, SPY up to 100%), daily loss
   3% → no new buys that day, drawdown de-risking (10% → gross 70%, 15% → 40%, 25% → kill switch),
-  orders/day (IN 120, US 120), turnover, MOO timing windows, max positions (IN 90, US 60), stale-order and stale-snapshot checks,
+  orders/day (IN 150, US 120), turnover, MOO timing windows, max positions (IN 130, US 60), stale-order and stale-snapshot checks,
   durable audited state. Files: `trading_system/app/config/risk_in.toml`, `risk_us.toml`.
 * **Data quality fails closed.** Required instruments (benchmark, all sleeve ETFs, every holding) must
   pass the quality engine and be current; otherwise the run is `blocked` and no orders are planned.
