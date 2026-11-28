@@ -29,7 +29,7 @@ ledger contents and strategy versions in the research repository (`../trading-re
 | `trading_system/ui` | Read-only local web dashboard (`python -m trading_system ui`, 127.0.0.1, GET-only, `mode=ro` SQLite) | [ui.md](ui.md) |
 | `trading_system/app` | **Integration**: `components_factory` wiring everything per market; packaged app/risk configs; maintenance jobs | this file |
 | `trading_system/live_guard.py` | The single LIVE confirmation secret (`TS_LIVE_CONFIRM`) | — |
-| research repository (`C:\Users\harshkedia\Downloads\trading-research`) | Research, backtests and the **frozen** forward paper ledgers in its `honest-test/`; separate Git repo and venv; production never imports it (the dashboard reads `[paths] research_dir`, backups include `paths.backup_extra`) | its `README.md` |
+| research repository (`../trading-research`) | Research, backtests and the **frozen** forward paper ledgers in its `honest-test/`; separate Git repo and venv; production never imports it (the dashboard reads `[paths] research_dir`, backups include `paths.backup_extra`) | its `README.md` |
 
 ## System diagram
 

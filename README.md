@@ -8,7 +8,7 @@ dashboard. Architecture, safety model, readiness checklist and compliance notes:
 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 The research (scans, backtests, the *frozen* forward paper ledgers and the early one-off index
-studies) lives in a **separate local repository**, `C:\Users\harshkedia\Downloads\trading-research`, with its own venv and CI
+studies) lives in a **separate local repository**, `../trading-research`, with its own venv and CI
 (see its `README.md`). Production never imports it and never modifies it; it runs its own separate paper
 accounts. The dashboard shows the research forward tests read-only from `[paths] research_dir` and the daily
 backup includes their ledgers (`paths.backup_extra`).
@@ -177,7 +177,7 @@ python -m pytest -m "not slow" -q   # fast inner loop: skips the end-to-end sess
 
 # Research (paper-only, separate repository)
 
-All research moved on 15 November 2026 (history preserved) to `C:\Users\harshkedia\Downloads\trading-research`:
+All research moved on 15 November 2026 (history preserved) to `../trading-research`:
 `honest-test/` (studies, backtests and the three frozen forward paper tests: India V2, U.S. V2, India V4),
 `all-index-month/`, the root one-off scripts/data (`demo.py`, `check_nifty_*.py`, ...) and the parity tests
 that compare `trading_system/strategies` with the frozen research runners. Its README documents the layout,
