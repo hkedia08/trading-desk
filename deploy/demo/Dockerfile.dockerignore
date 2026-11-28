@@ -1,0 +1,21 @@
+# Build-context filter for deploy/demo/Dockerfile (BuildKit: "<Dockerfile>.dockerignore").
+# Allow-list only the files needed to build and pre-seed the read-only synthetic demo image.
+
+*
+
+!pyproject.toml
+!README.md
+!LICENSE
+!requirements.lock
+!trading_system/
+
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.sqlite
+**/*.sqlite-*
+**/.env
+**/.env.*
+**/var

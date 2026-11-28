@@ -179,6 +179,19 @@ def build_parser() -> argparse.ArgumentParser:
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
     ui.set_defaults(handler=_handle_ui)
 
+    dm = sub.add_parser("demo",
+                        help="instant offline synthetic demo dashboard (never touches var/paper; needs [ui])")
+    dm.add_argument("--port", type=int, default=None,
+                    help=f"port to listen on (default {DEFAULT_PORT}; honors $PORT with --public-demo)")
+    dm.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    dm.add_argument("--dir", dest="demo_dir", type=Path, default=None,
+                    help="directory for synthetic demo state (default: <TS_HOME>/var/demo)")
+    dm.add_argument("--reset", action="store_true", help="re-seed the demo directory cleanly from scratch")
+    dm.add_argument("--public-demo", action="store_true",
+                    help="bind 0.0.0.0 with proxy headers for hosted read-only demos (or set TS_DEMO_PUBLIC=1)")
+    dm.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
+    dm.set_defaults(handler=_handle_demo)
+
     from trading_system.secrets import SECRETS
 
     se = sub.add_parser("secrets", help="optional data-source keys in the OS keyring (values are never shown)")
@@ -505,6 +518,69 @@ def _handle_ui(ctx: _CliContext) -> int:
         return EXIT_CONFIG
     return serve(settings, ctx.out, port=ctx.args.port, open_browser=not ctx.args.no_browser,
                  research_dir=ctx.args.research_dir, refresh_seconds=ctx.args.refresh_seconds)
+
+
+def _handle_demo(ctx: _CliContext) -> int:
+    # Offline synthetic demo: seeds a dedicated demo folder (never var/paper) and starts the read-only UI.
+    from trading_system.ui.config import UiConfig
+    from trading_system.ui.demo_seed import seed_demo_state
+    from trading_system.ui.server import serve_demo
+
+    settings = ctx.load_settings()
+    env_map = ctx.environ if ctx.environ is not None else os.environ
+    public_demo = bool(ctx.args.public_demo) or (
+        env_map.get("TS_DEMO_PUBLIC", "").strip().lower() in ("1", "true", "yes")
+    )
+    if ctx.args.port is not None:
+        port = ctx.args.port
+    elif public_demo and env_map.get("PORT", "").strip():
+        try:
+            port = int(env_map["PORT"].strip())
+        except ValueError:
+            _print(ctx.out, f"configuration error: invalid PORT={env_map['PORT']!r}")
+            return EXIT_CONFIG
+    else:
+        port = DEFAULT_PORT
+    if not 1 <= port <= 65535 or ctx.args.refresh_seconds < 5:
+        _print(ctx.out, "configuration error: --port must be 1-65535 and --refresh-seconds >= 5")
+        return EXIT_CONFIG
+
+    demo_dir = ctx.args.demo_dir if ctx.args.demo_dir is not None else (settings.paths.home / "var" / "demo")
+    try:
+        demo = seed_demo_state(demo_dir, force=bool(ctx.args.reset), now=ctx.clock() if ctx.clock else None)
+    except ValueError as exc:
+        _print(ctx.out, f"configuration error: {exc}")
+        return EXIT_CONFIG
+
+    allowed_hosts: list[str] | None = None
+    if public_demo:
+        raw_hosts = env_map.get("TS_ALLOWED_HOSTS", "").strip()
+        allowed_hosts = [h.strip() for h in raw_hosts.split(",") if h.strip()] if raw_hosts else ["*"]
+
+    cfg = UiConfig(
+        environment="demo",
+        mode="PAPER",
+        state_dir=demo.state_dir,
+        report_dir=demo.report_dir,
+        research_dir=demo.research_dir,
+        markets=tuple(m.value for m in settings.markets),
+        benchmarks=dict(settings.benchmarks),
+        heartbeat_file=demo.state_dir / "heartbeat.json",
+        heartbeat_stale_after=settings.heartbeat_stale_after,
+        refresh_seconds=ctx.args.refresh_seconds,
+        settings=settings,
+        state_label="synthetic demo",
+        research_label="synthetic demo",
+        snapshot_at=demo.snapshot_at,
+    )
+    return serve_demo(
+        cfg,
+        ctx.out,
+        port=port,
+        open_browser=not ctx.args.no_browser,
+        public_demo=public_demo,
+        allowed_hosts=allowed_hosts,
+    )
 
 
 def _handle_config(ctx: _CliContext) -> int:

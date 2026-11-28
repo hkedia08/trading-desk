@@ -192,7 +192,7 @@ def build_account(prod: Any, issues: Issues, market: str) -> dict[str, Any]:
     prices = prod.latest_prices(issues, market, [p["symbol"] for p in positions])
     opened = prod.open_dates(issues, market) if exists and positions else {}
     sector_map = prod.sectors(issues, market) if positions else {}
-    today = date.fromisoformat(fmt.fmt_day_iso(prod.now()))
+    today = date.fromisoformat(fmt.fmt_day_iso(prod.cfg.snapshot_at or prod.now()))
     rows = []
     for p in positions:
         qty = p["quantity"] or 0
@@ -248,7 +248,7 @@ def build_freshness(prod: Any, market: str, acct: dict[str, Any],
         from trading_system.core.models import Market
 
         ec = (getattr(cal, "calendars", None) or {}).get(Market(market))
-        latest = ec.last_completed_session(prod.now()).isoformat() if ec is not None else None
+        latest = ec.last_completed_session(prod.cfg.snapshot_at or prod.now()).isoformat() if ec is not None else None
     except Exception:
         latest = None
     positions = acct.get("positions") or []

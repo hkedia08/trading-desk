@@ -1,0 +1,30 @@
+# One-command local try-out for Trading Desk (read-only synthetic demo):
+#
+#   docker compose -f docker-compose.demo.yml up --build
+#
+# Then open http://localhost:8787/
+# Strictly paper-only, read-only, 100% offline synthetic data.
+
+name: trading-desk-demo
+
+services:
+  demo:
+    build:
+      context: .
+      dockerfile: deploy/demo/Dockerfile
+    image: trading-desk-demo:latest
+    environment:
+      TS_DEMO_PUBLIC: "1"
+      TS_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      PORT: "8787"
+    ports:
+      - "127.0.0.1:8787:8787"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

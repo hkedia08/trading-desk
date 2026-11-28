@@ -24,7 +24,7 @@ RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 
 WORKDIR /src
-COPY pyproject.toml README.md requirements.lock ./
+COPY pyproject.toml README.md LICENSE requirements.lock ./
 COPY trading_system ./trading_system
 
 # Comma-separated optional extras from pyproject.toml (keyring, dashboard, ...). Versions are pinned by the

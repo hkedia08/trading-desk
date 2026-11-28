@@ -73,7 +73,8 @@ class Production:
         path = layout.kill_switch_file
         flag = layout.kill_switch_flag_file
         out: dict[str, Any] = {"active": False, "state": "off", "reason": None, "since": None, "by": None,
-                               "source": None, "flag_present": flag.exists(), "path": str(path)}
+                               "source": None, "flag_present": flag.exists(),
+                               "path": self.cfg.state_label or str(path)}
         if not path.exists():
             out.update(state="not initialised", reason="no kill-switch state file yet (inactive)")
         else:
@@ -100,15 +101,17 @@ class Production:
         path = self.cfg.heartbeat_file or self.cfg.layout.heartbeat_file
         data = read_json(path, issues=issues)
         if not isinstance(data, dict):
-            return {"ok": False, "message": f"no heartbeat at {path}", "data": {}}
+            return {"ok": False, "message": f"no heartbeat at {self.cfg.state_label or path}", "data": {}}
+        ref_now = self.cfg.snapshot_at or self.now()
         ts = fmt.parse_ts(data.get("ts"))
-        age = (self.now() - ts).total_seconds() if ts else None
+        age = (ref_now - ts).total_seconds() if ts else None
         stale = self.cfg.heartbeat_stale_after.total_seconds()
         ok = age is not None and age <= stale and data.get("status") != "failed"
-        msg = ("scheduler heartbeat " + fmt.ago(ts, self.now())) if ts else "heartbeat malformed"
+        ago_text = fmt.ago(ts, ref_now) if ts else None
+        msg = ("scheduler heartbeat " + ago_text) if ago_text else "heartbeat malformed"
         if age is not None and age > stale:
             msg += f" (stale: older than {int(stale // 60)} min)"
-        return {"ok": ok, "message": msg, "age_s": age, "data": data}
+        return {"ok": ok, "message": msg, "age_s": age, "ago": ago_text, "data": data}
 
     def load_calendar(self) -> Any:
         """Build (or return the fresh cached) exchange trading calendar; blocks while another thread builds it."""
