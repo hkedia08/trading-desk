@@ -111,17 +111,17 @@ h5 { font-size: var(--fs-xs); color: var(--muted); margin: 8px 0 4px; text-trans
 .refresh-state.error .dot { background: var(--bad); }
 @keyframes blink { 50% { opacity: .3; } }
 
-.tabs { display: flex; gap: 0; overflow-x: auto; border-top: 1px solid var(--border-soft); padding: 0 6px; }
+.tabs { display: flex; gap: 0; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--border-soft); padding: 0 6px; }
+.tabs::-webkit-scrollbar { display: none; }
 .tab { display: flex; align-items: center; gap: 6px; padding: 6px 14px; font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase;
        color: var(--text-2); border-bottom: 2px solid transparent; white-space: nowrap; }
 .tab:hover { color: var(--text); background: var(--row-hover); }
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: linear-gradient(transparent, rgba(255, 171, 26, .07)); }
 .tab kbd { opacity: .75; }
-.tab-links { margin-left: auto; display: flex; align-items: center; gap: 4px; padding: 0 6px; }
-.tab-ext { padding: 4px 9px; font: 700 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); border: 1px solid transparent; border-radius: 3px; white-space: nowrap; text-decoration: none; }
-.tab-ext:hover { color: var(--text); border-color: var(--border); background: var(--row-hover); }
-.tab-cta { color: var(--accent); border-color: rgba(255, 171, 26, .35); background: rgba(255, 171, 26, .08); }
-.tab-cta:hover { color: var(--text); border-color: var(--accent); background: rgba(255, 171, 26, .18); }
+.ext-chip { height: 24px; padding: 0 8px; display: inline-flex; align-items: center; font: 700 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); border: 1px solid var(--border); border-radius: 3px; white-space: nowrap; text-decoration: none; background: var(--surface-2, transparent); }
+.ext-chip:hover { color: var(--text); border-color: var(--text-2); background: var(--row-hover); }
+.ext-cta { color: var(--accent); border-color: rgba(255, 171, 26, .4); background: rgba(255, 171, 26, .1); }
+.ext-cta:hover { color: var(--text); border-color: var(--accent); background: rgba(255, 171, 26, .2); }
 
 .content { padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
 .foot { padding: 6px 12px 14px; color: var(--muted); font: 10.5px var(--mono); border-top: 1px solid var(--border-soft); display: flex; gap: 14px; flex-wrap: wrap; }
