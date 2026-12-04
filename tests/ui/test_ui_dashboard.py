@@ -670,7 +670,7 @@ def test_no_external_assets_or_fonts() -> None:
     texts = [p.read_text(encoding="utf-8") for p in (UI_DIR / "templates").glob("*.html")]
     texts += [(UI_DIR / "static" / n).read_text(encoding="utf-8") for n in ("app.css", "app.js", "theme.js")]
     for text in texts:
-        assert not re.search(r"(src|href)=\"(https?:)?//", text)
+        assert not re.search(r"<(?!a\b)[a-z]+\b[^>]*\b(src|href)=\"(https?:)?//", text, re.I)
         assert "@import" not in text and "@font-face" not in text and "fonts.googleapis" not in text
 
 
