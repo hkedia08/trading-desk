@@ -30,6 +30,9 @@
     <div class="status-cells" id="status">{{ ui.status_pills(chrome) }}</div>
     <div class="tools">
       <span class="refresh-state" id="refresh-state" title="auto-refresh (GET only)"><span class="dot"></span><span id="refresh-label">Updated {{ chrome.now|ist("%H:%M:%S") }} IST</span></span>
+      <a class="ext-chip" href="https://github.com/hkedia08/trading-desk" target="_blank" rel="noopener noreferrer" title="Open-source MIT repository">GitHub</a>
+      <a class="ext-chip" href="https://hkedia08-tradegate.hf.space/" target="_blank" rel="noopener noreferrer" title="TradeGate: AI Trading Agent Execution Firewall">TradeGate</a>
+      <a class="ext-chip ext-cta" href="mailto:harshkedia600@gmail.com?subject=Trading%20Desk%20Pro%20Setup%20%2F%20Broker%20Adapters&amp;body=Hi%20Harsh%2C%0A%0AI%27m%20interested%20in%20Trading%20Desk%20Pro%20(broker%20adapters%2C%20alerts%2C%20self-hosted%20setup).%0A%0AMarket(s)%20%26%20broker%3A%20" title="Request Pro broker adapters, Telegram alerts, or self-hosted setup (software tooling only)">Pro / Setup</a>
       <button class="icon-btn" id="refresh-toggle" type="button" title="Pause / resume auto-refresh (P)" aria-label="pause auto-refresh">❚❚</button>
       <button class="icon-btn" id="refresh-now" type="button" title="Refresh now (R)" aria-label="refresh now">↻</button>
       <button class="icon-btn" id="density-toggle" type="button" title="Compact / expanded density (D)" aria-label="toggle density">DENS</button>
@@ -41,11 +44,6 @@
     {% for key, href, label, hotkey in NAV %}
     <a class="tab {{ 'active' if key == page }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}</a>
     {% endfor %}
-    <div class="tab-links">
-      <a class="tab-ext" href="https://github.com/hkedia08/trading-desk" target="_blank" rel="noopener noreferrer" title="Open-source MIT repository">GitHub</a>
-      <a class="tab-ext" href="https://hkedia08-tradegate.hf.space/" target="_blank" rel="noopener noreferrer" title="TradeGate: AI Trading Agent Execution Firewall">TradeGate</a>
-      <a class="tab-ext tab-cta" href="mailto:harshkedia600@gmail.com?subject=Trading%20Desk%20Pro%20Setup%20%2F%20Broker%20Adapters&amp;body=Hi%20Harsh%2C%0A%0AI%27m%20interested%20in%20Trading%20Desk%20Pro%20(broker%20adapters%2C%20alerts%2C%20self-hosted%20setup).%0A%0AMarket(s)%20%26%20broker%3A%20" title="Request Pro broker adapters, Telegram alerts, or self-hosted setup (software tooling only)">Pro / Setup</a>
-    </div>
   </nav>
 </header>
 <main id="content" class="content">
