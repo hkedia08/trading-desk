@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Paper Only](https://img.shields.io/badge/mode-PAPER%20ONLY%20%C2%B7%20ZERO%20REAL%20MONEY-f59e0b.svg)](#disclaimer)
 [![Dashboard: Read-Only](https://img.shields.io/badge/dashboard-READ--ONLY%20%C2%B7%20OFFLINE%20ECHARTS-0ea5e9.svg)](docs/ui.md)
-[![Live Demo](https://img.shields.io/badge/live%20demo-Vercel-000000.svg)](https://paper-trading-demo-pink.vercel.app)
+[![Live Demo](https://img.shields.io/badge/live%20demo-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
 
 **Trading Desk** (`trading_system`) is an open-source, paper-first systematic trading and risk workbench for **Indian (NSE)** and **U.S. (NYSE/Nasdaq)** equities and ETFs. It combines fail-closed free market data, verified exchange calendars, crash-safe order management, a latching kill switch, single-file SQLite storage, and a strictly read-only trading-desk UI.
 
@@ -35,7 +35,9 @@ docker compose -f docker-compose.demo.yml up --build
 
 Then open **<http://localhost:8787/>** (runs as a non-root user on a read-only container filesystem).
 
-### Option 3: Hosted read-only demo (Vercel, GitHub/Cloudflare Pages, or Render — no card)
+### Option 3: Hosted read-only demo (Azure Container Apps, Vercel, GitHub/Cloudflare Pages, or Render)
+
+* **Azure Container Apps (live — always-warm, zero cold start):** **[trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)** — built directly from [`deploy/demo/Dockerfile`](deploy/demo/Dockerfile) (`minReplicas=1`, auto-scaling up to `5` replicas).
 
 * **Vercel Hobby (recommended, fast wake-up):** import the repo directly — [`vercel.json`](vercel.json) + [`api/index.py`](api/index.py) boot the native read-only FastAPI demo on cold start.
 * **GitHub Pages / Cloudflare Pages (zero cold start):** export a subpath-safe static bundle with `python scripts/export_static_demo.py --out dist/demo`.
