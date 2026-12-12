@@ -6,6 +6,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>{{ title }} · Trading Desk</title>
+  <meta name="description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Trading Desk">
+  <meta property="og:title" content="{{ og_title or (title ~ ' · Trading Desk') }}">
+  <meta property="og:description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
+  <meta property="og:image" content="{{ og_image or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/static/og-image.svg' }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="{{ og_url or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/' }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ og_title or (title ~ ' · Trading Desk') }}">
+  <meta name="twitter:description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
+  <meta name="twitter:image" content="{{ og_image or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/static/og-image.svg' }}">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/theme.js"></script>
@@ -42,7 +55,7 @@
   </div>
   <nav class="tabs" aria-label="views">
     {% for key, href, label, hotkey in NAV %}
-    <a class="tab {{ 'active' if key == page }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}</a>
+    <a class="tab {{ 'active' if key == page }} {{ 'tab-lab' if key == 'lab' }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}{% if key == 'lab' %}<span class="tab-new">LIVE</span>{% endif %}</a>
     {% endfor %}
   </nav>
 </header>
@@ -72,5 +85,6 @@
 </div>
 <script src="/static/vendor/echarts.min.js"></script>
 <script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

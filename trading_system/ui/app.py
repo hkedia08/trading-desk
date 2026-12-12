@@ -21,6 +21,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.templating import Jinja2Templates
 
 from . import fmt
+from .backtest_lab import (
+    LAB_CACHE,
+    LAB_COUNTERS,
+    LabValidationError,
+    build_tradegate_policy,
+    parse_lab_params,
+    run_backtest,
+)
 from .cache import SnapshotCache
 from .pages import Pages
 from .production import Production, UiConfig
@@ -31,6 +39,7 @@ log = logging.getLogger("trading_system.ui")
 HERE = Path(__file__).parent
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+PUBLIC_DEMO_ORIGIN = "https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io"
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
        "form-action 'self'")
@@ -49,6 +58,7 @@ NAV = [
     ("risk", "/risk", "Risk & Data", "5"),
     ("runs", "/runs", "Runs & Alerts", "6"),
     ("research", "/research", "Research", "7"),
+    ("lab", "/lab", "Backtest Lab", "8"),
 ]
 ORDER_FILTERS = ("market", "strategy", "status", "side", "date_from", "date_to", "q")
 # Query parameters each page reads; the page cache is keyed on these only (others are ignored).
@@ -152,16 +162,20 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         "runs": lambda req, iss: pages.runs(iss, req.query_params.get("run"),
                                             req.query_params.get("severity", "").upper() or None),
         "research": lambda req, iss: pages.research_page(iss),
+        "lab": lambda req, iss: pages.lab_page(iss),
     }
 
     def cached(key: str, request: Request | None, params: tuple[Any, ...], issues: Issues | None) -> dict[str, Any]:
         def compute(iss: Issues) -> dict[str, Any]:
             out = builders[key](request, iss)  # type: ignore[arg-type]  # warm-up pages ignore the request
             out["charts_json"] = _tojson_html(out.get("charts") or {})
+            if key == "lab":
+                out["initial_json"] = _tojson_html(out.get("initial") or {})
+                out["catalog_json"] = _tojson_html(out.get("catalog") or {})
             return out
 
         return page_cache.get((key, params), pages.fingerprint(key), compute, issues,
-                              RESEARCH_TTL_S if key == "research" else PAGE_TTL_S)
+                              RESEARCH_TTL_S if key in ("research", "lab") else PAGE_TTL_S)
 
     def build(key: str, request: Request) -> tuple[dict[str, Any], Issues]:
         issues = Issues()
@@ -191,9 +205,29 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
             t0 = time.perf_counter()
             ctx, issues = build(key, request)
             partial = request.headers.get("x-partial") == "1"
-            ctx.update(request=request, page=key, issues=issues.items, partial=partial,
-                       layout="partial.html" if partial else "base.html",
-                       title=next(t for k, _, t, _ in NAV if k == key))
+            host = (request.url.hostname or "").lower()
+            origin = (PUBLIC_DEMO_ORIGIN if host in ("", "127.0.0.1", "localhost", "testserver")
+                      else f"{request.url.scheme}://{request.url.netloc}")
+            page_title = next(t for k, _, t, _ in NAV if k == key)
+            og_desc = (
+                "Run real NSE & U.S. multi-timeframe backtests in <2s with exact 2026 SEBI India costs, "
+                "500-path Monte Carlo drawdown cones, and 1-click TradeGate policy.yaml export."
+                if key == "lab"
+                else "Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, "
+                "2026 SEBI statutory costs, Monte Carlo cones, and paper-only risk controls."
+            )
+            ctx.update(
+                request=request,
+                page=key,
+                issues=issues.items,
+                partial=partial,
+                layout="partial.html" if partial else "base.html",
+                title=page_title,
+                og_title=f"{page_title} · Trading Desk — NSE & U.S. Quant Workbench",
+                og_description=og_desc,
+                og_image=f"{origin}/static/og-image.svg",
+                og_url=f"{origin}{request.url.path}",
+            )
             ctx.setdefault("charts", {})
             ctx.setdefault("charts_json", _tojson_html(ctx["charts"]))
             response = templates.TemplateResponse(request, f"{key}.html", ctx)
@@ -206,18 +240,79 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     for key, path, _, _ in NAV:
         app.add_api_route(path, page(key), methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
 
+    @app.get("/api/lab/run")
+    def api_lab_run(request: Request) -> Response:
+        """Stateless in-memory backtest simulation (GET-only, zero SQLite/disk mutation)."""
+        try:
+            params = parse_lab_params(request.query_params)
+            result = run_backtest(params)
+        except LabValidationError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        except Exception as exc:
+            log.exception("backtest lab run failed")
+            return JSONResponse({"ok": False, "error": f"Simulation error: {exc.__class__.__name__}: {exc}"},
+                                status_code=500)
+        return Response(to_json(_finite(result)), media_type="application/json")
+
+    @app.get("/api/lab/tradegate-policy")
+    def api_lab_tradegate_policy(request: Request) -> Response:
+        """Generate a calibrated TradeGate policy.yaml from backtest risk metrics (stateless GET)."""
+        qp = request.query_params
+        fmt_mode = (qp.get("format") or "yaml").strip().lower()
+        try:
+            if "mc_p95_drawdown_pct" in qp and "annual_vol_pct" in qp:
+                pol = build_tradegate_policy(
+                    symbol=qp.get("symbol") or "RELIANCE.NS",
+                    market=qp.get("market") or "AUTO",
+                    strategy=qp.get("strategy") or "mtf_regime_momentum",
+                    capital=float(qp.get("capital") or 1_000_000),
+                    position_size_pct=float(qp.get("position_size_pct") or 95.0),
+                    stop_loss_pct=float(qp.get("stop_loss_pct") or 8.0),
+                    annual_vol_pct=float(qp.get("annual_vol_pct") or 20.0),
+                    max_drawdown_pct=float(qp.get("max_drawdown_pct") or -12.0),
+                    mc_p95_drawdown_pct=float(qp.get("mc_p95_drawdown_pct") or -16.0),
+                    cost_mode=qp.get("cost_mode") or "india_delivery",
+                )
+            else:
+                params = parse_lab_params(qp)
+                res = run_backtest(params, counters=None)
+                pol = res["tradegate_policy"]
+        except (LabValidationError, ValueError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        LAB_COUNTERS.inc_policy_export()
+        if fmt_mode == "json":
+            return Response(to_json(_finite({**pol, "ok": True, "stats": LAB_COUNTERS.snapshot()})),
+                            media_type="application/json")
+        return Response(
+            pol["yaml"],
+            media_type="text/yaml; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{pol["filename"]}"'},
+        )
+
+    @app.get("/api/lab/stats")
+    def api_lab_stats() -> dict[str, Any]:
+        return {
+            "ok": True,
+            "read_only": True,
+            **LAB_COUNTERS.snapshot(),
+            "cache_entries": LAB_CACHE.size(),
+        }
+
     @app.get("/api/{key}")
     def api(key: str, request: Request) -> Response:
         if key not in builders:
             return JSONResponse({"error": f"unknown page {key!r}", "pages": list(builders)}, status_code=404)
         ctx, issues = build(key, request)
-        for k in ("request", "charts_json", "chrome_json", "_timing"):
+        for k in ("request", "charts_json", "chrome_json", "initial_json", "catalog_json", "_timing"):
             ctx.pop(k, None)
         ctx["issues"] = issues.items
         return Response(to_json(_finite(ctx)), media_type="application/json")
 
     @app.get("/healthz")
-    def healthz() -> dict[str, Any]:
+    def healthz(response: Response) -> dict[str, Any]:
+        stats = LAB_COUNTERS.snapshot()
+        response.headers["X-Lab-Backtests-Run"] = str(stats["lab_backtests_run"])
+        response.headers["X-Policy-Exports"] = str(stats["policy_exports"])
         return {"ok": True, "app": "trading-system-dashboard", "read_only": True, "environment": cfg.environment}
 
     if warm:

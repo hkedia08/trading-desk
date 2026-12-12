@@ -511,6 +511,10 @@
   }
   function schedule() {
     clearTimeout(state.timer);
+    if (document.body && document.body.getAttribute("data-page") === "lab") {
+      setRefreshLabel(isStaticDemo() ? "Static snapshot" : "Interactive Lab · On-Demand", "paused");
+      return;
+    }
     if (isStaticDemo()) { setRefreshLabel("Static snapshot", "paused"); return; }
     if (state.paused) { setRefreshLabel("Auto-refresh paused", "paused"); return; }
     var secs = parseInt(document.body.getAttribute("data-refresh"), 10) || 60;

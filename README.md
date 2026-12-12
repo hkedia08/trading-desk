@@ -6,11 +6,49 @@
 [![Dashboard: Read-Only](https://img.shields.io/badge/dashboard-READ--ONLY%20%C2%B7%20OFFLINE%20ECHARTS-0ea5e9.svg)](docs/ui.md)
 [![Live Demo](https://img.shields.io/badge/live%20demo-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
 
-**Trading Desk** (`trading_system`) is an open-source, paper-first systematic trading and risk workbench for **Indian (NSE)** and **U.S. (NYSE/Nasdaq)** equities and ETFs. It combines fail-closed free market data, verified exchange calendars, crash-safe order management, a latching kill switch, single-file SQLite storage, and a strictly read-only trading-desk UI.
+**Trading Desk** (`trading_system`) is an **Open-Source NSE & U.S. Systematic Quant Workbench** — combining an **Interactive Backtest Lab** (real NSE/U.S. tickers, exact 2026 SEBI statutory cost drag, 500-path Monte Carlo drawdown cones, and 1-click TradeGate `policy.yaml` export) with a full paper-first trading desk: fail-closed free market data, verified exchange calendars, crash-safe OMS, a latching kill switch, single-file SQLite storage, and a strictly read-only web console.
 
-> **Strictly paper-only.** No live broker is wired (`LIVE` is disabled at configuration, risk, and factory layers). Nothing here is investment, tax, or legal advice — see [Disclaimer](#disclaimer).
+> **Strictly paper-only.** No live broker is wired (`LIVE` is disabled at configuration, risk, and factory layers). The Interactive Backtest Lab runs **100% stateless in-memory simulations** with zero mutation of the SQLite paper ledger. Nothing here is investment, tax, or legal advice — see [Disclaimer](#disclaimer).
 
 ![Trading Desk overview](docs/assets/desk-overview.png)
+
+---
+
+## Interactive Backtest Lab (v3)
+
+Open **`/lab`** directly on the live site (**[Try Backtest Lab Live →](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/lab)**) or locally in 30 seconds — no account, no API key, no paywall:
+
+* **Real Free NSE & U.S. Market Data:** Enter any NSE (`.NS` / `^NSEI` / `NIFTYBEES.NS`) or U.S. (`SPY` / `QQQ` / `NVDA` / `AAPL` / `MSFT`) ticker. Uses a polite 15-minute in-memory TTL cache with a transparent `Live Market Data` vs `Offline Cached Series` badge and strict regex validation (`^[A-Z0-9^.\-]{1,20}$`).
+* **Exact 2026 India NSE Cost Engine vs. U.S. Zero-Commission:** Powered by [`trading_system/broker/costs.py`](trading_system/broker/costs.py) and [`trading_system/reference/rates.toml`](trading_system/reference/rates.toml) — toggle between **India NSE Delivery (CNC)** (0.1% STT buy & sell, 0.015% stamp duty, NSE txn fee, SEBI turnover fee, IPFT, ₹13 CDSL/DP sell charge, 18% GST + slippage), **India NSE Intraday (MIS)**, and **U.S. Equities** ($0 commission + FY2026 SEC Section 31 & FINRA TAF). See **Gross Return vs. Net Return** and exact ₹/$ cost drag side by side.
+* **Multi-Timeframe Strategy Composer (No 5-Condition Cap):** Five zero-lookahead (next-open fill) strategies including **200-DMA Regime + Momentum (Weekly + Macro + Daily MTF)**, **Dual-EMA Trend**, **RSI Mean Reversion**, **Bollinger Breakout**, and **Volatility-Targeted Trend (15% Vol Target)** with tunable windows, stop-loss, take-profit, and position sizing.
+* **Institutional Tearsheet + 500-Path Monte Carlo Drawdown Cones:** Interactive ECharts equity curves (Gross vs. Net vs. Benchmark), underwater drawdowns, block-bootstrap **P5 / P50 / P95 Monte Carlo cones**, calendar monthly returns heatmap, full 12-metric grid (CAGR, Sharpe, Sortino, Calmar, Max DD, MC P95 DD, Win Rate, Profit Factor, Exposure), and **1-Click Tearsheet PNG download**.
+* **Protect with TradeGate (`policy.yaml` Export):** Automatically calibrates a production-ready **TradeGate** execution firewall policy (`sebi-retail-guard` for NSE with `max_orders_per_second: 8`, or `alpaca-pdt-safe` for U.S.) directly from your backtest's volatility and Monte Carlo P95 drawdown.
+
+### Trading Desk + TradeGate Ecosystem Flow
+
+```mermaid
+flowchart LR
+    A["1. Backtest Lab (/lab)<br/>NSE &amp; U.S. Tickers · MTF Strategies"] --> B["2. 2026 Statutory Cost Engine<br/>Gross vs Net · STT/GST/DP · Slippage"]
+    B --> C["3. Monte Carlo Tearsheet<br/>500 Bootstrap Paths · P95 Worst DD"]
+    C --> D["4. Export policy.yaml<br/>sebi-retail-guard / alpaca-pdt-safe"]
+    D --> E["5. TradeGate Execution Firewall<br/>Chaos Arena · Hard Pre-Trade Guardrails"]
+    E --> F["6. Paper Desk OMS + Kill Switch<br/>Crash-Safe SQLite · Read-Only Console"]
+```
+
+---
+
+## How Trading Desk compares
+
+| Capability | **Trading Desk (MIT)** | QuantConnect | NautilusTrader | Streak (Zerodha) | AlgoTest |
+|---|---|---|---|---|---|
+| **Price** | **Free · MIT Open Source** | Freemium / Paid cloud | Open Source (complex Rust/Cython setup) | ₹690–₹1,400+/mo | ₹500–₹3,500+/mo |
+| **Zero-install browser Backtest Lab** | **Yes (<2s, no login)** | Account required | No (local code only) | Paid login required | Paid login required |
+| **2026 India NSE Statutory Costs (STT/Stamp/GST/DP)** | **Built-in (`rates.toml`)** | Custom fee model required | Custom fee model required | Basic brokerage | F&O focused |
+| **Multi-Timeframe Strategies (no 5-condition cap)** | **Yes (Weekly + 200-DMA + Daily)** | Yes (C#/Python) | Yes (Python/Rust) | Capped at 5 conditions | Options legs focused |
+| **500-Path Monte Carlo Drawdown Cones** | **Built-in interactive fan** | Manual research notebook | Manual scripting | No | Limited |
+| **U.S. + India NSE Dual-Market Paper Desk** | **Yes (INR + USD + DST calendars)** | Yes | Yes | India only | India only |
+| **TradeGate `policy.yaml` Execution Guardrail Export** | **1-click auto-calibrated** | No | No | No | No |
+| **Single-File SQLite + Strictly Read-Only Web UI** | **Yes (`GET`-only, `mode=ro`)** | Cloud platform | Headless engine | SaaS | SaaS |
 
 ---
 
@@ -53,7 +91,7 @@ Full 2-minute setup steps for all three options are in [`docs/LAUNCH.md`](docs/L
 |---|---|---|
 | [![Positions view](docs/assets/positions.png)](docs/assets/positions.png) | [![Risk & Data view](docs/assets/risk-data.png)](docs/assets/risk-data.png) | [![Research view](docs/assets/research.png)](docs/assets/research.png) |
 
-Seven keyboard-driven views (`1`–`7`, dark/light `T`, compact/expanded `D`, filter `/`): **Desk**, **Positions**, **Orders & Trades**, **Performance**, **Risk & Data**, **Runs & Alerts**, and **Research** — plus matching read-only JSON endpoints (`/api/*`, `/healthz`).
+Eight keyboard-driven views (`1`–`8`, dark/light `T`, compact/expanded `D`, filter `/`): **Desk**, **Positions**, **Orders & Trades**, **Performance**, **Risk & Data**, **Runs & Alerts**, **Research**, and **Backtest Lab** — plus matching read-only JSON/YAML endpoints (`/api/*`, `/api/lab/run`, `/api/lab/tradegate-policy`, `/api/lab/stats`, `/healthz`).
 
 ---
 

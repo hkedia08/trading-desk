@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Trading Desk — Open-Source NSE &amp; U.S. Systematic Quant Workbench">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#05080f"/>
+      <stop offset="55%" stop-color="#0a1220"/>
+      <stop offset="100%" stop-color="#070c16"/>
+    </linearGradient>
+    <linearGradient id="glowAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffab1a" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#3ec7ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mcBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3ec7ff" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#3ec7ff" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="netFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#20d07a" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#20d07a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="4" fill="#ffab1a"/>
+  <rect x="36" y="36" width="1128" height="558" rx="14" fill="#0b111d" stroke="#1d2b40" stroke-width="1.5"/>
+  <rect x="36" y="36" width="540" height="558" rx="14" fill="url(#glowAmber)" opacity="0.25"/>
+
+  <!-- Top bar -->
+  <text x="76" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#ffab1a" letter-spacing="2.5">◆ TRADING<tspan fill="#edf2f9">DESK</tspan></text>
+  <rect x="320" y="72" width="154" height="30" rx="5" fill="#ffab1a"/>
+  <text x="397" y="92" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="800" fill="#0c111a" letter-spacing="1.2">PAPER · MIT OSS</text>
+  <rect x="488" y="72" width="186" height="30" rx="5" fill="none" stroke="#3ec7ff" stroke-width="1.2"/>
+  <text x="581" y="92" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700" fill="#3ec7ff" letter-spacing="1">NSE INDIA &amp; U.S. QUANT</text>
+  <text x="1124" y="92" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#7c8da6">v3 · BACKTEST LAB</text>
+
+  <!-- Main headline -->
+  <text x="76" y="176" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="46" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Interactive NSE &amp; U.S.</text>
+  <text x="76" y="230" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="46" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Systematic Quant Workbench</text>
+  <text x="76" y="274" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="21" fill="#9fb0c7">Run real-ticker multi-timeframe backtests in &lt;2s with exact 2026 SEBI NSE</text>
+  <text x="76" y="304" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="21" fill="#9fb0c7">costs, 500-path Monte Carlo cones, and 1-click TradeGate policy.yaml export.</text>
+
+  <!-- Feature KPI pills -->
+  <g transform="translate(76, 344)">
+    <rect width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
+    <text x="16" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">INDIA COST ENGINE</text>
+    <text x="16" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#ffab1a">2026 SEBI</text>
+    <text x="16" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">STT · Stamp · GST · DP</text>
+
+    <rect x="192" width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
+    <text x="208" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">MONTE CARLO</text>
+    <text x="208" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#3ec7ff">500 Paths</text>
+    <text x="208" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">P5 / P50 / P95 Cones</text>
+
+    <rect x="384" width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
+    <text x="400" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">EXECUTION GUARD</text>
+    <text x="400" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#20d07a">TradeGate</text>
+    <text x="400" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">1-Click policy.yaml</text>
+  </g>
+
+  <!-- Right-side stylized Tearsheet & Monte Carlo Cone card -->
+  <g transform="translate(672, 138)">
+    <rect width="452" height="404" rx="12" fill="#0d1523" stroke="#24354f" stroke-width="1.2"/>
+    <text x="22" y="34" font-family="ui-monospace, monospace" font-size="13" font-weight="800" fill="#ffab1a" letter-spacing="1">RELIANCE.NS · MTF 200-DMA + EMA</text>
+    <text x="430" y="34" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#20d07a">● LIVE DATA</text>
+    <line x1="22" y1="48" x2="430" y2="48" stroke="#1d2c42"/>
+
+    <!-- Grid lines -->
+    <line x1="22" y1="110" x2="430" y2="110" stroke="#182436" stroke-dasharray="3 4"/>
+    <line x1="22" y1="175" x2="430" y2="175" stroke="#182436" stroke-dasharray="3 4"/>
+    <line x1="22" y1="240" x2="430" y2="240" stroke="#182436" stroke-dasharray="3 4"/>
+    <line x1="22" y1="305" x2="430" y2="305" stroke="#182436" stroke-dasharray="3 4"/>
+
+    <!-- Monte Carlo P5-P95 fan polygon -->
+    <path d="M 28 292 L 100 264 L 180 220 L 265 162 L 350 112 L 424 72 L 424 238 L 350 250 L 265 266 L 180 278 L 100 286 L 28 292 Z" fill="url(#mcBand)"/>
+    <!-- Gross curve (dashed cyan) -->
+    <path d="M 28 292 C 95 270, 145 258, 195 224 C 245 190, 290 198, 342 146 C 378 112, 402 104, 424 90" fill="none" stroke="#3ec7ff" stroke-width="2.2" stroke-dasharray="6 5"/>
+    <!-- Net-of-costs fill -->
+    <path d="M 28 292 C 95 274, 145 264, 195 234 C 245 204, 290 212, 342 164 C 378 130, 402 124, 424 112 L 424 316 L 28 316 Z" fill="url(#netFill)"/>
+    <!-- Net-of-costs curve (solid emerald) -->
+    <path d="M 28 292 C 95 274, 145 264, 195 234 C 245 204, 290 212, 342 164 C 378 130, 402 124, 424 112" fill="none" stroke="#20d07a" stroke-width="3.2"/>
+    <!-- Benchmark dotted amber -->
+    <path d="M 28 292 C 110 282, 185 256, 260 242 C 330 228, 382 204, 424 188" fill="none" stroke="#ffab1a" stroke-width="2" stroke-dasharray="2 5" opacity="0.85"/>
+
+    <!-- Bottom mini legend inside card -->
+    <line x1="22" y1="334" x2="430" y2="334" stroke="#1d2c42"/>
+    <text x="24" y="362" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#20d07a">━ NET OF INDIA COSTS</text>
+    <text x="206" y="362" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#3ec7ff">┅ GROSS</text>
+    <text x="292" y="362" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#ffab1a">⋯ ^NSEI BENCH</text>
+    <text x="24" y="386" font-family="ui-monospace, monospace" font-size="11" fill="#7c8da6">ZERO-LOOKAHEAD NEXT-OPEN FILLS · SHADED P5–P95 MONTE CARLO CONE</text>
+  </g>
+
+  <!-- Bottom strip -->
+  <text x="76" y="546" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#9fb0c7">RELIANCE.NS · TCS.NS · ^NSEI · NIFTYBEES.NS · SPY · QQQ · NVDA · AAPL</text>
+  <text x="76" y="572" font-family="ui-monospace, monospace" font-size="13" fill="#6d7f99">github.com/hkedia08/trading-desk · Strictly Paper-Only · Stateless In-Memory Lab</text>
+</svg>

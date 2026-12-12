@@ -344,7 +344,7 @@ def test_builder_failure_renders_banner_not_500(client: Any, monkeypatch: pytest
     def boom(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("synthetic failure")
 
-    for name in ("overview", "positions", "orders", "performance", "risk", "runs", "research_page"):
+    for name in ("overview", "positions", "orders", "performance", "risk", "runs", "research_page", "lab_page"):
         monkeypatch.setattr(pages.Pages, name, boom)
     for headers in ({}, {"X-Partial": "1"}):
         r = client.get(path, headers=headers)
