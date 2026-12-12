@@ -28,7 +28,7 @@
   <div class="tb-main">
     <div class="tb-cell"><a class="brand" href="/">◆ <b>TRADING</b>DESK</a></div>
     <div class="tb-cell">
-      <span class="paper-flag" title="Paper trading: simulated fills, no real money, no live broker">PAPER{% if chrome.environment and chrome.environment != "paper" %}·{{ chrome.environment|upper }}{% endif %} <small>SIMULATED · NO REAL MONEY</small></span>
+      <span class="paper-flag" role="status" aria-label="Paper simulation mode, no real money" title="Paper trading: simulated fills, no real money, no live broker">PAPER{% if chrome.environment and chrome.environment != "paper" %}·{{ chrome.environment|upper }}{% endif %} <small>SIMULATED · NO REAL MONEY</small></span>
       <span class="ro-flag" title="This console only reads state. It cannot place, cancel or modify orders, and cannot change the kill switch or any configuration.">READ-ONLY</span>
     </div>
     <div class="tb-cell clock"><span class="clock-label">IST · Mumbai</span><span class="clock-time" data-clock="Asia/Kolkata">--:--:--</span><span class="clock-sub" data-date="Asia/Kolkata"></span></div>

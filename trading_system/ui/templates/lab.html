@@ -2,17 +2,13 @@
 {% import "_macros.html" as ui %}
 {% block content %}
 <div class="lab-shell" id="lab-root">
-  <!-- Apple-grade header strip -->
+  <!-- Compact Apple/Koyfin-grade header + quick-pick strip -->
   <section class="panel lab-banner">
     <div class="lab-banner-main">
-      <div>
-        <div class="lab-eyebrow">
-          <span class="badge badge-v2">INTERACTIVE QUANT WORKBENCH</span>
-          <span class="badge">STATELESS · ZERO LEDGER MUTATION</span>
-          <span class="badge" id="lab-data-badge">{{ initial.data_badge }}</span>
-        </div>
+      <div class="lab-title-row">
         <h1 class="lab-h1">NSE &amp; U.S. Strategy Backtest Lab</h1>
-        <p class="lab-sub">Test any stock or ETF across multi-timeframe strategies with exact <strong>2026 SEBI India NSE costs</strong> vs. <strong>U.S. zero-commission</strong>, 500-path Monte Carlo drawdown cones, and 1-click <strong>TradeGate <code>policy.yaml</code></strong> export.</p>
+        <span class="badge badge-v2" id="lab-data-badge">{{ initial.data_badge }}</span>
+        <span class="badge" title="Runs strictly in memory; zero mutation of the SQLite paper ledger">STATELESS</span>
       </div>
       <div class="lab-banner-actions">
         <button type="button" class="btn" id="lab-run-btn">▶ Run Backtest</button>
@@ -38,7 +34,7 @@
   </section>
 
   <div class="lab-grid">
-    <!-- Left column: Strategy Composer & Cost Controls -->
+    <!-- Left rail (>=1080px): Compact Strategy & Cost Composer -->
     <aside class="panel lab-controls">
       <div class="ph">
         <span class="ph-title">Strategy &amp; Cost Composer</span>
@@ -46,7 +42,7 @@
       </div>
       <form id="lab-form" class="lab-form" autocomplete="off">
         <div class="lab-field">
-          <label for="lab-symbol">Ticker Symbol (Yahoo / NSE `.NS` / U.S.)</label>
+          <label for="lab-symbol">Ticker &amp; Horizon</label>
           <div class="lab-input-row">
             <input type="text" id="lab-symbol" name="symbol" value="{{ initial.params.symbol }}" maxlength="20" placeholder="RELIANCE.NS, ^NSEI, NVDA" spellcheck="false">
             <select id="lab-range" name="range" aria-label="Lookback range">
@@ -55,11 +51,10 @@
               <option value="5y" {{ 'selected' if initial.params.range == '5y' }}>5Y</option>
             </select>
           </div>
-          <span class="lab-help">Strict validation <code>^[A-Z0-9^.-]{1,20}$</code> · 15m TTL cache</span>
         </div>
 
         <div class="lab-field">
-          <label for="lab-strategy">Strategy Preset (Zero Lookahead · Next-Open Fills)</label>
+          <label for="lab-strategy">Strategy Preset (Next-Open Fills)</label>
           <select id="lab-strategy" name="strategy">
             {% for s in catalog.strategies %}
             <option value="{{ s.id }}" {{ 'selected' if s.id == initial.params.strategy }}>{{ s.name }}</option>
@@ -69,7 +64,7 @@
         </div>
 
         <div class="lab-field">
-          <label for="lab-cost-mode">Market Cost Engine (2026 Statutory Rates)</label>
+          <label for="lab-cost-mode">2026 Statutory Cost Engine</label>
           <select id="lab-cost-mode" name="cost_mode">
             {% for c in catalog.cost_modes %}
             <option value="{{ c.id }}" {{ 'selected' if c.id == initial.params.cost_mode }}>{{ c.label }}</option>
@@ -89,70 +84,73 @@
           </div>
         </div>
 
-        <div class="lab-divider">Signal &amp; Risk Parameters</div>
-
-        <div class="lab-two">
-          <div class="lab-field">
-            <label for="lab-fast">Fast Window</label>
-            <input type="number" id="lab-fast" name="fast_window" min="3" max="120" step="1" value="{{ initial.params.fast_window }}">
-          </div>
-          <div class="lab-field">
-            <label for="lab-slow">Slow Window</label>
-            <input type="number" id="lab-slow" name="slow_window" min="10" max="300" step="1" value="{{ initial.params.slow_window }}">
-          </div>
-        </div>
-
-        <div class="lab-two">
-          <div class="lab-field">
-            <label for="lab-rsi-lo">RSI Oversold</label>
-            <input type="number" id="lab-rsi-lo" name="rsi_oversold" min="5" max="48" step="1" value="{{ initial.params.rsi_oversold|int }}">
-          </div>
-          <div class="lab-field">
-            <label for="lab-rsi-hi">RSI Overbought</label>
-            <input type="number" id="lab-rsi-hi" name="rsi_overbought" min="52" max="95" step="1" value="{{ initial.params.rsi_overbought|int }}">
-          </div>
-        </div>
-
-        <div class="lab-two">
-          <div class="lab-field">
-            <label for="lab-sl">Stop-Loss % (0=off)</label>
-            <input type="number" id="lab-sl" name="stop_loss_pct" min="0" max="50" step="any" value="{{ initial.params.stop_loss_pct }}">
-          </div>
-          <div class="lab-field">
-            <label for="lab-tp">Take-Profit % (0=off)</label>
-            <input type="number" id="lab-tp" name="take_profit_pct" min="0" max="200" step="any" value="{{ initial.params.take_profit_pct }}">
-          </div>
-        </div>
-
-        <div class="lab-two">
-          <div class="lab-field">
-            <label for="lab-pos-size">Position Size %</label>
-            <input type="number" id="lab-pos-size" name="position_size_pct" min="10" max="100" step="any" value="{{ initial.params.position_size_pct|int }}">
-          </div>
-          <div class="lab-field">
-            <label for="lab-bench">Benchmark</label>
-            <select id="lab-bench" name="benchmark">
-              <option value="AUTO" {{ 'selected' if initial.params.benchmark in ('AUTO', '^NSEI', 'SPY') }}>Auto (^NSEI / SPY)</option>
-              <option value="^NSEI">^NSEI (Nifty 50)</option>
-              <option value="NIFTYBEES.NS">NIFTYBEES.NS</option>
-              <option value="SPY">SPY (S&amp;P 500)</option>
-              <option value="QQQ">QQQ (Nasdaq-100)</option>
-              <option value="NONE" {{ 'selected' if initial.params.benchmark == 'NONE' }}>None</option>
-            </select>
-          </div>
-        </div>
-
         <div class="lab-form-foot">
-          <button type="submit" class="btn lab-submit-full" id="lab-submit-btn">Run Live Simulation</button>
+          <button type="submit" class="btn lab-submit-full" id="lab-submit-btn">▶ Run Live Simulation</button>
           <div class="lab-error" id="lab-error" role="alert" hidden></div>
         </div>
+
+        <details class="lab-adv" id="lab-adv-details">
+          <summary>Signal, Risk &amp; Benchmark Controls</summary>
+          <div class="lab-adv-body">
+            <div class="lab-two">
+              <div class="lab-field">
+                <label for="lab-fast">Fast Window</label>
+                <input type="number" id="lab-fast" name="fast_window" min="3" max="120" step="1" value="{{ initial.params.fast_window }}">
+              </div>
+              <div class="lab-field">
+                <label for="lab-slow">Slow Window</label>
+                <input type="number" id="lab-slow" name="slow_window" min="10" max="300" step="1" value="{{ initial.params.slow_window }}">
+              </div>
+            </div>
+
+            <div class="lab-two">
+              <div class="lab-field">
+                <label for="lab-rsi-lo">RSI Oversold</label>
+                <input type="number" id="lab-rsi-lo" name="rsi_oversold" min="5" max="48" step="1" value="{{ initial.params.rsi_oversold|int }}">
+              </div>
+              <div class="lab-field">
+                <label for="lab-rsi-hi">RSI Overbought</label>
+                <input type="number" id="lab-rsi-hi" name="rsi_overbought" min="52" max="95" step="1" value="{{ initial.params.rsi_overbought|int }}">
+              </div>
+            </div>
+
+            <div class="lab-two">
+              <div class="lab-field">
+                <label for="lab-sl">Stop-Loss % (0=off)</label>
+                <input type="number" id="lab-sl" name="stop_loss_pct" min="0" max="50" step="any" value="{{ initial.params.stop_loss_pct }}">
+              </div>
+              <div class="lab-field">
+                <label for="lab-tp">Take-Profit % (0=off)</label>
+                <input type="number" id="lab-tp" name="take_profit_pct" min="0" max="200" step="any" value="{{ initial.params.take_profit_pct }}">
+              </div>
+            </div>
+
+            <div class="lab-two">
+              <div class="lab-field">
+                <label for="lab-pos-size">Position Size %</label>
+                <input type="number" id="lab-pos-size" name="position_size_pct" min="10" max="100" step="any" value="{{ initial.params.position_size_pct|int }}">
+              </div>
+              <div class="lab-field">
+                <label for="lab-bench">Benchmark</label>
+                <select id="lab-bench" name="benchmark">
+                  <option value="AUTO" {{ 'selected' if initial.params.benchmark in ('AUTO', '^NSEI', 'SPY') }}>Auto (^NSEI / SPY)</option>
+                  <option value="^NSEI">^NSEI (Nifty 50)</option>
+                  <option value="NIFTYBEES.NS">NIFTYBEES.NS</option>
+                  <option value="SPY">SPY (S&amp;P 500)</option>
+                  <option value="QQQ">QQQ (Nasdaq-100)</option>
+                  <option value="NONE" {{ 'selected' if initial.params.benchmark == 'NONE' }}>None</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </details>
       </form>
       <div class="pf mono" id="lab-data-note">{{ initial.data_note }}</div>
     </aside>
 
-    <!-- Right column: Institutional Tearsheet, Charts, Cost Drag & TradeGate Policy -->
+    <!-- Right stage: Key Metrics Strip + Live Equity/Drawdown Charts immediately above the fold -->
     <div class="lab-main">
-      <!-- Hero Net vs Gross vs Cost Drag -->
+      <!-- Above-the-fold Key Metrics Strip -->
       <section class="panel lab-hero-panel">
         <div class="ph">
           <span class="ph-title" id="lab-headline">{{ initial.symbol }} · {{ initial.strategy.short }}</span>
@@ -164,61 +162,63 @@
 
         <div class="lab-hero-strip">
           <div class="lab-hero-card lab-hero-primary">
-            <div class="kpi-label">Net Return (After Statutory Costs)</div>
+            <div class="kpi-label">Net Return (After Costs)</div>
             <div class="kpi-big" id="m-net-ret">{{ initial.metrics.net_return_pct }}%</div>
             <div class="kpi-sub" id="m-net-eq">Ending equity —</div>
           </div>
-          <div class="lab-hero-card">
-            <div class="kpi-label">Gross Return (Zero Friction)</div>
-            <div class="kpi-big" id="m-gross-ret">{{ initial.metrics.gross_return_pct }}%</div>
-            <div class="kpi-sub" id="m-gross-eq">Before fees &amp; slippage</div>
-          </div>
           <div class="lab-hero-card lab-hero-drag">
-            <div class="kpi-label">Total Cost Drag (Fees + Slippage)</div>
+            <div class="kpi-label">Statutory Cost Drag</div>
             <div class="kpi-big neg" id="m-cost-drag">-{{ initial.metrics.cost_drag_pct }}%</div>
             <div class="kpi-sub" id="m-cost-amt">Exact ₹/$ drag</div>
           </div>
           <div class="lab-hero-card">
-            <div class="kpi-label">Monte Carlo P95 Worst DD</div>
-            <div class="kpi-big neg" id="m-mc-dd">{{ initial.metrics.mc_p95_drawdown_pct }}%</div>
-            <div class="kpi-sub" id="m-mc-sub">500 block-bootstrap paths</div>
+            <div class="kpi-label">Sharpe Ratio</div>
+            <div class="kpi-big" id="m-sharpe">{{ initial.metrics.sharpe }}</div>
+            <div class="kpi-sub" id="m-sharpe-sub">Sortino — · Calmar —</div>
           </div>
-        </div>
-
-        <!-- 12-Metric Institutional Grid -->
-        <div class="lab-metrics-grid" id="lab-metrics-grid">
-          <div class="lm"><span class="kpi-label">CAGR</span><span class="kpi-val" id="m-cagr">—</span></div>
-          <div class="lm"><span class="kpi-label">Sharpe</span><span class="kpi-val" id="m-sharpe">—</span></div>
-          <div class="lm"><span class="kpi-label">Sortino</span><span class="kpi-val" id="m-sortino">—</span></div>
-          <div class="lm"><span class="kpi-label">Calmar</span><span class="kpi-val" id="m-calmar">—</span></div>
-          <div class="lm"><span class="kpi-label">Max Drawdown</span><span class="kpi-val neg" id="m-maxdd">—</span></div>
-          <div class="lm"><span class="kpi-label">Ann. Volatility</span><span class="kpi-val" id="m-vol">—</span></div>
-          <div class="lm"><span class="kpi-label">Benchmark</span><span class="kpi-val" id="m-bench">—</span></div>
-          <div class="lm"><span class="kpi-label">Excess vs Bench</span><span class="kpi-val" id="m-excess">—</span></div>
-          <div class="lm"><span class="kpi-label">Win Rate</span><span class="kpi-val" id="m-winrate">—</span></div>
-          <div class="lm"><span class="kpi-label">Profit Factor</span><span class="kpi-val" id="m-pf">—</span></div>
-          <div class="lm"><span class="kpi-label">Trades / Avg Hold</span><span class="kpi-val" id="m-trades">—</span></div>
-          <div class="lm"><span class="kpi-label">Market Exposure</span><span class="kpi-val" id="m-exposure">—</span></div>
+          <div class="lab-hero-card">
+            <div class="kpi-label">Max Drawdown</div>
+            <div class="kpi-big neg" id="m-maxdd">{{ initial.metrics.max_drawdown_pct }}%</div>
+            <div class="kpi-sub" id="m-mc-sub">MC P95 DD —</div>
+          </div>
         </div>
       </section>
 
-      <!-- Equity Curve & Underwater Drawdown -->
+      <!-- Above-the-fold Live Equity Curve & Underwater Drawdown -->
       <div class="lab-chart-pair">
         <section class="panel">
           <div class="ph">
-            <span class="ph-title">Equity Curve · Gross vs Net-of-Costs vs Benchmark</span>
-            <span class="ph-meta">indexed to 100 · next-open fills</span>
+            <span class="ph-title">Equity Curve · Net vs Gross vs Benchmark</span>
+            <span class="ph-meta">indexed = 100</span>
           </div>
-          <div class="pb"><div id="chart-lab-equity" class="chart" style="height:270px" role="img" aria-label="Equity curve"></div></div>
+          <div class="pb"><div id="chart-lab-equity" class="chart" style="height:245px" role="img" aria-label="Equity curve"></div></div>
         </section>
         <section class="panel">
           <div class="ph">
             <span class="ph-title">Underwater Drawdown</span>
             <span class="ph-meta">peak-to-trough %</span>
           </div>
-          <div class="pb"><div id="chart-lab-drawdown" class="chart" style="height:270px" role="img" aria-label="Underwater drawdown"></div></div>
+          <div class="pb"><div id="chart-lab-drawdown" class="chart" style="height:245px" role="img" aria-label="Underwater drawdown"></div></div>
         </section>
       </div>
+
+      <!-- Institutional Tearsheet Metrics Grid -->
+      <section class="panel">
+        <div class="lab-metrics-grid" id="lab-metrics-grid">
+          <div class="lm"><span class="kpi-label">Gross Return</span><span class="kpi-val" id="m-gross-ret">—</span><span class="kpi-sub" id="m-gross-eq">Zero friction</span></div>
+          <div class="lm"><span class="kpi-label">CAGR</span><span class="kpi-val" id="m-cagr">—</span></div>
+          <div class="lm"><span class="kpi-label">MC P95 Worst DD</span><span class="kpi-val neg" id="m-mc-dd">—</span></div>
+          <div class="lm"><span class="kpi-label">Sortino</span><span class="kpi-val" id="m-sortino">—</span></div>
+          <div class="lm"><span class="kpi-label">Calmar</span><span class="kpi-val" id="m-calmar">—</span></div>
+          <div class="lm"><span class="kpi-label">Ann. Volatility</span><span class="kpi-val" id="m-vol">—</span></div>
+          <div class="lm"><span class="kpi-label">Benchmark</span><span class="kpi-val" id="m-bench">—</span></div>
+          <div class="lm"><span class="kpi-label">Excess vs Bench</span><span class="kpi-val" id="m-excess">—</span></div>
+          <div class="lm"><span class="kpi-label">Win Rate</span><span class="kpi-val" id="m-winrate">—</span></div>
+          <div class="lm"><span class="kpi-label">Profit Factor</span><span class="kpi-val" id="m-pf">—</span></div>
+          <div class="lm"><span class="kpi-label">Trades / Hold</span><span class="kpi-val" id="m-trades">—</span></div>
+          <div class="lm"><span class="kpi-label">Exposure</span><span class="kpi-val" id="m-exposure">—</span></div>
+        </div>
+      </section>
 
       <!-- Monte Carlo Fan & Monthly Returns Heatmap -->
       <div class="lab-chart-pair">

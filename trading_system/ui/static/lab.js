@@ -62,7 +62,7 @@
   function setBusy(busy) {
     var btn1 = byId("lab-run-btn"), btn2 = byId("lab-submit-btn");
     if (btn1) { btn1.disabled = busy; btn1.textContent = busy ? "Running…" : "▶ Run Backtest"; }
-    if (btn2) { btn2.disabled = busy; btn2.textContent = busy ? "Simulating…" : "Run Live Simulation"; }
+    if (btn2) { btn2.disabled = busy; btn2.textContent = busy ? "Simulating…" : "▶ Run Live Simulation"; }
     root.classList.toggle("is-loading", !!busy);
   }
 
@@ -277,8 +277,9 @@
     if (byId("m-cost-drag")) byId("m-cost-drag").textContent = "-" + Number(m.cost_drag_pct || 0).toFixed(2) + "%";
     if (byId("m-cost-amt")) byId("m-cost-amt").textContent = fmtMoney(m.cost_drag_amount, cur, 0) + " (" + fmtMoney(m.statutory_fees_total, cur, 0) + " fees + " + fmtMoney(m.slippage_total, cur, 0) + " slip)";
 
+    if (byId("m-sharpe-sub")) byId("m-sharpe-sub").textContent = "Sortino " + fmtNum(m.sortino, 2) + " · Calmar " + fmtNum(m.calmar, 2);
     if (byId("m-mc-dd")) byId("m-mc-dd").textContent = fmtPct(mc.p95_drawdown_pct, false);
-    if (byId("m-mc-sub")) byId("m-mc-sub").textContent = (mc.paths || 500) + " paths · median DD " + fmtPct(mc.p50_drawdown_pct, false);
+    if (byId("m-mc-sub")) byId("m-mc-sub").textContent = "MC P95 DD " + fmtPct(mc.p95_drawdown_pct, false) + " (" + (mc.paths || 500) + " paths)";
 
     function setMetric(id, text, val) {
       var el = byId(id);
@@ -600,14 +601,26 @@
     });
   }
 
-  // Re-render charts cleanly on resize or dark/light theme switch
+  // Re-render / resize charts cleanly on viewport resize, layout shifts, density, or theme switch
+  function resizeLabCharts() {
+    Object.keys(labCharts).forEach(function (k) { try { labCharts[k].resize(); } catch (e) {} });
+  }
   var resizeTimer = null;
-  window.addEventListener("resize", function () {
+  function scheduleResize() {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-      Object.keys(labCharts).forEach(function (k) { try { labCharts[k].resize(); } catch (e) {} });
-    }, 120);
-  });
+    resizeTimer = setTimeout(resizeLabCharts, 80);
+  }
+  window.addEventListener("resize", scheduleResize);
+  if (typeof window.ResizeObserver === "function") {
+    var labMain = root.querySelector(".lab-main");
+    if (labMain) {
+      new window.ResizeObserver(scheduleResize).observe(labMain);
+    }
+  }
+  var densityBtn = document.getElementById("density-toggle");
+  if (densityBtn) {
+    densityBtn.addEventListener("click", function () { setTimeout(resizeLabCharts, 40); });
+  }
   var themeBtn = document.getElementById("theme-toggle");
   if (themeBtn) {
     themeBtn.addEventListener("click", function () {
