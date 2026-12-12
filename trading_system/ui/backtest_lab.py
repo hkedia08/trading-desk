@@ -180,8 +180,8 @@ class LabParams:
 class SeriesResult:
     symbol: str
     frame: pd.DataFrame
-    source: str       # "live_yahoo" | "cached_yahoo" | "offline_fallback"
-    badge: str        # "Live Market Data" | "Live Market Data · 15m Cache" | "Offline Cached Series"
+    source: str  # "live_yahoo" | "cached_yahoo" | "offline_fallback"
+    badge: str  # "Live Market Data" | "Live Market Data · 15m Cache" | "Offline Cached Series"
     note: str = ""
 
 
@@ -468,8 +468,9 @@ def _decode_yahoo_payload(payload: dict[str, Any]) -> pd.DataFrame:
     highs = np.array([np.nan if v is None else float(v) for v in (quotes.get("high") or [])], dtype=np.float64)
     lows = np.array([np.nan if v is None else float(v) for v in (quotes.get("low") or [])], dtype=np.float64)
     closes = np.array([np.nan if v is None else float(v) for v in (quotes.get("close") or [])], dtype=np.float64)
-    volumes = np.array([0.0 if v is None else float(v) for v in (quotes.get("volume") or [0.0] * len(timestamps))],
-                       dtype=np.float64)
+    volumes = np.array(
+        [0.0 if v is None else float(v) for v in (quotes.get("volume") or [0.0] * len(timestamps))], dtype=np.float64
+    )
 
     if len(closes) != len(timestamps) or len(opens) != len(timestamps):
         raise ValueError("Mismatched OHLC array lengths")
@@ -689,8 +690,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
                 in_pos = False
             weights[i] = max_w if in_pos else 0.0
         meta["rule"] = (
-            f"RSI({params.rsi_period}) <= {params.rsi_oversold:.0f} buy / "
-            f">= {params.rsi_overbought:.0f} exit"
+            f"RSI({params.rsi_period}) <= {params.rsi_oversold:.0f} buy / >= {params.rsi_overbought:.0f} exit"
         )
 
     elif params.strategy == "bollinger_breakout":
@@ -731,8 +731,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
         aligned[:warmup] = False
         weights = np.where(aligned, max_w, 0.0)
         meta["rule"] = (
-            f"Weekly EMA(8) Bull + Close > SMA({regime_win}) + "
-            f"Daily EMA({params.fast_window}/{params.slow_window})"
+            f"Weekly EMA(8) Bull + Close > SMA({regime_win}) + Daily EMA({params.fast_window}/{params.slow_window})"
         )
         meta["timeframes"] = ["Weekly (W-FRI)", f"Macro {regime_win}-DMA", "Daily Momentum"]
 
@@ -841,7 +840,7 @@ def _monte_carlo_cones(
         "p50_return_pct": round(float(np.percentile(final_rets, 50)), 2),
         "p95_return_pct": round(float(np.percentile(final_rets, 95)), 2),
         "p50_drawdown_pct": round(float(np.percentile(worst_dds, 50)), 2),
-        "p95_drawdown_pct": round(float(np.percentile(worst_dds, 5)), 2),   # 5th percentile of negative DD = 95% worst
+        "p95_drawdown_pct": round(float(np.percentile(worst_dds, 5)), 2),  # 5th percentile of negative DD = 95% worst
         "p99_drawdown_pct": round(float(np.percentile(worst_dds, 1)), 2),
         "bands": {
             "dates": sub_dates,
@@ -933,19 +932,21 @@ def _simulate_single(
             cash += proceeds
             gross_pnl = (op - entry_price) * qty if not effective_costs else (fill_px - entry_price) * qty
             net_pnl = (fill_px - entry_price) * qty - entry_fees - statutory
-            trades.append({
-                "entry_date": entry_date,
-                "exit_date": dates[i],
-                "hold_days": max(1, i - entry_bar),
-                "qty": round(qty, 4) if not whole_shares else int(qty),
-                "entry_price": round(entry_price, 2),
-                "exit_price": round(fill_px, 2),
-                "gross_pnl": round(gross_pnl, 2),
-                "fees": round(entry_fees + statutory, 2),
-                "net_pnl": round(net_pnl, 2),
-                "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
-                "reason": "signal",
-            })
+            trades.append(
+                {
+                    "entry_date": entry_date,
+                    "exit_date": dates[i],
+                    "hold_days": max(1, i - entry_bar),
+                    "qty": round(qty, 4) if not whole_shares else int(qty),
+                    "entry_price": round(entry_price, 2),
+                    "exit_price": round(fill_px, 2),
+                    "gross_pnl": round(gross_pnl, 2),
+                    "fees": round(entry_fees + statutory, 2),
+                    "net_pnl": round(net_pnl, 2),
+                    "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
+                    "reason": "signal",
+                }
+            )
             qty = 0.0
             entry_price = 0.0
             entry_fees = 0.0
@@ -971,19 +972,21 @@ def _simulate_single(
                     fill_px, statutory = exit_px, 0.0
                 cash += qty * fill_px - statutory
                 net_pnl = (fill_px - entry_price) * qty - entry_fees - statutory
-                trades.append({
-                    "entry_date": entry_date,
-                    "exit_date": dates[i],
-                    "hold_days": max(1, i - entry_bar),
-                    "qty": round(qty, 4) if not whole_shares else int(qty),
-                    "entry_price": round(entry_price, 2),
-                    "exit_price": round(fill_px, 2),
-                    "gross_pnl": round((fill_px - entry_price) * qty, 2),
-                    "fees": round(entry_fees + statutory, 2),
-                    "net_pnl": round(net_pnl, 2),
-                    "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
-                    "reason": reason,
-                })
+                trades.append(
+                    {
+                        "entry_date": entry_date,
+                        "exit_date": dates[i],
+                        "hold_days": max(1, i - entry_bar),
+                        "qty": round(qty, 4) if not whole_shares else int(qty),
+                        "entry_price": round(entry_price, 2),
+                        "exit_price": round(fill_px, 2),
+                        "gross_pnl": round((fill_px - entry_price) * qty, 2),
+                        "fees": round(entry_fees + statutory, 2),
+                        "net_pnl": round(net_pnl, 2),
+                        "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
+                        "reason": reason,
+                    }
+                )
                 qty = 0.0
                 entry_price = 0.0
                 entry_fees = 0.0
@@ -1141,13 +1144,13 @@ def build_tradegate_policy(
         f"  exchange: {exchange}\n"
         f"  currency: {currency}\n"
         f"  timezone: {timezone}\n"
-        f"  trading_window: \"{session_window}\"\n"
+        f'  trading_window: "{session_window}"\n'
         f"  block_outside_market_hours: true\n"
         f"  cost_schedule: {cost_mode}\n"
         f"universe:\n"
         f"  allowlist:\n"
-        f"    - \"{sym}\"\n"
-        f"    - \"{clean_sym}\"\n"
+        f'    - "{sym}"\n'
+        f'    - "{clean_sym}"\n'
         f"  allow_short_selling: false\n"
         f"  whole_shares_only: {'true' if is_in else 'false'}\n"
         f"limits:\n"

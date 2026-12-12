@@ -73,10 +73,16 @@ def test_india_delivery_vs_intraday_vs_us_zero_cost_drag() -> None:
     assert us_sell["sec_fee"] > 0 and us_sell["finra_taf"] > 0
 
     # Full backtest comparison: India delivery drag > zero-friction drag
-    res_in = run_backtest(LabParams(symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="india_delivery",
-                                    slippage_bps=15.0, offline=True), counters=None)
-    res_none = run_backtest(LabParams(symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="none",
-                                      slippage_bps=0.0, offline=True), counters=None)
+    res_in = run_backtest(
+        LabParams(
+            symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="india_delivery", slippage_bps=15.0, offline=True
+        ),
+        counters=None,
+    )
+    res_none = run_backtest(
+        LabParams(symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="none", slippage_bps=0.0, offline=True),
+        counters=None,
+    )
     assert res_none["metrics"]["cost_drag_amount"] == 0.0
     assert res_none["metrics"]["gross_return_pct"] == res_none["metrics"]["net_return_pct"]
     assert res_in["metrics"]["gross_return_pct"] >= res_in["metrics"]["net_return_pct"]
@@ -187,14 +193,23 @@ def test_yahoo_fetch_cache_and_offline_fallback(monkeypatch: pytest.MonkeyPatch)
     prices = [100.0 + i * 0.5 for i in range(n)]
     payload = {
         "chart": {
-            "result": [{
-                "timestamp": ts,
-                "indicators": {
-                    "quote": [{"open": prices, "high": [p * 1.01 for p in prices],
-                               "low": [p * 0.99 for p in prices], "close": prices, "volume": [100000] * n}],
-                    "adjclose": [{"adjclose": prices}],
-                },
-            }],
+            "result": [
+                {
+                    "timestamp": ts,
+                    "indicators": {
+                        "quote": [
+                            {
+                                "open": prices,
+                                "high": [p * 1.01 for p in prices],
+                                "low": [p * 0.99 for p in prices],
+                                "close": prices,
+                                "volume": [100000] * n,
+                            }
+                        ],
+                        "adjclose": [{"adjclose": prices}],
+                    },
+                }
+            ],
             "error": None,
         }
     }
@@ -260,13 +275,16 @@ def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[
 
     # 4. /api/lab/run runs stateless backtest and increments cookieless counter
     stats_before = client.get("/api/lab/stats").json()
-    run_resp = client.get("/api/lab/run", params={
-        "symbol": "RELIANCE.NS",
-        "strategy": "mtf_regime_momentum",
-        "range": "2y",
-        "cost_mode": "india_delivery",
-        "offline": "1",
-    })
+    run_resp = client.get(
+        "/api/lab/run",
+        params={
+            "symbol": "RELIANCE.NS",
+            "strategy": "mtf_regime_momentum",
+            "range": "2y",
+            "cost_mode": "india_delivery",
+            "offline": "1",
+        },
+    )
     assert run_resp.status_code == 200
     body = run_resp.json()
     assert body["ok"] is True and body["symbol"] == "RELIANCE.NS" and body["currency"] == "INR"
@@ -335,3 +353,21 @@ def test_lab_number_inputs_valid_html5_steps_and_echarts_load_order(client: Any)
                 (Decimal(v) - lo) % Decimal(step_raw) == 0 for v in (50000, 100000, 1000000)
             )
 
+
+def test_lab_above_the_fold_layout_and_refined_paper_pill(client: Any) -> None:
+    html = client.get("/lab").text
+    # Collapsible advanced parameters keep left composer rail compact above the fold
+    assert '<details class="lab-adv"' in html
+    # Key Metrics Strip (Net Return, Cost Drag, Sharpe, Max DD) + Equity/Drawdown appear before secondary metrics
+    hero_idx = html.find('class="lab-hero-strip"')
+    eq_idx = html.find('id="chart-lab-equity"')
+    dd_idx = html.find('id="chart-lab-drawdown"')
+    sec_idx = html.find('id="lab-metrics-grid"')
+    assert 0 < hero_idx < eq_idx < dd_idx < sec_idx
+
+    # Refined amber-tinted paper pill replaces yellow/black hazard stripes while keeping text/ARIA intact
+    assert "SIMULATED · NO REAL MONEY" in html
+    assert 'class="paper-flag"' in html
+    css = client.get("/static/app.css").text
+    assert "repeating-linear-gradient" not in css
+    assert "@media (max-width: 1079px)" in css
