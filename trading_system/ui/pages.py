@@ -62,6 +62,8 @@ class Pages:
 
     def fingerprint(self, key: str) -> tuple[Any, ...]:
         """Inputs of a page: its cached view model is rebuilt as soon as any of these files changes."""
+        if key == "lab":
+            return ("lab-v3",)
         if key == "research":
             return self.research.forward_fingerprint(), self.research.backtest_fingerprint()
         # Calendar readiness is part of the key: a page built before the background calendar load finished
@@ -525,3 +527,16 @@ class Pages:
                                         "series": [{"name": k, "data": v} for k, v in b["curves"].items()],
                                         "highlight": b.get("benchmark")}
         return {"forward": forward, "backtests": backtests, "charts": charts, "caveats": BACKTEST_CAVEATS}
+
+    # ------------------------------------------------------------------ interactive backtest lab
+
+    def lab_page(self, issues: Issues) -> dict[str, Any]:
+        """Build the stateless Interactive Backtest Lab page with an instant deterministic initial tearsheet."""
+        from .backtest_lab import LabParams, lab_catalog, run_backtest
+
+        initial = run_backtest(LabParams(symbol="RELIANCE.NS", offline=True), counters=None)
+        return {
+            "initial": initial,
+            "catalog": lab_catalog(),
+            "charts": {},
+        }

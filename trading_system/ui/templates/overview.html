@@ -2,6 +2,26 @@
 {% import "_macros.html" as ui %}
 {% block content %}
 <div class="desk">
+  <section class="panel span-12 desk-lab-hero">
+    <div class="desk-lab-copy">
+      <div class="desk-lab-tags">
+        <span class="badge badge-v2">NEW · INTERACTIVE BACKTEST LAB</span>
+        <span class="badge">2026 SEBI NSE COSTS vs U.S.</span>
+        <span class="badge">500-PATH MONTE CARLO</span>
+      </div>
+      <div class="desk-lab-title">Run a real NSE or U.S. strategy backtest in &lt;2 seconds — zero login, zero ledger mutation</div>
+      <div class="desk-lab-sub">Compare Gross vs. Net-of-India-Costs (STT, stamp duty, SEBI, GST, DP, slippage), inspect P95 drawdown cones, and export a calibrated TradeGate <code>policy.yaml</code>.</div>
+    </div>
+    <div class="desk-lab-actions">
+      <a class="btn desk-lab-cta" href="/lab">Open Backtest Lab →</a>
+      <div class="desk-lab-chips">
+        <a class="ext-chip" href="/lab?symbol=RELIANCE.NS">RELIANCE.NS</a>
+        <a class="ext-chip" href="/lab?symbol=%5ENSEI">^NSEI</a>
+        <a class="ext-chip" href="/lab?symbol=NVDA">NVDA</a>
+        <a class="ext-chip" href="/lab?symbol=SPY">SPY</a>
+      </div>
+    </div>
+  </section>
 {% for a in markets %}
   <section class="panel span-6">
     <div class="ph">

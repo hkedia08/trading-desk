@@ -1,0 +1,337 @@
+"""Tests for Trading Desk v3 Interactive Backtest Lab, cost drag, Monte Carlo, OG cards, and TradeGate export."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
+from trading_system.core.models import Side
+from trading_system.ui import backtest_lab as lab
+from trading_system.ui.backtest_lab import (
+    LabCostCalculator,
+    LabParams,
+    LabValidationError,
+    MarketDataCache,
+    run_backtest,
+    validate_symbol,
+)
+
+
+def _snapshot(root: Path) -> dict[str, tuple[int, int, str]]:
+    out: dict[str, tuple[int, int, str]] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            out[str(p.relative_to(root))] = (
+                p.stat().st_size,
+                p.stat().st_mtime_ns,
+                hashlib.sha256(p.read_bytes()).hexdigest(),
+            )
+    return out
+
+
+# --------------------------------------------------------------------------- Cost Engine (India 2026 SEBI vs U.S.)
+
+
+def test_india_delivery_vs_intraday_vs_us_zero_cost_drag() -> None:
+    # Stock delivery: STT 0.1% both sides, stamp 0.015% buy, NSE txn, SEBI, DP ₹13 sell, 18% GST
+    calc_del = LabCostCalculator("india_delivery", "RELIANCE.NS", "IN", slippage_bps=15.0)
+    buy_px, buy_items = calc_del.trade_cost(Side.BUY, 100, 2500.0)
+    sell_px, sell_items = calc_del.trade_cost(Side.SELL, 100, 2500.0)
+    assert buy_px > 2500.0 and sell_px < 2500.0
+    assert buy_items["stt"] >= 249.0 and sell_items["stt"] >= 249.0
+    assert buy_items["stamp_duty"] > 0 and sell_items["stamp_duty"] == 0
+    assert buy_items["dp_charge"] == 0 and sell_items["dp_charge"] == 13.0
+    assert sell_items["gst"] > 0 and buy_items["slippage"] > 0
+
+    # Equity ETF delivery: NIFTYBEES has 0 STT on buy and 0.001% STT on sell
+    calc_etf = LabCostCalculator("india_delivery", "NIFTYBEES.NS", "IN", slippage_bps=10.0)
+    _, etf_buy = calc_etf.trade_cost(Side.BUY, 1000, 270.0)
+    _, etf_sell = calc_etf.trade_cost(Side.SELL, 1000, 270.0)
+    assert etf_buy["stt"] == 0.0
+    assert etf_sell["stt"] <= 5.0
+
+    # India intraday (MIS): brokerage capped at ₹20, 0.025% sell-only STT, ₹0 DP charge
+    calc_mis = LabCostCalculator("india_intraday", "RELIANCE.NS", "IN", slippage_bps=10.0)
+    _, mis_buy = calc_mis.trade_cost(Side.BUY, 100, 2500.0)
+    _, mis_sell = calc_mis.trade_cost(Side.SELL, 100, 2500.0)
+    assert mis_buy["brokerage"] == 20.0 and mis_sell["brokerage"] == 20.0
+    assert mis_buy["stt"] == 0.0 and mis_sell["stt"] > 0
+    assert mis_sell["dp_charge"] == 0.0
+    assert mis_buy["stamp_duty"] > 0 and mis_sell["stamp_duty"] == 0.0
+
+    # U.S. zero commission: $0 commission, SEC/FINRA only on sell
+    calc_us = LabCostCalculator("us_zero", "NVDA", "US", slippage_bps=5.0)
+    _, us_buy = calc_us.trade_cost(Side.BUY, 100, 130.0)
+    _, us_sell = calc_us.trade_cost(Side.SELL, 100, 130.0)
+    assert us_buy["commission"] == 0.0 and us_buy["sec_fee"] == 0.0 and us_buy["finra_taf"] == 0.0
+    assert us_sell["sec_fee"] > 0 and us_sell["finra_taf"] > 0
+
+    # Full backtest comparison: India delivery drag > zero-friction drag
+    res_in = run_backtest(LabParams(symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="india_delivery",
+                                    slippage_bps=15.0, offline=True), counters=None)
+    res_none = run_backtest(LabParams(symbol="RELIANCE.NS", strategy="dual_ema", cost_mode="none",
+                                      slippage_bps=0.0, offline=True), counters=None)
+    assert res_none["metrics"]["cost_drag_amount"] == 0.0
+    assert res_none["metrics"]["gross_return_pct"] == res_none["metrics"]["net_return_pct"]
+    assert res_in["metrics"]["gross_return_pct"] >= res_in["metrics"]["net_return_pct"]
+    if res_in["metrics"]["trade_count"] > 0:
+        assert res_in["metrics"]["cost_drag_amount"] > 0.0
+        assert any(row["key"] == "stt" for row in res_in["cost_model"]["breakdown"])
+
+
+# --------------------------------------------------------------------------- Strategies & Multi-Timeframe
+
+
+@pytest.mark.parametrize(
+    "strategy_id",
+    ["mtf_regime_momentum", "dual_ema", "rsi_reversion", "bollinger_breakout", "vol_target_trend"],
+)
+def test_all_five_strategies_execute_cleanly(strategy_id: str) -> None:
+    res = run_backtest(
+        LabParams(
+            symbol="RELIANCE.NS",
+            strategy=strategy_id,
+            range_key="2y",
+            cost_mode="india_delivery",
+            slippage_bps=15.0,
+            offline=True,
+        ),
+        counters=None,
+    )
+    assert res["ok"] is True and res["stateless"] is True and res["read_only"] is True
+    assert res["sessions"] == 504
+    assert res["strategy"]["id"] == strategy_id
+    if strategy_id == "mtf_regime_momentum":
+        assert len(res["strategy"]["timeframes"]) == 3
+        assert "Weekly (W-FRI)" in res["strategy"]["timeframes"]
+    for key in ("cagr_pct", "sharpe", "sortino", "calmar", "max_drawdown_pct", "win_rate_pct", "exposure_pct"):
+        assert key in res["metrics"]
+    assert len(res["charts"]["lab-equity"]["series"]) >= 2
+    assert len(res["charts"]["lab-drawdown"]["series"]) >= 1
+
+
+# --------------------------------------------------------------------------- Monte Carlo deterministic seeding
+
+
+def test_monte_carlo_is_deterministic_and_well_ordered() -> None:
+    r1 = run_backtest(
+        LabParams(symbol="NVDA", strategy="dual_ema", range_key="2y", mc_paths=200, seed=42, offline=True),
+        counters=None,
+    )
+    r2 = run_backtest(
+        LabParams(symbol="NVDA", strategy="dual_ema", range_key="2y", mc_paths=200, seed=42, offline=True),
+        counters=None,
+    )
+    r3 = run_backtest(
+        LabParams(symbol="NVDA", strategy="dual_ema", range_key="2y", mc_paths=200, seed=99, offline=True),
+        counters=None,
+    )
+    assert r1["monte_carlo"] == r2["monte_carlo"]
+    mc = r1["monte_carlo"]
+    assert mc["paths"] == 200 and mc["seed"] == 42
+    assert mc["p5_return_pct"] <= mc["p50_return_pct"] <= mc["p95_return_pct"]
+    assert mc["p99_drawdown_pct"] <= mc["p95_drawdown_pct"] <= mc["p50_drawdown_pct"] <= 0.0
+    assert len(mc["bands"]["dates"]) == len(mc["bands"]["p5"]) == len(mc["bands"]["p95"]) > 10
+    assert r1["monte_carlo"]["bands"]["p50"] != r3["monte_carlo"]["bands"]["p50"] or r1["metrics"]["trade_count"] == 0
+
+
+# --------------------------------------------------------------------------- Ticker validation & SSRF protection
+
+
+@pytest.mark.parametrize(
+    "bad_symbol",
+    [
+        "",
+        "   ",
+        "http://169.254.169.254/latest/meta-data/",
+        "../etc/passwd",
+        "RELIANCE.NS?interval=1m",
+        "AAPL#frag",
+        "user@evil.com",
+        "TCS.NS/../../x",
+        "A" * 21,
+        ".HIDDEN",
+        "-FLAG",
+        "BAD TICKER",
+    ],
+)
+def test_ssrf_and_invalid_symbols_are_rejected(client: Any, bad_symbol: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("Outbound HTTP must never fire for invalid ticker")
+
+    monkeypatch.setattr(lab.requests, "get", _boom)
+
+    with pytest.raises(LabValidationError):
+        validate_symbol(bad_symbol)
+
+    if bad_symbol.strip():
+        r = client.get("/api/lab/run", params={"symbol": bad_symbol})
+        assert r.status_code == 400
+        assert r.json()["ok"] is False
+
+
+def test_yahoo_fetch_cache_and_offline_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = MarketDataCache(ttl_s=900.0, max_entries=8)
+    calls: list[str] = []
+
+    # Build a synthetic valid Yahoo chart JSON response (60 daily bars)
+    base_ts = 1_700_000_000
+    n = 60
+    ts = [base_ts + i * 86400 for i in range(n)]
+    prices = [100.0 + i * 0.5 for i in range(n)]
+    payload = {
+        "chart": {
+            "result": [{
+                "timestamp": ts,
+                "indicators": {
+                    "quote": [{"open": prices, "high": [p * 1.01 for p in prices],
+                               "low": [p * 0.99 for p in prices], "close": prices, "volume": [100000] * n}],
+                    "adjclose": [{"adjclose": prices}],
+                },
+            }],
+            "error": None,
+        }
+    }
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self) -> dict[str, Any]:
+            return payload
+
+    def fake_get(url: str, **kwargs: Any) -> FakeResp:
+        calls.append(url)
+        assert url.startswith("https://query1.finance.yahoo.com/v8/finance/chart/")
+        assert kwargs.get("allow_redirects") is False
+        return FakeResp()
+
+    monkeypatch.setattr(lab.requests, "get", fake_get)
+
+    first = lab.fetch_daily_bars("AAPL", "1y", cache=cache)
+    assert first.source == "live_yahoo" and first.badge == "Live Market Data"
+    assert len(calls) == 1
+
+    second = lab.fetch_daily_bars("AAPL", "1y", cache=cache)
+    assert second.source == "cached_yahoo" and "15m Cache" in second.badge
+    assert len(calls) == 1  # served from cache!
+
+    # Network failure gracefully falls back to deterministic offline series
+    def fail_get(*args: Any, **kwargs: Any) -> Any:
+        raise lab.requests.ConnectionError("offline")
+
+    monkeypatch.setattr(lab.requests, "get", fail_get)
+    fb = lab.fetch_daily_bars("TCS.NS", "1y", cache=cache)
+    assert fb.source == "offline_fallback" and fb.badge == "Offline Cached Series"
+    assert len(fb.frame) == 252
+
+
+# --------------------------------------------------------------------------- HTTP routes, OG tags, TradeGate YAML
+
+
+def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[str, Any], client: Any) -> None:
+    before = _snapshot(env["root"])
+
+    # 1. Overview has Hero CTA to /lab + OpenGraph tags
+    ov = client.get("/")
+    assert ov.status_code == 200
+    assert 'href="/lab"' in ov.text
+    assert 'property="og:title"' in ov.text
+    assert 'property="og:description"' in ov.text
+    assert 'property="og:image"' in ov.text and "/static/og-image.svg" in ov.text
+    assert 'name="twitter:card" content="summary_large_image"' in ov.text
+
+    # 2. /static/og-image.svg serves crisp SVG
+    og_svg = client.get("/static/og-image.svg")
+    assert og_svg.status_code == 200
+    assert "image/svg+xml" in og_svg.headers["content-type"]
+    assert "<svg" in og_svg.text and "TRADING" in og_svg.text
+
+    # 3. /lab page renders quick picks, strategy selector, Monte Carlo & TradeGate panels
+    lab_html = client.get("/lab")
+    assert lab_html.status_code == 200
+    for needle in ("RELIANCE.NS", "^NSEI", "NVDA", "SPY", "Monte Carlo", "Protect with TradeGate", "/static/lab.js"):
+        assert needle in lab_html.text, needle
+
+    # 4. /api/lab/run runs stateless backtest and increments cookieless counter
+    stats_before = client.get("/api/lab/stats").json()
+    run_resp = client.get("/api/lab/run", params={
+        "symbol": "RELIANCE.NS",
+        "strategy": "mtf_regime_momentum",
+        "range": "2y",
+        "cost_mode": "india_delivery",
+        "offline": "1",
+    })
+    assert run_resp.status_code == 200
+    body = run_resp.json()
+    assert body["ok"] is True and body["symbol"] == "RELIANCE.NS" and body["currency"] == "INR"
+    assert body["tradegate_policy"]["profile"] == "sebi-retail-guard"
+    assert "max_orders_per_second: 8" in body["tradegate_policy"]["yaml"]
+
+    # 5. /api/lab/tradegate-policy exports YAML & JSON and increments policy_exports counter
+    yaml_resp = client.get("/api/lab/tradegate-policy", params={"symbol": "INFY.NS", "offline": "1"})
+    assert yaml_resp.status_code == 200
+    assert "text/yaml" in yaml_resp.headers["content-type"]
+    assert "profile: sebi-retail-guard" in yaml_resp.text
+    assert "kill_switch_on_drawdown_breach: true" in yaml_resp.text
+    assert "https://tradegate.whitebeach-f6053e4d.centralindia.azurecontainerapps.io" in yaml_resp.text
+
+    us_pol = client.get("/api/lab/tradegate-policy", params={"symbol": "NVDA", "offline": "1", "format": "json"})
+    assert us_pol.status_code == 200
+    us_data = us_pol.json()
+    assert us_data["profile"] == "alpaca-pdt-safe" and us_data["currency"] == "USD"
+
+    stats_after = client.get("/api/lab/stats").json()
+    assert stats_after["lab_backtests_run"] == stats_before["lab_backtests_run"] + 1
+    assert stats_after["policy_exports"] == stats_before["policy_exports"] + 2
+
+    # 6. /healthz remains fast, exact JSON contract, and exposes cookieless counters in headers
+    hz = client.get("/healthz")
+    assert hz.status_code == 200
+    assert hz.json()["ok"] is True and hz.json()["read_only"] is True
+    assert int(hz.headers["x-lab-backtests-run"]) == stats_after["lab_backtests_run"]
+    assert int(hz.headers["x-policy-exports"]) == stats_after["policy_exports"]
+
+    # 7. Mutating methods remain strictly rejected (405)
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        assert client.request(method, "/api/lab/run").status_code == 405
+        assert client.request(method, "/api/lab/tradegate-policy").status_code == 405
+
+    # 8. Paper SQLite ledger & all state files are 100% untouched
+    assert _snapshot(env["root"]) == before
+
+
+def test_lab_number_inputs_valid_html5_steps_and_echarts_load_order(client: Any) -> None:
+    import re
+    from decimal import Decimal
+
+    html = client.get("/lab").text
+
+    # echarts.min.js MUST load before lab.js so all 4 canvases render on initial page load
+    echarts_idx = html.find("/static/vendor/echarts.min.js")
+    labjs_idx = html.find("/static/lab.js")
+    assert 0 <= echarts_idx < labjs_idx, "echarts.min.js must appear before lab.js"
+
+    # Every <input type="number"> must satisfy HTML5 min/max/step rules for its default value
+    inputs = re.findall(r'<input\b[^>]*type="number"[^>]*>', html)
+    assert len(inputs) == 9
+    for tag in inputs:
+        attrs = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+        val = Decimal(attrs["value"])
+        lo = Decimal(attrs["min"])
+        hi = Decimal(attrs["max"])
+        step_raw = attrs.get("step", "1")
+        assert lo <= val <= hi, tag
+        if step_raw != "any":
+            step = Decimal(step_raw)
+            assert (val - lo) % step == 0, f"HTML5 step mismatch on {tag}"
+        if attrs.get("name") == "capital":
+            assert step_raw == "any" or all(
+                (Decimal(v) - lo) % Decimal(step_raw) == 0 for v in (50000, 100000, 1000000)
+            )
+
