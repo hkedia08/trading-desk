@@ -1,5 +1,5 @@
 {% import "_macros.html" as ui %}
-<template id="status-fragment">{{ ui.status_pills(chrome) }}</template>
+<template id="status-fragment">{% if page != "holdings" %}{{ ui.status_pills(chrome) }}{% endif %}</template>
 <template id="meta-fragment" data-now="{{ chrome.now|ist('%H:%M:%S') }}"></template>
 <script type="application/json" id="chrome-fragment">{{ chrome_json }}</script>
 <div id="content-fragment">

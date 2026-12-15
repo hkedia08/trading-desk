@@ -1,5 +1,5 @@
 /* Interactive Backtest Lab client controller.
-   Strictly read-only: only GET requests are ever sent; renders ECharts tearsheets,
+   Server stays read-only: GET requests only; browser-local saved snapshots, ECharts tearsheets,
    Monte Carlo drawdown cones, HTML5 Canvas PNG tearsheet export, and TradeGate policy.yaml. */
 (function () {
   "use strict";
@@ -10,6 +10,14 @@
   var labCharts = {};
   var currentResult = null;
   var catalog = {};
+  var saveable = false;
+  var busy = false;
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   function byId(id) { return document.getElementById(id); }
   function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -54,16 +62,23 @@
   function showError(msg) {
     var box = byId("lab-error");
     if (!box) return;
-    if (!msg) { box.hidden = true; box.textContent = ""; return; }
+    if (!msg) {
+      box.hidden = true; box.textContent = "";
+      byId("lab-recovery").hidden = true;
+      return;
+    }
     box.hidden = false;
     box.textContent = msg;
   }
 
-  function setBusy(busy) {
+  function setBusy(value) {
+    busy = value;
     var btn1 = byId("lab-run-btn"), btn2 = byId("lab-submit-btn");
     if (btn1) { btn1.disabled = busy; btn1.textContent = busy ? "Running…" : "▶ Run Backtest"; }
-    if (btn2) { btn2.disabled = busy; btn2.textContent = busy ? "Simulating…" : "▶ Run Live Simulation"; }
+    if (btn2) { btn2.disabled = busy; btn2.textContent = busy ? "Simulating…" : "▶ Run Simulation"; }
+    updateSaveButtons();
     root.classList.toggle("is-loading", !!busy);
+    root.setAttribute("aria-busy", busy ? "true" : "false");
   }
 
   // ------------------------------------------------------------------ ECharts rendering
@@ -183,7 +198,7 @@
       formatter: function (params) {
         if (!params || !params.length) return "";
         var idx = params[0].dataIndex;
-        return "<b>" + b.dates[idx] + "</b><br>" +
+        return "<b>" + escapeHtml(b.dates[idx]) + "</b><br>" +
           "Actual Net: <b>" + fmtNum(b.actual[idx], 1) + "</b><br>" +
           "P95: " + fmtNum(b.p95[idx], 1) + " · P75: " + fmtNum(b.p75[idx], 1) + "<br>" +
           "Median P50: <b>" + fmtNum(b.p50[idx], 1) + "</b><br>" +
@@ -223,7 +238,7 @@
       borderColor: css("--accent"),
       textStyle: { color: css("--text"), fontFamily: mono(), fontSize: 11 },
       formatter: function (p) {
-        return spec.months[p.data[0]] + " " + spec.years[p.data[1]] + ": <b>" + (p.data[2] > 0 ? "+" : "") + p.data[2].toFixed(2) + "%</b>";
+        return escapeHtml(spec.months[p.data[0]]) + " " + escapeHtml(spec.years[p.data[1]]) + ": <b>" + (p.data[2] > 0 ? "+" : "") + p.data[2].toFixed(2) + "%</b>";
       }
     };
     o.xAxis = cloneAxis(o, { type: "category", data: spec.months, splitLine: { show: false } });
@@ -247,23 +262,57 @@
 
   // ------------------------------------------------------------------ Render entire tearsheet
   function renderResult(data) {
+    if (currentResult !== data) {
+      byId("lab-save-next").textContent = "3. Save this result to revisit it after reload. Save a second run to compare them side by side.";
+    }
     currentResult = data;
+    byId("lab-result-empty").hidden = true;
+    byId("lab-results").hidden = false;
+    byId("lab-explanation-title").textContent = "2. Read your completed backtest";
     var m = data.metrics || {}, mc = data.monte_carlo || {}, cur = data.currency || "INR";
+    var pnl = m.final_equity_net - m.initial_capital;
+    var sample = data.data_source === "offline_fallback";
+    byId("lab-plain-result").textContent = (sample ? "Synthetic sample (not historical prices). " : "") +
+      "Starting with " + fmtMoney(m.initial_capital, cur, 2) + " of simulated capital, you would have ended with " +
+      fmtMoney(m.final_equity_net, cur, 2) + ": " +
+      (pnl === 0 ? "no net gain or loss" : "a net " + (pnl > 0 ? "gain of " : "loss of ") + fmtMoney(Math.abs(pnl), cur, 2)) +
+      " (" + fmtPct(m.net_return_pct, true) + ") after estimated transaction fees and slippage.";
+    var excess = m.excess_return_pct;
+    byId("lab-plain-benchmark").textContent = excess === null || excess === undefined ?
+      "No benchmark comparison is available. You can select a benchmark in Signal, Risk & Benchmark Controls." :
+      "Against buying and holding " + data.benchmark + ", this simulation " +
+      (excess === 0 ? "matched the return within rounding" :
+        "returned " + fmtNum(Math.abs(excess), 2) + " percentage points " + (excess > 0 ? "more" : "less")) +
+      " (" + fmtPct(m.net_return_pct, true) + " strategy vs " + fmtPct(m.benchmark_return_pct, true) +
+      " benchmark). The benchmark excludes transaction costs.";
+    byId("lab-plain-drawdown").textContent = "The worst observed drawdown was " +
+      fmtPct(Math.abs(m.max_drawdown_pct)) + ": the largest fall from an earlier portfolio peak in this simulation.";
+    function sourceDescription(source) {
+      if (source === "offline_fallback") return "generated synthetic prices, not market data";
+      if (source === "cached_yahoo") return "Yahoo Finance daily prices from the 15-minute memory cache";
+      if (source === "live_yahoo") return "Yahoo Finance historical daily prices";
+      return "source unavailable";
+    }
+    byId("lab-plain-source").textContent = "Data: " + sourceDescription(data.data_source) + ". Period: " +
+      data.start_date + " to " + data.end_date + " (" + data.sessions + " sessions)." +
+      (data.benchmark ? " Benchmark: " + sourceDescription(data.benchmark_source) + "." : "");
 
     var badge = byId("lab-data-badge");
     if (badge) {
-      badge.textContent = data.data_badge || "Offline Cached Series";
+      badge.textContent = data.data_badge || "Unknown data source";
       badge.className = "badge " + (data.data_source === "offline_fallback" ? "badge-archived" : "badge-v2");
     }
     if (byId("lab-timing")) byId("lab-timing").textContent = (data.elapsed_ms || 0) + " ms";
-    if (byId("lab-data-note")) byId("lab-data-note").textContent = data.data_note || "";
+    if (byId("lab-data-note")) byId("lab-data-note").textContent = (data.data_note || "") +
+      (data.benchmark ? " Benchmark " + data.benchmark + ": " +
+        (data.benchmark_source === "offline_fallback" ? "synthetic preview, not market data." : data.benchmark_source) : "");
     if (byId("lab-strategy-desc")) byId("lab-strategy-desc").textContent = (data.strategy && data.strategy.rule) || "";
     if (byId("lab-cost-summary")) byId("lab-cost-summary").textContent = (data.cost_model && data.cost_model.summary) || "";
     if (byId("lab-headline")) byId("lab-headline").textContent = data.symbol + " · " + (data.strategy ? data.strategy.short : "");
     if (byId("lab-meta-strip")) {
       byId("lab-meta-strip").innerHTML =
-        '<span class="mono">' + data.start_date + " → " + data.end_date + " (" + data.sessions + ' sessions)</span>' +
-        '<span class="badge">' + cur + "</span>";
+        '<span class="mono">' + escapeHtml(data.start_date) + " → " + escapeHtml(data.end_date) + " (" + escapeHtml(data.sessions) + ' sessions)</span>' +
+        '<span class="badge">' + escapeHtml(cur) + "</span>";
     }
 
     var netRet = byId("m-net-ret");
@@ -274,8 +323,8 @@
     if (grossRet) { grossRet.textContent = fmtPct(m.gross_return_pct, true); setTone(grossRet, m.gross_return_pct); }
     if (byId("m-gross-eq")) byId("m-gross-eq").textContent = "Gross final " + fmtMoney(m.final_equity_gross, cur, 0);
 
-    if (byId("m-cost-drag")) byId("m-cost-drag").textContent = "-" + Number(m.cost_drag_pct || 0).toFixed(2) + "%";
-    if (byId("m-cost-amt")) byId("m-cost-amt").textContent = fmtMoney(m.cost_drag_amount, cur, 0) + " (" + fmtMoney(m.statutory_fees_total, cur, 0) + " fees + " + fmtMoney(m.slippage_total, cur, 0) + " slip)";
+    if (byId("m-cost-drag")) byId("m-cost-drag").textContent = Number(m.cost_drag_pct || 0).toFixed(2) + " pp";
+    if (byId("m-cost-amt")) byId("m-cost-amt").textContent = fmtMoney(m.cost_drag_amount, cur, 2) + " gross minus net; direct costs " + fmtMoney(m.direct_costs_total, cur, 2);
 
     if (byId("m-sharpe-sub")) byId("m-sharpe-sub").textContent = "Sortino " + fmtNum(m.sortino, 2) + " · Calmar " + fmtNum(m.calmar, 2);
     if (byId("m-mc-dd")) byId("m-mc-dd").textContent = fmtPct(mc.p95_drawdown_pct, false);
@@ -322,14 +371,17 @@
         cbEl.innerHTML = breakdown.map(function (row) {
           var pct = Math.min(100, (row.amount / totalDrag) * 100);
           return '<div class="cost-row">' +
-            '<span class="cost-name">' + row.label + "</span>" +
+            '<span class="cost-name">' + escapeHtml(row.label) + "</span>" +
             '<div class="cost-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
             '<span class="cost-val num">' + fmtMoney(row.amount, cur, 2) + "</span>" +
             "</div>";
         }).join("") +
-        '<div class="cost-row cost-row-total"><span class="cost-name">Total Friction Drag</span><span></span><span class="cost-val num neg">' +
-          fmtMoney(m.cost_drag_amount, cur, 2) + "</span></div>";
+        '<div class="cost-row cost-row-total"><span class="cost-name">Total Direct Costs (Fees + Slippage)</span><span></span><span class="cost-val num">' +
+          fmtMoney(m.direct_costs_total, cur, 2) + "</span></div>";
       }
+      cbEl.innerHTML += '<p class="small">Gross − net effect: ' + fmtMoney(m.cost_drag_amount, cur, 2) +
+        ' = direct costs ' + fmtMoney(m.direct_costs_total, cur, 2) + ' + sizing / compounding / exit path effect ' +
+        fmtMoney(m.path_effect_amount, cur, 2) + '.</p>';
     }
 
     // TradeGate policy
@@ -348,16 +400,16 @@
         tbody.innerHTML = trades.map(function (t) {
           var cls = t.net_pnl > 0 ? "pos" : (t.net_pnl < 0 ? "neg" : "");
           return "<tr>" +
-            '<td class="num small">' + t.entry_date + "</td>" +
-            '<td class="num small">' + t.exit_date + "</td>" +
-            '<td class="r num">' + t.hold_days + "d</td>" +
+            '<td class="num small">' + escapeHtml(t.entry_date) + "</td>" +
+            '<td class="num small">' + escapeHtml(t.exit_date) + "</td>" +
+            '<td class="r num">' + escapeHtml(t.hold_days) + "d</td>" +
             '<td class="r num">' + fmtNum(t.qty, cur === "INR" ? 0 : 2, cur === "INR") + "</td>" +
             '<td class="r num">' + fmtMoney(t.entry_price, cur, 2) + "</td>" +
             '<td class="r num">' + fmtMoney(t.exit_price, cur, 2) + "</td>" +
             '<td class="r num muted">' + fmtMoney(t.fees, cur, 2) + "</td>" +
             '<td class="r num ' + cls + '">' + (t.net_pnl > 0 ? "+" : "") + fmtMoney(t.net_pnl, cur, 2) + "</td>" +
             '<td class="r num ' + cls + '">' + fmtPct(t.return_pct, true) + "</td>" +
-            '<td><span class="chip chip-' + (t.reason === "stop_loss" ? "bad" : (t.reason === "take_profit" ? "good" : "info")) + '">' + t.reason.replace("_", " ") + "</span></td>" +
+            '<td><span class="chip chip-' + (t.reason === "stop_loss" ? "bad" : (t.reason === "take_profit" ? "good" : "info")) + '">' + escapeHtml(String(t.reason).replace("_", " ")) + "</span></td>" +
             "</tr>";
         }).join("");
       }
@@ -375,6 +427,163 @@
     renderHeatmapChart(data);
   }
 
+  // ------------------------------------------------------------------ Browser-local saved snapshots
+  function storageStatus(message) {
+    byId("lab-storage-status").textContent = message;
+    byId("lab-save-next").textContent = message;
+  }
+  function updateSaveButtons() {
+    ["lab-save-btn", "lab-summary-save"].forEach(function (id) {
+      if (byId(id)) byId(id).disabled = busy || !saveable;
+    });
+  }
+  function resultContext(message) {
+    byId("lab-result-context").textContent = message;
+    updateSaveButtons();
+  }
+  function focusResult() {
+    var title = byId("lab-explanation-title");
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function syncForm(params, offline) {
+    Object.keys(params).forEach(function (key) {
+      var field = byId("lab-form").elements.namedItem(key);
+      if (field) {
+        if (field.tagName === "SELECT" && !Array.from(field.options).some(function (o) { return o.value === String(params[key]); })) {
+          field.add(new Option(String(params[key]), String(params[key])));
+        }
+        field.value = params[key];
+      }
+    });
+    byId("lab-offline").checked = offline;
+  }
+  function runLabel(run) {
+    var r = run.result;
+    return r.symbol + " / " + r.strategy.short + " / " + r.data_badge + " / saved " +
+      new Date(run.saved_at).toLocaleString();
+  }
+  function makeTable(headers, rows) {
+    var table = document.createElement("table");
+    table.className = "tbl";
+    var head = table.createTHead().insertRow();
+    headers.forEach(function (text) {
+      var th = document.createElement("th");
+      th.textContent = text;
+      head.appendChild(th);
+    });
+    var body = table.createTBody();
+    rows.forEach(function (row) {
+      var tr = body.insertRow();
+      row.forEach(function (value) { tr.insertCell().textContent = value; });
+    });
+    var wrap = document.createElement("div");
+    wrap.className = "tbl-wrap";
+    wrap.appendChild(table);
+    return wrap;
+  }
+  function renderComparison(runs) {
+    var box = byId("lab-comparison");
+    box.replaceChildren();
+    var a = runs.find(function (r) { return r.id === byId("lab-compare-a").value; });
+    var b = runs.find(function (r) { return r.id === byId("lab-compare-b").value; });
+    if (!a || !b || a.id === b.id) {
+      box.textContent = "Choose two different saved runs to compare.";
+      return;
+    }
+    var x = a.result, y = b.result, differences = window.LabStorage.differences(x, y);
+    var note = document.createElement("p");
+    note.textContent = differences.length ?
+      "Not like-for-like: data or settings differ below. These are descriptive results, not a ranking. Currency amounts must not be subtracted across currencies." :
+      "Matching inputs and data snapshots. Historical simulations are not predictions.";
+    box.appendChild(note);
+    box.appendChild(makeTable(["Metric", "Run A (" + x.currency + ")", "Run B (" + y.currency + ")"],
+      [["Source", x.data_badge, y.data_badge],
+        ["Period", x.start_date + " to " + x.end_date, y.start_date + " to " + y.end_date],
+        ["Net return", fmtPct(x.metrics.net_return_pct, true), fmtPct(y.metrics.net_return_pct, true)],
+        ["Gross return", fmtPct(x.metrics.gross_return_pct, true), fmtPct(y.metrics.gross_return_pct, true)],
+        ["Final net equity", fmtMoney(x.metrics.final_equity_net, x.currency, 2), fmtMoney(y.metrics.final_equity_net, y.currency, 2)],
+        ["Gross minus net effect", fmtMoney(x.metrics.cost_drag_amount, x.currency, 2), fmtMoney(y.metrics.cost_drag_amount, y.currency, 2)],
+        ["Fees", fmtMoney(x.metrics.statutory_fees_total, x.currency, 2), fmtMoney(y.metrics.statutory_fees_total, y.currency, 2)],
+        ["Slippage", fmtMoney(x.metrics.slippage_total, x.currency, 2), fmtMoney(y.metrics.slippage_total, y.currency, 2)],
+        ["Path effect", fmtMoney(x.metrics.path_effect_amount, x.currency, 2), fmtMoney(y.metrics.path_effect_amount, y.currency, 2)],
+        ["Max drawdown", fmtPct(x.metrics.max_drawdown_pct), fmtPct(y.metrics.max_drawdown_pct)],
+        ["Sharpe", fmtNum(x.metrics.sharpe, 2), fmtNum(y.metrics.sharpe, 2)],
+        ["Completed trades", x.metrics.trade_count, y.metrics.trade_count]]));
+    if (differences.length) box.appendChild(makeTable(["Different input / data", "Run A", "Run B"], differences));
+  }
+  function renderSaved() {
+    try {
+      var runs = window.LabStorage.load(window.localStorage);
+      var list = byId("lab-saved-list");
+      list.replaceChildren();
+      if (!runs.length) list.textContent = "No saved runs yet.";
+      runs.forEach(function (run) {
+        var row = document.createElement("p"), label = document.createElement("span");
+        label.textContent = runLabel(run) + " ";
+        row.appendChild(label);
+        var open = document.createElement("button");
+        open.type = "button"; open.className = "btn btn-ghost"; open.textContent = "Open";
+        open.setAttribute("aria-label", "Open " + runLabel(run));
+        open.addEventListener("click", function () {
+          if (busy) { storageStatus("Wait for the running simulation before opening a saved run."); return; }
+          renderResult(run.result);
+          syncForm(run.result.params, run.result.data_source === "offline_fallback");
+          saveable = true;
+          resultContext("Viewing saved snapshot: " + runLabel(run) + ". No market data was fetched.");
+          byId("lab-save-next").textContent = "Saved snapshot opened. Compare saved runs, or change settings to run another simulation.";
+          showError("");
+          focusResult();
+        });
+        row.appendChild(open);
+        var remove = document.createElement("button");
+        remove.type = "button"; remove.className = "btn btn-ghost"; remove.textContent = "Remove";
+        remove.setAttribute("aria-label", "Remove " + runLabel(run));
+        remove.addEventListener("click", function () {
+          if (!window.confirm("Remove this saved backtest from this browser?")) return;
+          try {
+            window.LabStorage.remove(window.localStorage, run.id);
+            renderSaved();
+            storageStatus("Saved run removed from this browser.");
+          } catch (e) { storageStatus(e.message); }
+        });
+        row.appendChild(remove);
+        list.appendChild(row);
+      });
+      ["lab-compare-a", "lab-compare-b"].forEach(function (id, index) {
+        var select = byId(id), previous = select.value;
+        select.replaceChildren(new Option("Choose a saved run", ""));
+        runs.forEach(function (run) { select.add(new Option(runLabel(run), run.id)); });
+        select.value = runs.some(function (r) { return r.id === previous; }) ? previous :
+          (runs.length >= 2 ? runs[index].id : "");
+        select.onchange = function () { renderComparison(runs); };
+      });
+      renderComparison(runs);
+    } catch (e) { storageStatus(e.message); }
+  }
+  function saveCurrent() {
+    if (!saveable || busy || !currentResult) return;
+    try {
+      var runs = window.LabStorage.save(window.localStorage, currentResult);
+      renderSaved();
+      storageStatus("Full result saved in this browser, including settings, charts and data provenance.");
+      byId("lab-save-next").textContent = runs.length >= 2 ?
+        "Saved. Choose Compare saved runs to review two snapshots side by side." :
+        "Saved. Change a setting and run another simulation, then save it and choose Compare saved runs.";
+    } catch (e) { storageStatus(e.message); }
+  }
+  byId("lab-save-btn").addEventListener("click", saveCurrent);
+  byId("lab-summary-save").addEventListener("click", saveCurrent);
+  byId("lab-retry-btn").addEventListener("click", function () {
+    byId("lab-offline").checked = false;
+    runBacktest();
+  });
+  byId("lab-sample-btn").addEventListener("click", function () {
+    byId("lab-offline").checked = true;
+    runBacktest();
+  });
+  window.addEventListener("storage", function () { renderSaved(); });
+
   // ------------------------------------------------------------------ Query execution (GET only)
   function collectQuery() {
     var form = byId("lab-form");
@@ -388,12 +597,17 @@
   }
 
   function runBacktest() {
+    if (busy) return;
     showError("");
     if (isStaticDemo()) {
       showError("Static HTML export shows the pre-computed snapshot. Open the live Trading Desk container to run custom tickers.");
       return;
     }
+    if (!byId("lab-form").reportValidity()) return;
     var qs = collectQuery();
+    try {
+      window.history.replaceState(null, "", "/lab?" + qs.toString());
+    } catch (e) { /* navigation can be restricted in embedded previews */ }
     setBusy(true);
     fetch("/api/lab/run?" + qs.toString(), { method: "GET", headers: { "Accept": "application/json" } })
       .then(function (r) {
@@ -401,15 +615,24 @@
       })
       .then(function (res) {
         if (res.status !== 200 || !res.body || !res.body.ok) {
-          throw new Error((res.body && res.body.error) || ("HTTP " + res.status));
+          var error = new Error((res.body && res.body.error) || ("HTTP " + res.status));
+          error.code = res.body && res.body.code;
+          throw error;
         }
         renderResult(res.body);
-        try {
-          window.history.replaceState(null, "", "/lab?" + qs.toString());
-        } catch (e) { /* ignore */ }
+        saveable = true;
+        resultContext("Completed user run: " + res.body.symbol + " / " + res.body.data_badge +
+          " / " + new Date().toLocaleString() + ". Save to revisit after reload; form edits do not change this result.");
+        focusResult();
       })
       .catch(function (err) {
         showError(err.message || "Backtest failed");
+        byId("lab-recovery").hidden = !(err.code === "market_data_unavailable" || err.name === "TypeError");
+        saveable = false;
+        resultContext(currentResult ?
+          "Latest attempt failed. Showing the previous completed result below, not a result for the latest attempt." :
+          "No completed backtest yet. Retry or explicitly select a synthetic sample.");
+        if (currentResult) byId("lab-explanation-title").textContent = "Previous completed backtest — latest attempt failed";
       })
       .finally(function () {
         setBusy(false);
@@ -457,7 +680,7 @@
     var cards = [
       { label: "NET RETURN", val: fmtPct(m.net_return_pct, true), sub: "Final " + fmtMoney(m.final_equity_net, cur, 0), col: m.net_return_pct >= 0 ? "#20d07a" : "#ff4d5e" },
       { label: "GROSS RETURN", val: fmtPct(m.gross_return_pct, true), sub: "Zero friction", col: "#3ec7ff" },
-      { label: "COST DRAG", val: "-" + Number(m.cost_drag_pct || 0).toFixed(2) + "%", sub: fmtMoney(m.cost_drag_amount, cur, 0) + " fees+slip", col: "#ff4d5e" },
+      { label: "GROSS - NET EFFECT", val: Number(m.cost_drag_pct || 0).toFixed(2) + " pp", sub: fmtMoney(m.cost_drag_amount, cur, 0) + " incl. path effects", col: "#ff4d5e" },
       { label: "MC P95 WORST DD", val: fmtPct(mc.p95_drawdown_pct, false), sub: (mc.paths || 500) + " bootstrap paths", col: "#ffab1a" }
     ];
     cards.forEach(function (c, i) {
@@ -529,13 +752,7 @@
 
   // ------------------------------------------------------------------ TradeGate Policy Export
   function recordPolicyExport(cb) {
-    if (isStaticDemo() || !currentResult) { cb(currentResult && currentResult.tradegate_policy); return; }
-    var qs = collectQuery();
-    qs.set("format", "json");
-    fetch("/api/lab/tradegate-policy?" + qs.toString(), { method: "GET", headers: { "Accept": "application/json" } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (pol) { cb((pol && pol.yaml) ? pol : currentResult.tradegate_policy); })
-      .catch(function () { cb(currentResult.tradegate_policy); });
+    cb(currentResult && currentResult.tradegate_policy);
   }
 
   function copyPolicy() {
@@ -637,11 +854,19 @@
   function hydrate() {
     catalog = readJson("lab-catalog-data") || {};
     var initial = readJson("lab-initial-data");
-    if (initial) renderResult(initial);
+    if (initial && isStaticDemo()) {
+      renderResult(initial);
+      byId("lab-explanation-title").textContent = "Static synthetic example — not your run";
+      resultContext("Static synthetic example only. Open the running app to run and save your own simulations.");
+    }
+    renderSaved();
 
     // If user opened /lab?symbol=... directly on live server, trigger a live fetch for their chosen symbol!
     if (!isStaticDemo() && window.location.search && window.location.search.indexOf("symbol=") >= 0) {
       var urlParams = new URLSearchParams(window.location.search);
+      var queryParams = {};
+      urlParams.forEach(function (value, key) { if (key !== "offline") queryParams[key] = value; });
+      syncForm(queryParams, ["1", "true", "yes"].indexOf(urlParams.get("offline")) >= 0);
       var reqSym = urlParams.get("symbol");
       if (reqSym && byId("lab-symbol")) {
         byId("lab-symbol").value = reqSym.toUpperCase();

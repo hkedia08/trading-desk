@@ -2,7 +2,7 @@
 
 Runs pure read-only simulations with zero mutation of SQLite ledgers or filesystem state:
 * Strict ticker validation (SSRF defense) and polite 15-minute in-memory TTL cache over
-  Yahoo Finance daily OHLCV bars, with a deterministic realistic offline fallback series.
+  Yahoo Finance daily OHLCV bars, with an explicitly selected synthetic preview mode.
 * Statutory 2026 India NSE delivery/intraday cost model (via ``trading_system.broker.costs``
   and ``trading_system/reference/rates.toml``) alongside U.S. zero-commission + SEC/FINRA fees.
 * Five systematic strategies including a Multi-Timeframe 200-DMA Regime + Momentum composer.
@@ -133,7 +133,7 @@ COST_MODES: tuple[dict[str, str], ...] = (
 )
 COST_MODE_IDS = frozenset(c["id"] for c in COST_MODES)
 
-# Realistic baseline prices & annualized drift/vol profiles for deterministic offline fallback.
+# Baseline prices & annualized drift/vol profiles for explicitly selected synthetic previews.
 _FALLBACK_PROFILES: Mapping[str, tuple[float, float, float]] = {
     "RELIANCE.NS": (1320.0, 0.14, 0.23),
     "TCS.NS": (3950.0, 0.11, 0.21),
@@ -151,6 +151,17 @@ _FALLBACK_PROFILES: Mapping[str, tuple[float, float, float]] = {
 
 class LabValidationError(ValueError):
     """Raised when user-supplied backtest parameters fail strict validation."""
+
+
+class LabDataUnavailable(Exception):
+    """Market data failed; a synthetic preview requires a separate explicit request."""
+
+    def __init__(self, symbol: str) -> None:
+        self.symbol = symbol
+        super().__init__(
+            f"Market data is unavailable for {symbol}. No new backtest was produced. "
+            "Retry market data, check the ticker, or explicitly run a synthetic sample instead."
+        )
 
 
 @dataclass(frozen=True)
@@ -181,7 +192,7 @@ class SeriesResult:
     symbol: str
     frame: pd.DataFrame
     source: str  # "live_yahoo" | "cached_yahoo" | "offline_fallback"
-    badge: str  # "Live Market Data" | "Live Market Data · 15m Cache" | "Offline Cached Series"
+    badge: str  # "Live Market Data" | "Live Market Data · 15m Cache" | "Offline Synthetic Preview"
     note: str = ""
 
 
@@ -391,11 +402,11 @@ def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
     )
 
 
-# --------------------------------------------------------------------------- Market data fetcher + fallback
+# --------------------------------------------------------------------------- Market data fetcher + explicit preview
 
 
 def generate_offline_series(symbol: str, range_key: str, *, end_day: date | None = None) -> pd.DataFrame:
-    """Deterministic, realistic daily OHLCV fallback when Yahoo Finance is offline or rate-limited."""
+    """Deterministic generated OHLCV for explicitly selected synthetic previews."""
     n_bars = RANGE_BARS.get(range_key, 504)
     digest = hashlib.sha256(f"trading-desk-v3:{symbol}:{range_key}".encode()).digest()
     rng = np.random.default_rng(int.from_bytes(digest[:8], "big"))
@@ -506,14 +517,14 @@ def fetch_daily_bars(
     offline: bool = False,
     timeout: float = 5.0,
 ) -> SeriesResult:
-    """Fetch daily OHLCV bars from Yahoo Finance with 15-minute cache and deterministic fallback."""
+    """Fetch daily bars with a 15-minute cache; generated prices require explicit offline mode."""
     sym = validate_symbol(symbol)
     if offline:
         return SeriesResult(
             symbol=sym,
             frame=generate_offline_series(sym, range_key),
             source="offline_fallback",
-            badge="Offline Cached Series",
+            badge="Offline Synthetic Preview",
             note="Deterministic offline series used (offline preview mode).",
         )
 
@@ -548,14 +559,8 @@ def fetch_daily_bars(
             badge="Live Market Data",
             note=f"Live daily adjusted OHLCV bars from Yahoo Finance ({len(frame)} sessions).",
         )
-    except Exception as exc:
-        return SeriesResult(
-            symbol=sym,
-            frame=generate_offline_series(sym, range_key),
-            source="offline_fallback",
-            badge="Offline Cached Series",
-            note=f"Live feed unavailable ({exc.__class__.__name__}); using deterministic offline series.",
-        )
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        raise LabDataUnavailable(sym) from exc
 
 
 # --------------------------------------------------------------------------- Cost engine
@@ -910,11 +915,12 @@ def _simulate_single(
                 if effective_costs:
                     fill_px, items = calc.trade_cost(Side.BUY, buy_qty, op)
                     statutory = sum(v for k, v in items.items() if k != "slippage")
-                    _add_fees(items)
                 else:
                     fill_px, statutory = op, 0.0
                 notional = buy_qty * fill_px
                 if notional + statutory <= cash:
+                    if effective_costs:
+                        _add_fees(items)
                     cash -= notional + statutory
                     qty = buy_qty
                     entry_price = fill_px
@@ -1048,9 +1054,10 @@ def _compute_metrics(
     avg_hold = float(np.mean([t["hold_days"] for t in trades])) if trades else 0.0
     exposure_pct = (exposed_days / max(n, 1)) * 100.0
 
-    total_cost_drag = max(0.0, gross_end - net_end)
+    total_cost_drag = gross_end - net_end
     statutory_fees = sum(v for k, v in fee_totals.items() if k != "slippage")
     slippage_est = fee_totals.get("slippage", 0.0)
+    direct_costs = round(statutory_fees + slippage_est, 2)
     cost_drag_pct = (gross_ret - net_ret) * 100.0
 
     return {
@@ -1063,6 +1070,8 @@ def _compute_metrics(
         "cost_drag_amount": round(total_cost_drag, 2),
         "statutory_fees_total": round(statutory_fees, 2),
         "slippage_total": round(slippage_est, 2),
+        "direct_costs_total": direct_costs,
+        "path_effect_amount": round(round(total_cost_drag, 2) - direct_costs, 2),
         "cagr_pct": round(cagr * 100.0, 2),
         "benchmark_return_pct": round(bench_ret * 100.0, 2) if bench_ret is not None else None,
         "excess_return_pct": round(excess_ret * 100.0, 2) if excess_ret is not None else None,
@@ -1353,6 +1362,12 @@ def run_backtest(
         "data_source": series.source,
         "data_badge": series.badge,
         "data_note": series.note,
+        "engine_version": "lab-v3.1",
+        "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
+        "benchmark_fingerprint": (
+            hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()
+            if bench_series else None
+        ),
         "benchmark": resolved.benchmark or None,
         "benchmark_source": bench_series.source if bench_series else None,
         "strategy": {

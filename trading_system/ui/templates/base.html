@@ -21,10 +21,23 @@
   <meta name="twitter:image" content="{{ og_image or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/static/og-image.svg' }}">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/theme.js"></script>
+  {% if page != "holdings" %}<script src="/static/theme.js"></script>{% endif %}
 </head>
 <body data-page="{{ page }}" data-refresh="{{ chrome.refresh_seconds or 60 }}">
 <header class="tb">
+  {% if page == "holdings" %}
+  <div class="tb-main holdings-header">
+    <a class="brand" href="/">◆ <b>TRADING</b>DESK</a>
+    <span class="ro-flag">READ-ONLY · YOUR HOLDINGS</span>
+    <span class="small">Local file analysis · no account connection · no orders</span>
+  </div>
+  <nav class="tabs" aria-label="views">
+    <a class="tab active" href="/">My holdings</a>
+    <a class="tab" href="/lab">Optional backtests</a>
+    <a class="tab" href="/paper">Separate paper desk</a>
+    <a class="tab" href="/research">Research</a>
+  </nav>
+  {% else %}
   <div class="tb-main">
     <div class="tb-cell"><a class="brand" href="/">◆ <b>TRADING</b>DESK</a></div>
     <div class="tb-cell">
@@ -58,6 +71,7 @@
     <a class="tab {{ 'active' if key == page }} {{ 'tab-lab' if key == 'lab' }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}{% if key == 'lab' %}<span class="tab-new">LIVE</span>{% endif %}</a>
     {% endfor %}
   </nav>
+  {% endif %}
 </header>
 <main id="content" class="content">
   {{ ui.issues_banner(issues) }}
@@ -66,8 +80,13 @@
 </main>
 <script type="application/json" id="chrome-data">{{ chrome_json }}</script>
 <footer class="foot">
+  {% if page == "holdings" %}
+  <span>Holdings stay in this tab's memory. Reload, leave or clear to discard.</span>
+  <span>Snapshot prices only · not live monitoring · no trading or investment advice</span>
+  {% else %}
   <span>READ-ONLY · no order, kill-switch or config controls</span><span>times IST · INR lakh/crore</span>
   <span>refresh {{ chrome.refresh_seconds or 60 }} s</span><span>state {{ chrome.state_dir }}</span><span>research {{ chrome.research_dir }}</span>
+  {% endif %}
 </footer>
 <div class="help" id="help" role="dialog" aria-label="keyboard shortcuts">
   <div class="help-box">
@@ -83,8 +102,8 @@
     </table>
   </div>
 </div>
-<script src="/static/vendor/echarts.min.js"></script>
-<script src="/static/app.js"></script>
+{% if page != "holdings" %}<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/app.js"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

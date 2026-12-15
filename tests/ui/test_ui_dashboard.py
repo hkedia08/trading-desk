@@ -53,8 +53,12 @@ def test_every_page_renders_with_paper_badge(client: Any, path: str) -> None:
     r = client.get(path)
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
-    assert "PAPER" in r.text and "READ-ONLY" in r.text
-    assert "SIMULATED · NO REAL MONEY" in r.text
+    assert "READ-ONLY" in r.text
+    if path == "/":
+        assert "YOUR ACTUAL HOLDINGS" in r.text
+        assert "SIMULATED · NO REAL MONEY" not in r.text
+    else:
+        assert "PAPER" in r.text and "SIMULATED · NO REAL MONEY" in r.text
     assert "◆ <b>TRADING</b>DESK" in r.text and " · Trading Desk</title>" in r.text
     assert "page could not be built" not in r.text
     assert 'id="charts-data"' in r.text
@@ -62,7 +66,7 @@ def test_every_page_renders_with_paper_badge(client: Any, path: str) -> None:
 
 
 def test_overview_shows_account_benchmark_and_schedule(client: Any) -> None:
-    html = client.get("/").text
+    html = client.get("/paper").text
     # 718,454.90 cash + 1000 NIFTYBEES @ 284 (latest bar, newer than the 283 broker mark) = 1,002,454.90
     assert "₹10,02,455" in html
     assert "NIFTYBEES" in html
@@ -281,7 +285,7 @@ def test_forward_returns_measured_from_starting_capital_not_first_daily_row(env:
         assert acct["stock_momentum"]["excess"] == pytest.approx(0.0023152 + 0.001186, abs=1e-6), api
     curve = client.get("/api/research").json()["charts"]["fw-india-forward"]["series"][0]["data"]
     assert curve[0] == ["2026-11-08", 100.0] and curve[1][1] == pytest.approx(100.2315, abs=1e-3)
-    for path in ("/", "/research"):
+    for path in ("/paper", "/research"):
         html = client.get(path).text
         assert "+0.23%" in html and "-1.11%" in html and "-0.12%" in html, path
 
@@ -297,7 +301,7 @@ def test_empty_state_everything_missing(tmp_path: Path) -> None:
             assert r.status_code == 200, path
             assert "page could not be built" not in r.text
         assert "No fills yet" in c.get("/orders").text
-        assert "research —" in c.get("/").text  # a missing research repository is shown as "—", never an error
+        assert "research —" in c.get("/paper").text  # a missing research repository is shown as "—", never an error
     assert not (tmp_path / "state").exists(), "the dashboard must never create state directories"
 
 
@@ -349,7 +353,10 @@ def test_builder_failure_renders_banner_not_500(client: Any, monkeypatch: pytest
     for headers in ({}, {"X-Partial": "1"}):
         r = client.get(path, headers=headers)
         assert r.status_code == 200, path
-        assert "This page could not be built" in r.text and "synthetic failure" in r.text
+        if path == "/":
+            assert "YOUR ACTUAL HOLDINGS" in r.text and "synthetic failure" not in r.text
+        else:
+            assert "This page could not be built" in r.text and "synthetic failure" in r.text
 
 
 def test_read_only_connection_rejects_writes(env: dict[str, Any]) -> None:
@@ -511,7 +518,7 @@ def test_desk_has_gauges_blotter_treemap_and_runs_timeline(client: Any) -> None:
     assert tm["type"] == "treemap" and tm["data"][0]["name"] == "NIFTYBEES"
     assert data["charts"]["uw-IN"]["type"] == "line" and data["charts"]["runs-tl"]["lanes"] == ["IN"]
     assert {o["client_order_id"] for o in data["blotter"]} == {"INcore-A", "INcore-B"}
-    html = client.get("/").text
+    html = client.get("/paper").text
     for text in ("Order blotter", "Underwater", "Holdings map", "Maintenance jobs", "SEPARATE RESEARCH LEDGERS",
                  "Data freshness", 'data-countdown="', 'data-clock="Asia/Kolkata"', 'data-clock="America/New_York"'):
         assert text in html, text
@@ -656,7 +663,7 @@ def test_snapshot_cache_semantics() -> None:
 
 
 def test_terminal_chrome_shortcuts_density_and_server_timing(client: Any) -> None:
-    r = client.get("/")
+    r = client.get("/paper")
     for _key, _path, _label, hotkey in NAV:
         assert f'data-hotkey="{hotkey}"' in r.text
     assert 'id="density-toggle"' in r.text and 'id="help"' in r.text and 'id="chrome-data"' in r.text
@@ -682,7 +689,7 @@ def test_freshness_is_unknown_without_a_calendar_and_page_cache_is_bounded(env: 
     issues = readonly.Issues()
     fresh = prod.freshness(issues, "IN", prod.account(issues, "IN"))
     assert fresh["latest_session"] is None and fresh["level"] == "unknown"
-    panel = client.get("/").text.split("Data freshness")[1].split("</section>")[0]
+    panel = client.get("/paper").text.split("Data freshness")[1].split("</section>")[0]
     assert "current" not in panel and "lamp-unknown" in panel
 
     cache = SnapshotCache(max_entries=3)
@@ -731,7 +738,7 @@ def test_lv_forward_ledger_card_shows_dashes_before_the_first_marked_day(env: di
     acct = {a["name"]: a for a in fwd["accounts"]}
     assert set(acct) == {"lv_low_volatility", "v0_control", "NIFTYBEES_buy_hold"}
     assert all(a["return"] is None and a["excess"] is None and a["drawdown"] is None for a in acct.values())
-    for path in ("/", "/research"):
+    for path in ("/paper", "/research"):
         html = client.get(path).text
         card = html.split("India LV forward paper test (low volatility)")[1].split('<div class="sm">')[0]
         assert "LV low-volatility factor" in card and "first fill at the 17 Nov 2026 open" in card, path

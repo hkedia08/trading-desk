@@ -24,6 +24,7 @@ from . import fmt
 from .backtest_lab import (
     LAB_CACHE,
     LAB_COUNTERS,
+    LabDataUnavailable,
     LabValidationError,
     build_tradegate_policy,
     parse_lab_params,
@@ -51,7 +52,8 @@ RESEARCH_TTL_S = 900.0
 
 # (key, path, title, keyboard shortcut)
 NAV = [
-    ("overview", "/", "Desk", "1"),
+    ("holdings", "/", "My holdings", "1"),
+    ("overview", "/paper", "Paper desk", "9"),
     ("positions", "/positions", "Positions", "2"),
     ("orders", "/orders", "Orders & Trades", "3"),
     ("performance", "/performance", "Performance", "4"),
@@ -153,6 +155,7 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     builders: dict[str, Callable[[Request, Issues], dict[str, Any]]] = {
+        "holdings": lambda req, iss: {"browser_only": True, "read_only": True, "charts": {}},
         "overview": lambda req, iss: pages.overview(iss),
         "positions": lambda req, iss: pages.positions(iss),
         "orders": lambda req, iss: pages.orders(iss, {k: req.query_params.get(k, "").strip()
@@ -179,6 +182,12 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
 
     def build(key: str, request: Request) -> tuple[dict[str, Any], Issues]:
         issues = Issues()
+        if key == "holdings":
+            return {
+                "browser_only": True, "read_only": True, "charts": {}, "chrome": {},
+                "charts_json": _tojson_html({}), "chrome_json": _tojson_html({}),
+                "_timing": "page;dur=0, chrome;dur=0",
+            }, issues
         t0 = time.perf_counter()
         try:
             params = tuple(request.query_params.get(k, "").strip() for k in PAGE_PARAMS.get(key, ()))
@@ -210,8 +219,11 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
                       else f"{request.url.scheme}://{request.url.netloc}")
             page_title = next(t for k, _, t, _ in NAV if k == key)
             og_desc = (
-                "Run real NSE & U.S. multi-timeframe backtests in <2s with exact 2026 SEBI India costs, "
-                "500-path Monte Carlo drawdown cones, and 1-click TradeGate policy.yaml export."
+                "Review your actual holdings CSV privately in your browser. Inspect snapshot value, unrealized "
+                "profit or loss and concentration, then export a canonical CSV locally. No upload or account access."
+                if key == "holdings" else
+                "Run hypothetical NSE & U.S. backtests using historical prices or explicitly selected synthetic "
+                "samples. Inspect estimated costs, benchmark comparisons and drawdowns, then save and compare."
                 if key == "lab"
                 else "Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, "
                 "2026 SEBI statutory costs, Monte Carlo cones, and paper-only risk controls."
@@ -248,6 +260,11 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
             result = run_backtest(params)
         except LabValidationError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        except LabDataUnavailable as exc:
+            return JSONResponse(
+                {"ok": False, "code": "market_data_unavailable", "symbol": exc.symbol, "error": str(exc)},
+                status_code=503,
+            )
         except Exception as exc:
             log.exception("backtest lab run failed")
             return JSONResponse({"ok": False, "error": f"Simulation error: {exc.__class__.__name__}: {exc}"},
@@ -277,6 +294,11 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
                 params = parse_lab_params(qp)
                 res = run_backtest(params, counters=None)
                 pol = res["tradegate_policy"]
+        except LabDataUnavailable as exc:
+            return JSONResponse(
+                {"ok": False, "code": "market_data_unavailable", "symbol": exc.symbol, "error": str(exc)},
+                status_code=503,
+            )
         except (LabValidationError, ValueError) as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
         LAB_COUNTERS.inc_policy_export()
