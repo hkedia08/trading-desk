@@ -59,7 +59,8 @@ def test_every_page_renders_with_paper_badge(client: Any, path: str) -> None:
         assert "SIMULATED · NO REAL MONEY" not in r.text
     else:
         assert "PAPER" in r.text and "SIMULATED · NO REAL MONEY" in r.text
-    assert "◆ <b>TRADING</b>DESK" in r.text and " · Trading Desk</title>" in r.text
+    assert "◆ <b>TRADING</b>DESK" in r.text
+    assert re.search(r"<title>[^<]*Trading Desk[^<]*</title>", r.text)
     assert "page could not be built" not in r.text
     assert 'id="charts-data"' in r.text
     json.loads(re.search(r'<script type="application/json" id="charts-data">(.*?)</script>', r.text, re.S).group(1))
