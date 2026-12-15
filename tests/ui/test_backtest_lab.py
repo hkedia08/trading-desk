@@ -156,6 +156,72 @@ def test_rejected_unaffordable_buy_does_not_accrue_costs() -> None:
     assert not trades and not fees and exposed == 0
 
 
+@pytest.mark.parametrize("endpoint", ["/api/lab/run", "/api/lab/tradegate-policy"])
+@pytest.mark.parametrize("value", ["inf", "-inf", "1e309", "NaN", "50.9"])
+def test_invalid_integer_parameters_fail_before_fetch(
+    client: Any, monkeypatch: pytest.MonkeyPatch, endpoint: str, value: str,
+) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("Invalid parameters must not fetch market data")
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", forbidden)
+    response = client.get(endpoint, params={"mc_paths": value})
+    assert response.status_code == 400
+    assert "must be an integer" in response.json()["error"]
+
+
+@pytest.mark.parametrize("direction, expected", [(1, 100.0), (-1, 0.0), (0, 50.0)])
+def test_wilder_rsi_one_sided_and_flat_prices(direction: int, expected: float) -> None:
+    import pandas as pd
+
+    close = pd.Series([100.0 + direction * i for i in range(40)])
+    rsi = lab._wilder_rsi(close, 14)
+    assert list(rsi.iloc[:14]) == [50.0] * 14
+    assert list(rsi.iloc[14:]) == [expected] * 26
+
+
+@pytest.mark.parametrize("ticker", ["\u017fPY", "\u00df", "\u0131BM"])
+def test_benchmark_symbols_are_validated_before_uppercasing(ticker: str) -> None:
+    with pytest.raises(LabValidationError, match="Invalid ticker"):
+        lab.parse_lab_params({"benchmark": ticker})
+    with pytest.raises(LabValidationError, match="Invalid ticker"):
+        run_backtest(LabParams(symbol="AAPL", benchmark=ticker, offline=True), counters=None)
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [("open", float("inf")), ("close", float("inf")), ("high", -1.0),
+     ("low", 101.0), ("volume", -1.0), ("timestamp", 1e100)],
+)
+def test_malformed_market_bars_return_actionable_outage(
+    client: Any, monkeypatch: pytest.MonkeyPatch, field: str, value: float,
+) -> None:
+    prices = [100.0] * 60
+    quotes = {key: prices.copy() for key in ("open", "high", "low", "close", "volume")}
+    timestamps = [1_700_000_000 + i * 86400 for i in range(60)]
+    if field == "timestamp":
+        timestamps[-1] = value
+    else:
+        quotes[field][-1] = value
+    payload = {"chart": {"result": [{"timestamp": timestamps, "indicators": {"quote": [quotes]}}]}}
+
+    class Response:
+        status_code = 200
+
+        def json(self) -> dict[str, Any]:
+            return payload
+
+    monkeypatch.setattr(lab, "LAB_CACHE", MarketDataCache(ttl_s=0))
+    monkeypatch.setattr(lab.requests, "get", lambda *args, **kwargs: Response())
+    with pytest.raises(lab.LabDataUnavailable):
+        lab.fetch_daily_bars("BADBARS", "2y", cache=MarketDataCache(ttl_s=0))
+    before = client.get("/api/lab/stats").json()["lab_backtests_run"]
+    response = client.get("/api/lab/run", params={"symbol": "BADBARS"})
+    assert response.status_code == 503
+    assert response.json()["code"] == "market_data_unavailable"
+    assert client.get("/api/lab/stats").json()["lab_backtests_run"] == before
+
+
 # --------------------------------------------------------------------------- Monte Carlo deterministic seeding
 
 
@@ -199,6 +265,9 @@ def test_monte_carlo_is_deterministic_and_well_ordered() -> None:
         ".HIDDEN",
         "-FLAG",
         "BAD TICKER",
+        "\u017fPY",
+        "\u00df",
+        "\u0131BM",
     ],
 )
 def test_ssrf_and_invalid_symbols_are_rejected(client: Any, bad_symbol: str, monkeypatch: pytest.MonkeyPatch) -> None:

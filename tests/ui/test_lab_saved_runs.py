@@ -157,6 +157,31 @@ def test_storage_failures_capacity_and_provenance_warnings(page: Any) -> None:
     playwright.expect(page.locator("#lab-storage-status")).to_contain_text("Browser storage is disabled")
 
 
+def test_policy_download_and_visible_copy_download_failures(page: Any) -> None:
+    saved = run_and_save(page, "dual_ema")
+    with page.expect_download() as downloaded:
+        page.locator("#tg-download-btn").click()
+    assert Path(downloaded.value.path()).read_text(encoding="utf-8") == saved["result"]["tradegate_policy"]["yaml"]
+    with page.expect_download() as png:
+        page.locator("#lab-export-png").click()
+    assert Path(png.value.path()).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: undefined
+    })""")
+    page.locator("#tg-copy-btn").click()
+    playwright.expect(page.locator("#lab-error")).to_contain_text("Clipboard is unavailable")
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: {writeText() { return Promise.reject(new Error('Permission denied')); }}
+    })""")
+    page.locator("#tg-copy-btn").click()
+    playwright.expect(page.locator("#lab-error")).to_contain_text("Could not copy policy")
+    page.evaluate("() => { URL.createObjectURL = () => { throw new Error('test download failure'); }; }")
+    page.locator("#tg-download-btn").click()
+    playwright.expect(page.locator("#lab-error")).to_contain_text("Policy download failed")
+    playwright.expect(page.locator("#tg-yaml")).to_have_text(saved["result"]["tradegate_policy"]["yaml"])
+
+
 @pytest.fixture
 def market_feed(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
     """Controlled Yahoo transport; runs still exercise decoding, simulation and HTTP error handling."""

@@ -83,7 +83,8 @@ test("all invalid numbers including zeros block summary rather than becoming zer
 
 test("unsafe, formula-like, exchange-prefixed, derivative and duplicate symbols fail closed", () => {
   for (const symbol of ["=HYPERLINK()", "+ABC", "-ABC", "@ABC", "A,B", "A\nB", "<img src=x>", "NSE:ABC",
-    "^NSEI", "1234", "NIFTY24DEC24000CE", "NIFTY24DECFUT", "BTCUSDT", "TOTAL", "A".repeat(33)]) {
+    "^NSEI", "1234", "NIFTY24DEC24000CE", "NIFTY24DECFUT", "BTCUSDT", "TOTAL", "A".repeat(33),
+    "\u017fPY", "\u00df", "\u0131BM"]) {
     assert.throws(() => review(HEADER + "\n" + row([symbol, 1, 10, 11])), /No totals or export/);
   }
   assert.throws(() => review(HEADER + "\nabc,1,10,11\n ABC ,2,10,11"), /duplicate symbol/);
