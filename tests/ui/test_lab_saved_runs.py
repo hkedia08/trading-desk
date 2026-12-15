@@ -66,6 +66,59 @@ def run_and_save(page: Any, strategy: str) -> dict[str, Any]:
     return page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs[0]")
 
 
+@pytest.mark.parametrize("width", [320, 390, 1440])
+def test_populated_comparisons_and_selected_names_fit_without_sideways_scroll(page: Any, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 844 if width < 600 else 900})
+    page.emulate_media(reduced_motion="reduce")
+    first = run_and_save(page, "mtf_regime_momentum")
+    second = run_and_save(page, "dual_ema")
+    for run in (first, second):
+        run["result"]["strategy"]["name"] += " / extended generated label for multi-timeframe strategy comparison"
+        run["result"]["metrics"]["final_equity_net"] = 123456789012345.67
+    second["result"]["data_fingerprint"] = "x" * 64
+    second["result"]["currency"] = "USD"
+    page.evaluate(
+        "([key, runs]) => localStorage.setItem(key, JSON.stringify({version: 1, runs}))",
+        [KEY, [first, second]],
+    )
+    page.reload()
+    page.locator("#lab-compare-a").select_option(first["id"])
+    page.locator("#lab-compare-b").select_option(second["id"])
+    playwright.expect(page.locator("#lab-compare-a option:checked")).to_have_text("Saved run 1")
+    playwright.expect(page.locator("#lab-compare-b option:checked")).to_have_text("Saved run 2")
+    for key, run in (("a", first), ("b", second)):
+        description = page.locator(f"#lab-compare-{key}-description")
+        playwright.expect(description).to_contain_text(run["result"]["strategy"]["name"])
+        assert page.locator(f"#lab-compare-{key}").get_attribute("aria-describedby") == description.get_attribute("id")
+    playwright.expect(page.locator("#lab-comparison")).to_contain_text("Not like-for-like")
+    playwright.expect(page.locator("#lab-comparison")).to_contain_text("Currency amounts must not be subtracted")
+    playwright.expect(page.locator("#lab-comparison table")).to_have_count(2)
+    for table in page.locator("#lab-comparison table").all():
+        assert table.get_attribute("role") == "table"
+        for row in table.locator("tbody tr").all():
+            playwright.expect(row.locator("th[scope=row]")).to_have_count(1)
+            playwright.expect(row.locator("td")).to_have_count(2)
+            if width < 600:
+                playwright.expect(row.locator(".comparison-value-label").nth(0)).to_contain_text("Run A")
+                playwright.expect(row.locator(".comparison-value-label").nth(1)).to_contain_text("Run B")
+        assert table.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert page.locator("#lab-comparison").evaluate("""root => {
+        return Array.from(root.querySelectorAll('tbody th, td, .comparison-value')).every(el => {
+            const r = el.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+        });
+    }""")
+    for strategy in ("mtf_regime_momentum", "vol_target_trend"):
+        page.locator("#lab-strategy").select_option(strategy)
+        name = page.evaluate("""() => JSON.parse(document.querySelector('#lab-catalog-data').textContent)
+            .strategies.find(s => s.id === document.querySelector('#lab-strategy').value).name""")
+        playwright.expect(page.locator("#lab-strategy-name")).to_have_text(name)
+    assert page.locator(".lab-selection").evaluate_all(
+        "nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)",
+    )
+    assert_no_page_overflow(page)
+
+
 def test_save_reload_compare_open_remove_without_ledger_writes(page: Any, env: dict[str, Any]) -> None:
     before = _snapshot(env["root"])
     assert page.locator("#lab-saved-title").evaluate("el => el.closest('#tradegate-section') === null")
@@ -213,7 +266,9 @@ def market_feed(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
     return state
 
 
-@pytest.mark.parametrize("viewport", [{"width": 390, "height": 844}, {"width": 1440, "height": 900}])
+@pytest.mark.parametrize("viewport", [
+    {"width": 320, "height": 844}, {"width": 390, "height": 844}, {"width": 1440, "height": 900},
+])
 @pytest.mark.parametrize("available", [True, False], ids=["market-data", "data-unavailable"])
 def test_first_visit_home_to_result_and_saved_comparison(
     page: Any, market_feed: dict[str, bool], env: dict[str, Any], viewport: dict[str, int], available: bool,
@@ -221,12 +276,16 @@ def test_first_visit_home_to_result_and_saved_comparison(
     before = _snapshot(env["root"])
     market_feed["available"] = available
     page.set_viewport_size(viewport)
+    page.emulate_media(reduced_motion="reduce")
     page.goto("http://127.0.0.1/paper")
     playwright.expect(page.locator("#desk-ledger-title")).to_contain_text("Server paper ledger")
     assert_no_page_overflow(page)
     if available:
         page.locator(".desk-lab-hero").screenshot(path=str(env["root"].with_suffix(".home.png")))
     page.locator("#desk-start-backtest").click()
+    for tab in page.locator(".tabs a").all():
+        bounds = tab.bounding_box()
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= viewport["width"]
     playwright.expect(page.locator("#lab-result-empty")).to_be_visible()
     playwright.expect(page.locator("#lab-results")).to_be_hidden()
     playwright.expect(page.locator("#lab-capital")).to_have_value("1000000")

@@ -35,7 +35,9 @@ positions remain only in this tab's memory/DOM: no upload, cookies, analytics, U
 Ordinary page/static-asset requests still occur when loading the application. Browser extensions,
 screenshots and files you explicitly download are outside this in-page privacy boundary.
 
-1. Select the CSV, then explicitly select **INR or USD**, one currency for the entire file. There is
+1. Choose **Choose CSV** (keyboard accessible), or drop a single CSV onto the file area. File help
+   is available on demand. Column mapping, currency, date and confirmation appear after a valid
+   file is read; the first mapping receives focus. Then explicitly select **INR or USD**, one currency for the entire file. There is
    no inference or currency conversion. Enter the broker's snapshot date; this is user-supplied,
    not verified against a broker, and must not be a future date.
 2. Review four column mappings. Zerodha Kite-style `Instrument,Qty.,Avg. cost,LTP` and common
@@ -55,6 +57,15 @@ screenshots and files you explicitly download are outside this in-page privacy b
 5. **Clear file and results**, reloading or leaving discards the in-tab contents. Returning through
    browser history also resets them. Editing an input or choosing a different file invalidates
    the old summary/export until all rows pass again. Previously downloaded files are not deleted.
+
+The summary leads with portfolio value, recorded cost and unrealized P&L (amount and percentage
+of invested cost). The concentration panel shows up to five holdings with labeled value
+weights and accessible meters, with accurate counts for the full portfolio or a largest-five
+subset. The full table retains every position; its scroll hint appears only when columns overflow.
+Clearing also
+removes the allocation and returns keyboard focus to the chooser. Navigation stays visible at
+320px, 390px and desktop widths; reduced-motion preferences disable animations and smooth scrolling.
+The holdings page uses no external fonts, new dependencies or persistence.
 
 Limits are 1 MiB, 5,000 holdings, 100 columns and 512 characters per CSV cell. Standard quoted
 commas, escaped quotes, CRLF and a UTF-8 BOM are supported. Quantity/prices must be positive
@@ -214,8 +225,11 @@ After a successful run, **Save this result** (or **Save completed run**) stores 
 list: use **Open** to restore its metrics, charts, trade summary, policy and composer settings
 without fetching prices again. Unsaved composer edits do not change the result being saved
 or the policy being exported. Choose two different snapshots in **Compare run A/B** for a
-side-by-side metric table and all input/data differences. Two saved runs are preselected when
-available; either selection can be changed. Different currencies, periods,
+metric table and all input/data differences. On phones each metric stacks labeled **Run A** and
+**Run B** values without sideways scrolling, retaining table and row-header semantics. Saved-run
+selectors use concise numbered options with the full selected descriptions wrapping beneath
+them; the strategy selector likewise has a short option and a wrapping full name and explanation.
+Two saved runs are preselected when available; either selection can be changed. Different currencies, periods,
 market versus synthetic sources, data fingerprints, engine versions, rate dates or strategy
 parameters are flagged as **not like-for-like**; no winner or cross-currency delta is computed.
 

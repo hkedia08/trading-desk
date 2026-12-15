@@ -2,13 +2,12 @@
 {% import "_macros.html" as ui %}
 {% block content %}
 <div class="lab-shell" id="lab-root">
-  <!-- Compact Apple/Koyfin-grade header + quick-pick strip -->
   <section class="panel lab-banner">
     <div class="lab-banner-main">
       <div class="lab-title-row">
-        <h1 class="lab-h1">NSE &amp; U.S. Strategy Backtest Lab</h1>
+        <span class="eyebrow">BACKTEST LAB · HYPOTHETICAL</span>
+        <h1 class="lab-h1">An idea. Put to the test.</h1>
         <span class="badge" id="lab-data-badge">No user run yet</span>
-        <span class="badge" title="Runs strictly in memory; zero mutation of the SQLite paper ledger">STATELESS</span>
       </div>
       <div class="lab-banner-actions">
         <button type="button" class="btn" id="lab-run-btn">▶ Run Backtest</button>
@@ -18,8 +17,9 @@
         <button type="button" class="btn btn-ghost" id="lab-jump-policy" title="Scroll to calibrated TradeGate policy.yaml">⛨ TradeGate Policy</button>
       </div>
     </div>
-    <p id="lab-result-context" class="small" aria-live="polite">Review the starter settings, then run a backtest. The starting capital is simulated, not an account balance.</p>
+    <p id="lab-result-context" class="small" aria-live="polite">Choose a ticker and strategy. Explore the result after costs. Nothing here places trades or uses your imported holdings.</p>
     <p id="lab-storage-status" class="small" role="status" aria-live="polite"></p>
+    <details class="lab-picks"><summary>Try a popular ticker</summary>
     <div class="lab-quickpicks" aria-label="Popular tickers">
       <span class="lab-qp-label">NSE INDIA</span>
       {% for item in catalog.quick_picks if item.market == "IN" %}
@@ -35,6 +35,7 @@
       </button>
       {% endfor %}
     </div>
+    </details>
   </section>
 
   <div class="lab-grid">
@@ -63,11 +64,12 @@
 
         <div class="lab-field">
           <label for="lab-strategy">Strategy Preset (Next-Open Fills)</label>
-          <select id="lab-strategy" name="strategy">
+          <select id="lab-strategy" name="strategy" aria-describedby="lab-strategy-name lab-strategy-desc">
             {% for s in catalog.strategies %}
-            <option value="{{ s.id }}" {{ 'selected' if s.id == initial.params.strategy }}>{{ s.name }}</option>
+            <option value="{{ s.id }}" {{ 'selected' if s.id == initial.params.strategy }}>{{ s.short }}</option>
             {% endfor %}
           </select>
+          <span class="lab-selection" id="lab-strategy-name">{{ initial.strategy.name }}</span>
           <span class="lab-help" id="lab-strategy-desc">{{ initial.strategy.rule }}</span>
         </div>
 
@@ -165,6 +167,7 @@
     <!-- Right stage: Key Metrics Strip + Live Equity/Drawdown Charts immediately above the fold -->
     <div class="lab-main">
       <section class="panel pb" id="lab-result-empty">
+        <div class="empty-visual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <h2 class="ph-title">2. Your result will appear here</h2>
         <p>Keep the starter settings or change the ticker and simulated starting amount, then choose <b>Run Simulation</b>.</p>
         <p class="small muted">You will see your simulated gain or loss after costs, a comparison with a benchmark, and the largest fall from an earlier peak. No sample performance is presented as your result.</p>
@@ -346,8 +349,8 @@
         Only completed simulations can be saved.</p>
       <div id="lab-saved-list"></div>
       <div class="lab-two">
-        <div class="lab-field"><label for="lab-compare-a">Compare run A</label><select id="lab-compare-a"></select></div>
-        <div class="lab-field"><label for="lab-compare-b">Compare run B</label><select id="lab-compare-b"></select></div>
+        <div class="lab-field"><label for="lab-compare-a">Compare run A</label><select id="lab-compare-a" aria-describedby="lab-compare-a-description"></select><p class="lab-selection" id="lab-compare-a-description"></p></div>
+        <div class="lab-field"><label for="lab-compare-b">Compare run B</label><select id="lab-compare-b" aria-describedby="lab-compare-b-description"></select><p class="lab-selection" id="lab-compare-b-description"></p></div>
       </div>
       <div id="lab-comparison" aria-live="polite"></div>
     </div>

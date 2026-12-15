@@ -262,6 +262,7 @@
 
   // ------------------------------------------------------------------ Render entire tearsheet
   function renderResult(data) {
+    root.classList.add("has-result");
     if (currentResult !== data) {
       byId("lab-save-next").textContent = "3. Save this result to revisit it after reload. Save a second run to compare them side by side.";
     }
@@ -306,7 +307,7 @@
     if (byId("lab-data-note")) byId("lab-data-note").textContent = (data.data_note || "") +
       (data.benchmark ? " Benchmark " + data.benchmark + ": " +
         (data.benchmark_source === "offline_fallback" ? "synthetic preview, not market data." : data.benchmark_source) : "");
-    if (byId("lab-strategy-desc")) byId("lab-strategy-desc").textContent = (data.strategy && data.strategy.rule) || "";
+    updateStrategyDescription();
     if (byId("lab-cost-summary")) byId("lab-cost-summary").textContent = (data.cost_model && data.cost_model.summary) || "";
     if (byId("lab-headline")) byId("lab-headline").textContent = data.symbol + " · " + (data.strategy ? data.strategy.short : "");
     if (byId("lab-meta-strip")) {
@@ -444,7 +445,7 @@
   function focusResult() {
     var title = byId("lab-explanation-title");
     title.focus({ preventScroll: true });
-    title.scrollIntoView({ behavior: "smooth", block: "start" });
+    title.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
   function syncForm(params, offline) {
     Object.keys(params).forEach(function (key) {
@@ -457,28 +458,57 @@
       }
     });
     byId("lab-offline").checked = offline;
+    updateStrategyDescription();
+  }
+  function updateStrategyDescription() {
+    var strategy = (catalog.strategies || []).find(function (s) { return s.id === byId("lab-strategy").value; });
+    if (!strategy) return;
+    byId("lab-strategy-name").textContent = strategy.name;
+    byId("lab-strategy-desc").textContent = strategy.description;
   }
   function runLabel(run) {
     var r = run.result;
-    return r.symbol + " / " + r.strategy.short + " / " + r.data_badge + " / saved " +
+    return r.symbol + " / " + (r.strategy.name || r.strategy.short) + " / " + r.data_badge + " / saved " +
       new Date(run.saved_at).toLocaleString();
   }
   function makeTable(headers, rows) {
     var table = document.createElement("table");
-    table.className = "tbl";
+    table.className = "tbl lab-comparison-table";
+    table.setAttribute("role", "table");
     var head = table.createTHead().insertRow();
+    table.tHead.setAttribute("role", "rowgroup");
+    head.setAttribute("role", "row");
     headers.forEach(function (text) {
       var th = document.createElement("th");
       th.textContent = text;
+      th.scope = "col";
+      th.setAttribute("role", "columnheader");
       head.appendChild(th);
     });
     var body = table.createTBody();
+    body.setAttribute("role", "rowgroup");
     rows.forEach(function (row) {
       var tr = body.insertRow();
-      row.forEach(function (value) { tr.insertCell().textContent = value; });
+      tr.setAttribute("role", "row");
+      row.forEach(function (value, index) {
+        if (!index) {
+          var heading = document.createElement("th");
+          heading.scope = "row"; heading.setAttribute("role", "rowheader");
+          heading.textContent = value; tr.appendChild(heading);
+        } else {
+          var cell = tr.insertCell(), label = document.createElement("span"), text = document.createElement("span");
+          cell.setAttribute("role", "cell");
+          label.className = "comparison-value-label";
+          label.setAttribute("aria-hidden", "true"); label.textContent = headers[index];
+          text.className = "comparison-value"; text.textContent = value;
+          cell.append(label, text);
+        }
+      });
     });
     var wrap = document.createElement("div");
-    wrap.className = "tbl-wrap";
+    wrap.className = "tbl-wrap lab-comparison-wrap";
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Saved backtest comparison: " + headers[0]);
     wrap.appendChild(table);
     return wrap;
   }
@@ -487,6 +517,10 @@
     box.replaceChildren();
     var a = runs.find(function (r) { return r.id === byId("lab-compare-a").value; });
     var b = runs.find(function (r) { return r.id === byId("lab-compare-b").value; });
+    [a, b].forEach(function (run, index) {
+      byId("lab-compare-" + (index ? "b" : "a") + "-description").textContent = run ?
+        "Saved run " + (runs.indexOf(run) + 1) + ": " + runLabel(run) : "Choose a saved run to see its full details.";
+    });
     if (!a || !b || a.id === b.id) {
       box.textContent = "Choose two different saved runs to compare.";
       return;
@@ -518,9 +552,9 @@
       var list = byId("lab-saved-list");
       list.replaceChildren();
       if (!runs.length) list.textContent = "No saved runs yet.";
-      runs.forEach(function (run) {
+      runs.forEach(function (run, index) {
         var row = document.createElement("p"), label = document.createElement("span");
-        label.textContent = runLabel(run) + " ";
+        label.textContent = "Saved run " + (index + 1) + ": " + runLabel(run);
         row.appendChild(label);
         var open = document.createElement("button");
         open.type = "button"; open.className = "btn btn-ghost"; open.textContent = "Open";
@@ -553,7 +587,7 @@
       ["lab-compare-a", "lab-compare-b"].forEach(function (id, index) {
         var select = byId(id), previous = select.value;
         select.replaceChildren(new Option("Choose a saved run", ""));
-        runs.forEach(function (run) { select.add(new Option(runLabel(run), run.id)); });
+        runs.forEach(function (run, index) { select.add(new Option("Saved run " + (index + 1), run.id)); });
         select.value = runs.some(function (r) { return r.id === previous; }) ? previous :
           (runs.length >= 2 ? runs[index].id : "");
         select.onchange = function () { renderComparison(runs); };
@@ -791,12 +825,13 @@
   if (form) {
     form.addEventListener("submit", function (e) { e.preventDefault(); runBacktest(); });
   }
+  byId("lab-strategy").addEventListener("change", updateStrategyDescription);
   if (byId("lab-run-btn")) byId("lab-run-btn").addEventListener("click", runBacktest);
   if (byId("lab-export-png")) byId("lab-export-png").addEventListener("click", downloadTearsheetPng);
   if (byId("lab-jump-policy")) {
     byId("lab-jump-policy").addEventListener("click", function () {
       var el = byId("tradegate-section");
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     });
   }
   if (byId("tg-copy-btn")) byId("tg-copy-btn").addEventListener("click", copyPolicy);
@@ -859,6 +894,7 @@
   // Initial hydration (always runs after echarts.min.js is loaded)
   function hydrate() {
     catalog = readJson("lab-catalog-data") || {};
+    updateStrategyDescription();
     var initial = readJson("lab-initial-data");
     if (initial && isStaticDemo()) {
       renderResult(initial);

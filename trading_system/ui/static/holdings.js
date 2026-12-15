@@ -7,11 +7,17 @@
   function el(id) { return document.getElementById("holdings-" + id); }
   function error(message) { el("error").textContent = message; el("error").hidden = !message; }
   function revokeDownloads() { downloads.forEach(function (url) { URL.revokeObjectURL(url); }); downloads.clear(); }
+  function updateTableHint() {
+    var wrap = el("table-wrap");
+    el("scroll-hint").hidden = !snapshot || wrap.scrollWidth <= wrap.clientWidth + 1;
+  }
   function discardResult() {
     snapshot = null; revokeDownloads();
     el("results").hidden = true; el("empty").hidden = false; el("export").disabled = true;
     el("rows").replaceChildren();
-    ["invested", "value", "pnl", "largest", "provenance", "export-guidance"].forEach(function (id) { el(id).textContent = ""; });
+    el("allocation").replaceChildren();
+    el("scroll-hint").hidden = true;
+    ["invested", "value", "pnl", "pnl-percent", "largest", "provenance", "export-guidance", "allocation-note"].forEach(function (id) { el(id).textContent = ""; });
     error("");
   }
   function clear() {
@@ -19,16 +25,18 @@
     el("form").reset();
     fields.forEach(function (field) { el(field).replaceChildren(); });
     el("mapping").hidden = true; el("review").disabled = true;
+    el("clear").hidden = true;
     el("file-status").textContent = "File and results cleared from this tab. Choose a file to start again.";
   }
-  el("clear").addEventListener("click", clear);
-  el("file").addEventListener("change", async function () {
-    var ticket = ++generation, file = el("file").files[0];
+  el("clear").addEventListener("click", function () { clear(); el("file").focus(); });
+  async function readFile(file) {
+    var ticket = ++generation;
     table = null; discardResult(); el("confirm").checked = false;
     fields.forEach(function (field) { el(field).replaceChildren(); });
     el("mapping").hidden = true; el("review").disabled = true;
     el("file-status").textContent = "Reading file locally...";
     if (!file) { el("file-status").textContent = "No file selected."; return; }
+    el("clear").hidden = false;
     try {
       if (!/\.csv$/i.test(file.name)) throw new Error("Choose a .csv file, not a spreadsheet, PDF or image.");
       if (file.size > 1048576) throw new Error("File exceeds the 1 MiB limit.");
@@ -46,12 +54,31 @@
         select.value = suggestions.mapping[field] === null ? "" : String(suggestions.mapping[field]);
       });
       el("mapping").hidden = false; el("review").disabled = false;
-      el("file-status").textContent = table.rows.length + " row(s) read locally. Review and confirm all four column mappings." +
+      el("file-status").textContent = table.rows.length + (table.rows.length === 1 ? " row" : " rows") + " read locally. Review and confirm all four column mappings." +
         (suggestions.ambiguous.length ? " Multiple matching columns: " + suggestions.ambiguous.join(", ") + ". Choose explicitly." : "");
+      el("symbol").focus({ preventScroll: true });
+      el("mapping").scrollIntoView({ behavior: "auto", block: "start" });
     } catch (e) {
       if (ticket !== generation) return;
       table = null; error(e.message); el("file-status").textContent = "File was not imported. No totals were produced.";
     }
+  }
+  el("file").addEventListener("change", function () { readFile(el("file").files[0]); });
+  ["dragenter", "dragover"].forEach(function (name) {
+    el("drop").addEventListener(name, function (event) {
+      event.preventDefault(); el("drop").classList.add("is-dragging");
+    });
+  });
+  el("drop").addEventListener("dragleave", function (event) {
+    if (!el("drop").contains(event.relatedTarget)) el("drop").classList.remove("is-dragging");
+  });
+  el("drop").addEventListener("drop", function (event) {
+    event.preventDefault(); el("drop").classList.remove("is-dragging");
+    if (event.dataTransfer.files.length !== 1) {
+      clear(); error("Choose one holdings CSV at a time. No totals were produced."); return;
+    }
+    el("file").files = event.dataTransfer.files;
+    readFile(event.dataTransfer.files[0]);
   });
   ["currency", "asof", "confirm"].concat(fields).forEach(function (id) {
     function invalidate() {
@@ -74,12 +101,26 @@
       el("value").textContent = csv.money(snapshot.value, cur);
       el("pnl").textContent = csv.money(snapshot.pnl, cur);
       el("pnl").className = snapshot.pnl > 0n ? "pos" : (snapshot.pnl < 0n ? "neg" : "");
+      el("pnl-percent").textContent = (snapshot.pnl > 0n ? "+" : "") +
+        (Number(snapshot.pnl) / Number(snapshot.invested) * 100).toFixed(2) + "% on invested cost";
       el("largest").textContent = "Largest exposure: " + snapshot.largest.symbol + " at " +
         snapshot.largest.weight.toFixed(2) + "% of imported holdings value. This is a measurement, not a buy/sell signal.";
-      el("provenance").textContent = snapshot.holdings.length + " holding(s) · " + cur + " · broker snapshot date " +
+      var count = snapshot.holdings.length, holdingCount = count + (count === 1 ? " holding" : " holdings");
+      el("allocation-note").textContent = count <= 5 ? "All " + holdingCount + " by snapshot value." :
+        "Largest 5 of " + holdingCount + " by snapshot value. Full list below.";
+      el("allocation").setAttribute("aria-label", count <= 5 ? "All holdings by snapshot value" : "Five largest holdings by snapshot value");
+      el("provenance").textContent = holdingCount + " · " + cur + " · broker snapshot date " +
         snapshot.asof + " (user supplied, not verified). All prices came from your CSV; no live quotes were fetched.";
       el("export-guidance").textContent = "Export this " + cur + " snapshot dated " + snapshot.asof +
         " only if these are the positions you intend to hand off. Symbols are trimmed and uppercased, never translated or combined.";
+      snapshot.holdings.slice().sort(function (a, b) { return b.weight - a.weight; }).slice(0, 5).forEach(function (holding) {
+        var item = document.createElement("div"), label = document.createElement("span");
+        label.textContent = holding.symbol + " · " + holding.weight.toFixed(2) + "%";
+        var meter = document.createElement("meter");
+        meter.min = 0; meter.max = 100; meter.value = holding.weight;
+        meter.setAttribute("aria-label", holding.symbol + " portfolio weight");
+        item.append(label, meter); el("allocation").appendChild(item);
+      });
       var fragment = document.createDocumentFragment();
       snapshot.holdings.forEach(function (h) {
         var row = document.createElement("tr");
@@ -92,9 +133,10 @@
       });
       el("rows").appendChild(fragment);
       el("empty").hidden = true; el("results").hidden = false; el("export").disabled = false;
+      updateTableHint();
       el("file-status").textContent = "All rows validated. Snapshot is ready; nothing has been uploaded or saved.";
       el("result-title").focus({ preventScroll: true });
-      el("result-title").scrollIntoView({ behavior: "auto", block: "start" });
+      el("results").scrollIntoView({ behavior: "auto", block: "start" });
     } catch (e) { snapshot = null; error(e.message); }
   });
   el("export").addEventListener("click", function () {
@@ -109,6 +151,7 @@
     } catch (e) { error("Download failed. Your snapshot is still in this tab; retry or clear it. " + e.message); }
   });
   window.addEventListener("pagehide", clear);
+  window.addEventListener("resize", updateTableHint);
   window.addEventListener("pageshow", function (event) { if (event.persisted) clear(); });
   clear();
   el("file-status").textContent = "No file selected. Nothing is imported or saved automatically.";
