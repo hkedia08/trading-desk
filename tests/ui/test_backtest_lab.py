@@ -405,7 +405,7 @@ def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[
     assert 'href="/lab"' in ov.text
     assert 'property="og:title"' in ov.text
     assert 'property="og:description"' in ov.text
-    assert 'property="og:image"' in ov.text and "/static/og-image.svg" in ov.text
+    assert 'property="og:image"' in ov.text and "/og-image.svg" in ov.text
     assert 'name="twitter:card" content="summary_large_image"' in ov.text
 
     # 2. /static/og-image.svg serves crisp SVG

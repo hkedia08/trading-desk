@@ -93,6 +93,24 @@ Then open **<http://localhost:8787/>** (runs as a non-root user on a read-only c
 
 Full 2-minute setup steps for all three options are in [`docs/LAUNCH.md`](docs/LAUNCH.md#1-live-demo-deployment-3-no-card-free-options--2-minutes).
 
+### Search indexing (ASGI deployments)
+
+Set `PUBLIC_BASE_URL` to the canonical public HTTP(S) origin on every mirror
+(default: `https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io`).
+Trailing slashes are removed; invalid origins, credentials, paths, queries and fragments
+fail startup without printing the supplied value. Restart after changing it.
+Optionally set `GOOGLE_SITE_VERIFICATION` to the Search Console HTML-tag token;
+it is HTML-escaped into the page head and omitted when unset.
+
+`/robots.txt` advertises `/sitemap.xml`, which lists `/` and `/lab` with UTC dates
+from their template modification timestamps. `/paper` remains secondary with
+`noindex, follow`. Page canonical, Open Graph, Twitter and WebApplication JSON-LD
+metadata use the configured origin, not request hosts or query parameters.
+The self-hosted social image is `/og-image.svg` (also available at its existing
+`/static/og-image.svg` path). No analytics, external assets or holdings requests
+are added. Crawling directives are not access controls and cannot guarantee indexing.
+The static-site exporter is separate; these dynamic discovery endpoints require ASGI hosting.
+
 ---
 
 ## Views at a glance

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Trading Desk — Open-Source NSE &amp; U.S. Systematic Quant Workbench">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Trading Desk — Private Portfolio Analyzer and Hypothetical Backtest Lab">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#05080f"/>
@@ -33,16 +33,16 @@
   <text x="1124" y="92" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#7c8da6">v3 · BACKTEST LAB</text>
 
   <!-- Main headline -->
-  <text x="76" y="176" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="46" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Interactive NSE &amp; U.S.</text>
-  <text x="76" y="230" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="46" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Systematic Quant Workbench</text>
-  <text x="76" y="274" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="21" fill="#9fb0c7">Run real-ticker multi-timeframe backtests in &lt;2s with exact 2026 SEBI NSE</text>
-  <text x="76" y="304" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="21" fill="#9fb0c7">costs, 500-path Monte Carlo cones, and 1-click TradeGate policy.yaml export.</text>
+  <text x="76" y="176" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="42" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Your portfolio. In focus.</text>
+  <text x="76" y="230" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="32" font-weight="750" fill="#f3f7fc" letter-spacing="-0.8">Private holdings CSV analysis</text>
+  <text x="76" y="274" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="19" fill="#9fb0c7">Snapshot value, cost and concentration.</text>
+  <text x="76" y="304" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif" font-size="19" fill="#9fb0c7">Your holdings stay in this tab. No upload.</text>
 
   <!-- Feature KPI pills -->
   <g transform="translate(76, 344)">
     <rect width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
     <text x="16" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">INDIA COST ENGINE</text>
-    <text x="16" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#ffab1a">2026 SEBI</text>
+    <text x="16" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#ffab1a">2026 NSE</text>
     <text x="16" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">STT · Stamp · GST · DP</text>
 
     <rect x="192" width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
@@ -51,16 +51,16 @@
     <text x="208" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">P5 / P50 / P95 Cones</text>
 
     <rect x="384" width="176" height="86" rx="8" fill="#0f1827" stroke="#22324a"/>
-    <text x="400" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">EXECUTION GUARD</text>
-    <text x="400" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#20d07a">TradeGate</text>
-    <text x="400" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">1-Click policy.yaml</text>
+    <text x="400" y="28" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#7c8da6" letter-spacing="1">READ-ONLY TOOLS</text>
+    <text x="400" y="56" font-family="ui-monospace, monospace" font-size="23" font-weight="800" fill="#20d07a">Free / MIT</text>
+    <text x="400" y="75" font-family="ui-monospace, monospace" font-size="11" fill="#9fb0c7">No live orders</text>
   </g>
 
   <!-- Right-side stylized Tearsheet & Monte Carlo Cone card -->
   <g transform="translate(672, 138)">
     <rect width="452" height="404" rx="12" fill="#0d1523" stroke="#24354f" stroke-width="1.2"/>
-    <text x="22" y="34" font-family="ui-monospace, monospace" font-size="13" font-weight="800" fill="#ffab1a" letter-spacing="1">RELIANCE.NS · MTF 200-DMA + EMA</text>
-    <text x="430" y="34" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#20d07a">● LIVE DATA</text>
+    <text x="22" y="34" font-family="ui-monospace, monospace" font-size="13" font-weight="800" fill="#ffab1a" letter-spacing="1">BACKTEST LAB</text>
+    <text x="430" y="34" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#20d07a">ILLUSTRATION ONLY</text>
     <line x1="22" y1="48" x2="430" y2="48" stroke="#1d2c42"/>
 
     <!-- Grid lines -->
@@ -89,6 +89,7 @@
   </g>
 
   <!-- Bottom strip -->
-  <text x="76" y="546" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#9fb0c7">RELIANCE.NS · TCS.NS · ^NSEI · NIFTYBEES.NS · SPY · QQQ · NVDA · AAPL</text>
-  <text x="76" y="572" font-family="ui-monospace, monospace" font-size="13" fill="#6d7f99">github.com/hkedia08/trading-desk · Strictly Paper-Only · Stateless In-Memory Lab</text>
+  <text x="76" y="476" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#9fb0c7">Optional lab: hypothetical NSE &amp; U.S. backtests</text>
+  <text x="76" y="546" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#9fb0c7">Not investment advice. Simulations do not predict future returns.</text>
+  <text x="76" y="572" font-family="ui-monospace, monospace" font-size="13" fill="#6d7f99">github.com/hkedia08/trading-desk · Read-only / Paper-only · No account connection</text>
 </svg>

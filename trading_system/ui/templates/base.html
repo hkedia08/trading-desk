@@ -5,20 +5,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>{{ title }} · Trading Desk</title>
+  <title>{{ seo_title }}</title>
+  <link rel="canonical" href="{{ og_url }}">
+  {% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}
+  {% if site_verification %}<meta name="google-site-verification" content="{{ site_verification }}">{% endif %}
+  {% if structured_data %}<script type="application/ld+json">{{ structured_data|tojson_safe }}</script>{% endif %}
   <meta name="description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Trading Desk">
   <meta property="og:title" content="{{ og_title or (title ~ ' · Trading Desk') }}">
   <meta property="og:description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
-  <meta property="og:image" content="{{ og_image or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/static/og-image.svg' }}">
+  <meta property="og:image" content="{{ og_image }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:url" content="{{ og_url or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/' }}">
+  <meta property="og:url" content="{{ og_url }}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ og_title or (title ~ ' · Trading Desk') }}">
   <meta name="twitter:description" content="{{ og_description or 'Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, 2026 SEBI costs, and Monte Carlo cones.' }}">
-  <meta name="twitter:image" content="{{ og_image or 'https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/static/og-image.svg' }}">
+  <meta name="twitter:image" content="{{ og_image }}">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   {% if page != "holdings" %}<script src="/static/theme.js"></script>{% endif %}

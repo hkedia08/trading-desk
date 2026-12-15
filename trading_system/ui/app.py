@@ -5,16 +5,19 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import os
 import threading
 import time
 import traceback
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+from xml.etree import ElementTree as ET
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -65,6 +68,24 @@ NAV = [
 ORDER_FILTERS = ("market", "strategy", "status", "side", "date_from", "date_to", "q")
 # Query parameters each page reads; the page cache is keyed on these only (others are ignored).
 PAGE_PARAMS = {"orders": ORDER_FILTERS, "runs": ("run", "severity")}
+
+
+def _public_base_url() -> str:
+    value = os.environ.get("PUBLIC_BASE_URL", PUBLIC_DEMO_ORIGIN).rstrip("/")
+    message = "PUBLIC_BASE_URL must be an absolute http(s) origin without credentials, path, query or fragment"
+    try:
+        parsed = urlsplit(value)
+        valid = (
+            parsed.scheme in ("http", "https") and parsed.hostname and not parsed.username
+            and not parsed.password and not parsed.path and not parsed.query and not parsed.fragment
+            and parsed.port != 0
+            and not any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '\\<>"&?#@' for c in value)
+        )
+    except ValueError:
+        raise ValueError(message) from None
+    if not valid:
+        raise ValueError(message)
+    return value
 
 
 def _default(obj: Any) -> Any:
@@ -132,6 +153,8 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     pages = Pages(prod, Research(cfg.research_dir))
     page_cache = SnapshotCache()
     templates = build_templates()
+    public_base_url = _public_base_url()
+    site_verification = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
     app = FastAPI(title="Trading system dashboard (read-only)", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = cfg
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts or ALLOWED_HOSTS)
@@ -153,6 +176,35 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         return response
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+
+    @app.get("/robots.txt")
+    def robots() -> Response:
+        return Response(
+            "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /healthz\n"
+            f"Sitemap: {public_base_url}/sitemap.xml\n",
+            media_type="text/plain",
+        )
+
+    @app.get("/sitemap.xml")
+    def sitemap() -> Response:
+        root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+        for path, template, priority in (("/", "holdings.html", "1.0"), ("/lab", "lab.html", "0.9")):
+            url = ET.SubElement(root, "url")
+            ET.SubElement(url, "loc").text = public_base_url + path
+            modified = max(
+                (HERE / "templates" / name).stat().st_mtime for name in (template, "base.html")
+            )
+            ET.SubElement(url, "lastmod").text = datetime.fromtimestamp(modified, UTC).date().isoformat()
+            ET.SubElement(url, "changefreq").text = "weekly"
+            ET.SubElement(url, "priority").text = priority
+        return Response(
+            ET.tostring(root, encoding="utf-8", xml_declaration=True),
+            headers={"Content-Type": "application/xml; charset=utf-8"},
+        )
+
+    @app.get("/og-image.svg")
+    def og_image() -> Response:
+        return FileResponse(HERE / "static" / "og-image.svg", media_type="image/svg+xml")
 
     builders: dict[str, Callable[[Request, Issues], dict[str, Any]]] = {
         "holdings": lambda req, iss: {"browser_only": True, "read_only": True, "charts": {}},
@@ -214,16 +266,18 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
             t0 = time.perf_counter()
             ctx, issues = build(key, request)
             partial = request.headers.get("x-partial") == "1"
-            host = (request.url.hostname or "").lower()
-            origin = (PUBLIC_DEMO_ORIGIN if host in ("", "127.0.0.1", "localhost", "testserver")
-                      else f"{request.url.scheme}://{request.url.netloc}")
             page_title = next(t for k, _, t, _ in NAV if k == key)
+            seo_title = (
+                "Trading Desk — Free Private Portfolio Analyzer for Broker Holdings CSV" if key == "holdings" else
+                "Backtest Lab · Trading Desk — NSE 2026 Statutory Costs & Monte Carlo" if key == "lab" else
+                f"{page_title} · Trading Desk"
+            )
             og_desc = (
                 "Review your actual holdings CSV privately in your browser. Inspect snapshot value, unrealized "
                 "profit or loss and concentration, then export a canonical CSV locally. No upload or account access."
                 if key == "holdings" else
                 "Run hypothetical NSE & U.S. backtests using historical prices or explicitly selected synthetic "
-                "samples. Inspect estimated costs, benchmark comparisons and drawdowns, then save and compare."
+                "samples. Explore NSE 2026 statutory costs, Monte Carlo scenarios and drawdowns. No live trading."
                 if key == "lab"
                 else "Open-source NSE & U.S. systematic quant workbench with interactive Backtest Lab, "
                 "2026 SEBI statutory costs, Monte Carlo cones, and paper-only risk controls."
@@ -235,10 +289,26 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
                 partial=partial,
                 layout="partial.html" if partial else "base.html",
                 title=page_title,
-                og_title=f"{page_title} · Trading Desk — NSE & U.S. Quant Workbench",
+                seo_title=seo_title,
+                site_verification=site_verification,
+                noindex=key == "overview",
+                structured_data={
+                    "@context": "https://schema.org",
+                    "@type": "WebApplication",
+                    "name": "Trading Desk",
+                    "url": f"{public_base_url}/",
+                    "applicationCategory": "FinanceApplication",
+                    "operatingSystem": "Web",
+                    "description": og_desc,
+                    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                    "author": {"@type": "Person", "name": "Harsh Kedia"},
+                    "codeRepository": "https://github.com/hkedia08/trading-desk",
+                    "license": "https://opensource.org/licenses/MIT",
+                } if key in ("holdings", "lab") else None,
+                og_title=seo_title,
                 og_description=og_desc,
-                og_image=f"{origin}/static/og-image.svg",
-                og_url=f"{origin}{request.url.path}",
+                og_image=f"{public_base_url}/og-image.svg",
+                og_url=f"{public_base_url}{request.url.path}",
             )
             ctx.setdefault("charts", {})
             ctx.setdefault("charts_json", _tojson_html(ctx["charts"]))
