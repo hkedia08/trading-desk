@@ -100,8 +100,8 @@
   }
 
   function symbol(raw) {
-    var value = raw.trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9._&-]{0,31}$/.test(value) ||
+    var trimmed = raw.trim(), value = trimmed.toUpperCase();
+    if (!/^[A-Za-z][A-Za-z0-9._&-]{0,31}$/.test(trimmed) ||
         /(?:\d(?:CE|PE)|FUT|USDT)$/.test(value) ||
         /^(?:TOTAL|SUBTOTAL|CASH|NAN|NONE|NULL)$/.test(value)) {
       fail("unsupported or unsafe symbol; use the exact cash-equity ticker, not a formula, total, exchange prefix or derivative");

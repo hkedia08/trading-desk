@@ -762,21 +762,27 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(pol.yaml).then(function () {
           if (btn) { btn.textContent = "✓ Copied!"; setTimeout(function () { btn.textContent = "Copy policy.yaml"; }, 1800); }
-        }).catch(function () {});
-      }
+        }).catch(function () { showError("Could not copy policy. Allow clipboard access or use Download YAML instead."); });
+      } else showError("Clipboard is unavailable. Use Download YAML or select the policy text instead.");
     });
   }
 
   function downloadPolicy() {
     recordPolicyExport(function (pol) {
       if (!pol || !pol.yaml) return;
-      var blob = new Blob([pol.yaml], { type: "text/yaml;charset=utf-8" });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = pol.filename || "policy.yaml";
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      var url;
+      try {
+        var blob = new Blob([pol.yaml], { type: "text/yaml;charset=utf-8" });
+        url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = pol.filename || "policy.yaml";
+        a.click();
+      } catch (e) {
+        showError("Policy download failed. Copy or select the policy text instead. " + e.message);
+      } finally {
+        if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
     });
   }
 

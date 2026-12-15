@@ -145,6 +145,26 @@ def test_bad_files_ambiguity_no_stale_totals_and_no_unsupported_partial_summary(
     assert not any("private-generated-fixture" in url or "BROKEN" in url for url in requests)
 
 
+@pytest.mark.parametrize("content", [
+    b"symbol,quantity,average_price,last_price,Currency\nA,1,10,11,INR\nB,1,10,11,USD",
+    b"symbol,quantity,average_price,last_price,Product\nA,1,10,11,MIS",
+    b"symbol,quantity,average_price,last_price\nA,1,10,11\n a ,2,10,11",
+    b"symbol,quantity,average_price,last_price\nA,1000000000000,2,2",
+    b"symbol,quantity,average_price,last_price\nA,1,0.000000001,1",
+    "symbol,quantity,average_price,last_price\n\u017fPY,1,10,11".encode(),
+])
+def test_mixed_unsupported_extreme_and_ambiguous_files_block_every_result(
+    holdings_page: Any, content: bytes,
+) -> None:
+    page, _ = holdings_page
+    load_file(page, content)
+    page.locator("#holdings-review").click()
+    playwright.expect(page.locator("#holdings-error")).to_be_visible()
+    playwright.expect(page.locator("#holdings-results")).to_be_hidden()
+    playwright.expect(page.locator("#holdings-export")).to_be_disabled()
+    playwright.expect(page.locator("#holdings-rows tr")).to_have_count(0)
+
+
 def test_csv_header_and_cells_render_as_text_and_clear_wins_file_read_race(holdings_page: Any) -> None:
     page, _ = holdings_page
     page.locator("#holdings-file").set_input_files({

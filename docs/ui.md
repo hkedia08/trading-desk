@@ -70,6 +70,8 @@ or inconsistent rows, duplicate/blank headers and unsafe/ambiguous symbols. Zero
 transferred lots require a resolved cost basis at source; closed holdings must be removed.
 Tickers must start with an ASCII letter, then use letters/digits, `.`, `_`, `-` or `&` (32 characters
 maximum). Exchange-prefixed, numeric-only and formula-like symbols are not guessed or rewritten.
+Non-ASCII symbols are rejected before uppercasing, so lookalike characters cannot turn into a
+different ASCII ticker in the summary or canonical export.
 Duplicate lots/accounts/exchanges must be reconciled in the source file, not silently aggregated.
 
 Recognized currency, asset/security/instrument type, segment, exchange and product columns
@@ -201,6 +203,12 @@ selects this mode. If an attempt fails after an earlier success, the old result 
 previous and its save buttons are disabled until a successful run or saved-snapshot open.
 Static HTML exports still show an explicitly labeled synthetic example and cannot run simulations.
 
+Malformed market bars (non-finite or inconsistent OHLC prices, negative volume or invalid dates)
+also return the actionable data-unavailable response, not a completed simulation. Integer settings
+reject fractions and non-finite values rather than truncating them. Engine `lab-v3.2` corrects
+Wilder RSI for rising-only prices (100 after warmup); flat prices stay neutral at 50. Saved older
+results are preserved and their engine-version difference is flagged in comparisons.
+
 After a successful run, **Save this result** (or **Save completed run**) stores the displayed snapshot in
 `localStorage` under `trading-desk.lab.runs.v1`. **Saved runs & compare** opens the saved-run
 list: use **Open** to restore its metrics, charts, trade summary, policy and composer settings
@@ -220,6 +228,10 @@ snapshot after confirmation. The server remains GET/HEAD-only and the paper ledg
 Snapshots contain aggregate metrics over the full period; the displayed simulated trade log
 retains the engine's existing last-100-completed-trades limit. They are result archives, not raw
 market-data archives or a guarantee of reproducing a later market-data fetch.
+
+Policy clipboard and download failures are visible errors; the policy text remains available for
+manual selection or an alternative export method. A downloaded policy uses the displayed result,
+not unsaved composer edits.
 
 **Gross minus net effect is not the direct-cost bill.** The gross path is a separate
 zero-friction simulation; the net path uses slipped fill prices and fees. Costs can change

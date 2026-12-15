@@ -268,10 +268,12 @@ LAB_COUNTERS = LabCounters()
 
 def validate_symbol(raw: str, *, allow_none: bool = False) -> str:
     """Strictly validate a ticker symbol against ``^[A-Z0-9^.\\-]{1,20}$`` (SSRF-safe)."""
-    cleaned = (raw or "").strip().upper()
-    if allow_none and cleaned in ("", "NONE", "OFF"):
+    stripped = (raw or "").strip()
+    cleaned = stripped.upper()
+    if allow_none and stripped.isascii() and cleaned in ("", "NONE", "OFF"):
         return ""
-    if not cleaned or ".." in cleaned or cleaned.startswith((".", "-")) or not SYMBOL_RE.match(cleaned):
+    if (not stripped.isascii() or not cleaned or ".." in cleaned or cleaned.startswith((".", "-"))
+            or not SYMBOL_RE.fullmatch(cleaned)):
         raise LabValidationError(
             f"Invalid ticker {raw!r}. Use 1-20 chars matching ^[A-Z0-9^.-]{{1,20}}$ (e.g. RELIANCE.NS, ^NSEI, NVDA)."
         )
@@ -309,9 +311,12 @@ def _parse_int(raw: Any, default: int, lo: int, hi: int, name: str) -> int:
     if raw is None or raw == "":
         return default
     try:
-        val = int(float(raw))
+        numeric = float(raw)
     except (TypeError, ValueError) as exc:
         raise LabValidationError(f"Parameter {name!r} must be an integer.") from exc
+    if not math.isfinite(numeric) or not numeric.is_integer():
+        raise LabValidationError(f"Parameter {name!r} must be an integer.")
+    val = int(numeric)
     if val < lo or val > hi:
         raise LabValidationError(f"Parameter {name!r} must be between {lo} and {hi}.")
     return val
@@ -364,15 +369,13 @@ def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
     default_slip = 15.0 if cost_mode.startswith("india") else (5.0 if cost_mode == "us_zero" else 0.0)
     slippage_bps = _parse_float(query.get("slippage_bps"), default_slip, 0.0, 200.0, "slippage_bps")
 
-    raw_bench = str(query.get("benchmark") or "AUTO").strip().upper()
-    if raw_bench in ("", "AUTO"):
+    raw_bench = validate_symbol(str(query.get("benchmark") or "AUTO").strip() or "AUTO", allow_none=True)
+    if raw_bench == "AUTO":
         benchmark = "^NSEI" if market == "IN" else "SPY"
         if benchmark == symbol:
             benchmark = ""
-    elif raw_bench in ("NONE", "OFF"):
-        benchmark = ""
     else:
-        benchmark = validate_symbol(raw_bench, allow_none=True)
+        benchmark = raw_bench
 
     mc_paths = _parse_int(query.get("mc_paths"), 500, 50, 1000, "mc_paths")
     seed = _parse_int(query.get("seed"), 42, 0, 2_147_483_647, "seed")
@@ -483,8 +486,8 @@ def _decode_yahoo_payload(payload: dict[str, Any]) -> pd.DataFrame:
         [0.0 if v is None else float(v) for v in (quotes.get("volume") or [0.0] * len(timestamps))], dtype=np.float64
     )
 
-    if len(closes) != len(timestamps) or len(opens) != len(timestamps):
-        raise ValueError("Mismatched OHLC array lengths")
+    if any(len(values) != len(timestamps) for values in (opens, highs, lows, closes, volumes)):
+        raise ValueError("Mismatched OHLCV array lengths")
 
     # Apply split/dividend adjustment ratio cleanly when adjclose is present.
     if adj_list and len(adj_list) == len(timestamps):
@@ -496,13 +499,20 @@ def _decode_yahoo_payload(payload: dict[str, Any]) -> pd.DataFrame:
         lows = lows * ratio
         closes = np.where(valid_ratio, adj, closes)
 
-    dates = pd.to_datetime(timestamps, unit="s", utc=True).normalize().tz_localize(None)
+    dates = pd.to_datetime(timestamps, unit="s", utc=True, errors="coerce").normalize().tz_localize(None)
+    if dates.isna().any():
+        raise ValueError("Invalid daily bar timestamp")
     frame = pd.DataFrame(
         {"open": opens, "high": highs, "low": lows, "close": closes, "volume": volumes},
         index=pd.DatetimeIndex(dates, name="date"),
     )
     frame = frame.dropna(subset=["open", "high", "low", "close"])
-    frame = frame[(frame["close"] > 0) & (frame["open"] > 0)]
+    if (not np.isfinite(frame.to_numpy()).all()
+            or (frame[["open", "high", "low", "close"]] <= 0).any().any()
+            or (frame["volume"] < 0).any()
+            or (frame["high"] < frame[["open", "low", "close"]].max(axis=1)).any()
+            or (frame["low"] > frame[["open", "high", "close"]].min(axis=1)).any()):
+        raise ValueError("Invalid daily OHLCV prices or volume")
     frame = frame.loc[~frame.index.duplicated(keep="last")].sort_index()
     if len(frame) < 30:
         raise ValueError("Too few valid OHLCV bars after cleaning")
@@ -559,7 +569,9 @@ def fetch_daily_bars(
             badge="Live Market Data",
             note=f"Live daily adjusted OHLCV bars from Yahoo Finance ({len(frame)} sessions).",
         )
-    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+    except (
+        requests.RequestException, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError,
+    ) as exc:
         raise LabDataUnavailable(sym) from exc
 
 
@@ -666,6 +678,7 @@ def _wilder_rsi(close: pd.Series, period: int) -> pd.Series:
     avg_loss = loss.ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
     rs = avg_gain / avg_loss.replace(0.0, np.nan)
     rsi = 100.0 - (100.0 / (1.0 + rs))
+    rsi = rsi.mask((avg_loss == 0.0) & (avg_gain > 0.0), 100.0)
     return rsi.fillna(50.0)
 
 
@@ -1222,15 +1235,13 @@ def run_backtest(
         else float(params.slippage_bps)
     )
     capital = float(params.capital if params.capital is not None else (1_000_000.0 if market == "IN" else 100_000.0))
-    raw_bench = (params.benchmark or "").strip().upper()
+    raw_bench = validate_symbol(params.benchmark, allow_none=True)
     if raw_bench == "AUTO":
         benchmark = "^NSEI" if market == "IN" else "SPY"
         if benchmark == sym:
             benchmark = ""
-    elif raw_bench in ("", "NONE", "OFF"):
-        benchmark = ""
     else:
-        benchmark = validate_symbol(raw_bench, allow_none=True)
+        benchmark = raw_bench
 
     resolved = LabParams(
         symbol=sym,
@@ -1362,7 +1373,7 @@ def run_backtest(
         "data_source": series.source,
         "data_badge": series.badge,
         "data_note": series.note,
-        "engine_version": "lab-v3.1",
+        "engine_version": "lab-v3.2",
         "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
         "benchmark_fingerprint": (
             hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()
