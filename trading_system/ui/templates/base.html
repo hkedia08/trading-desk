@@ -24,17 +24,17 @@
   {% if page != "holdings" %}<script src="/static/theme.js"></script>{% endif %}
 </head>
 <body data-page="{{ page }}" data-refresh="{{ chrome.refresh_seconds or 60 }}">
+<a class="skip-link" href="#content">Skip to content</a>
 <header class="tb">
   {% if page == "holdings" %}
   <div class="tb-main holdings-header">
     <a class="brand" href="/">◆ <b>TRADING</b>DESK</a>
     <span class="ro-flag">READ-ONLY · YOUR HOLDINGS</span>
-    <span class="small">Local file analysis · no account connection · no orders</span>
   </div>
   <nav class="tabs" aria-label="views">
-    <a class="tab active" href="/">My holdings</a>
-    <a class="tab" href="/lab">Optional backtests</a>
-    <a class="tab" href="/paper">Separate paper desk</a>
+    <a class="tab active" href="/" aria-current="page">My holdings</a>
+    <a class="tab" href="/lab">Backtest Lab</a>
+    <a class="tab" href="/paper">Paper desk</a>
     <a class="tab" href="/research">Research</a>
   </nav>
   {% else %}
@@ -67,13 +67,20 @@
     </div>
   </div>
   <nav class="tabs" aria-label="views">
+    {% if page == "lab" %}
+    <a class="tab" href="/">My holdings</a>
+    <a class="tab active" href="/lab" aria-current="page">Backtest Lab</a>
+    <a class="tab" href="/paper">Paper desk</a>
+    <a class="tab" href="/research">Research</a>
+    {% else %}
     {% for key, href, label, hotkey in NAV %}
-    <a class="tab {{ 'active' if key == page }} {{ 'tab-lab' if key == 'lab' }}" href="{{ href }}" data-hotkey="{{ hotkey }}"><kbd>{{ hotkey }}</kbd>{{ label }}{% if key == 'lab' %}<span class="tab-new">LIVE</span>{% endif %}</a>
+    <a class="tab {{ 'active' if key == page }} {{ 'tab-lab' if key == 'lab' }}" href="{{ href }}" data-hotkey="{{ hotkey }}"{% if key == page %} aria-current="page"{% endif %}><kbd>{{ hotkey }}</kbd>{{ label }}</a>
     {% endfor %}
+    {% endif %}
   </nav>
   {% endif %}
 </header>
-<main id="content" class="content">
+<main id="content" class="content" tabindex="-1">
   {{ ui.issues_banner(issues) }}
   {% if page_error is defined %}{{ ui.empty("This page could not be built", "The data problem is listed above; the page retries on the next refresh.", "alert") }}<details class="small"><summary>technical details</summary><pre class="pre">{{ page_error }}</pre></details>{% else %}{% block content %}{% endblock %}{% endif %}
   <script type="application/json" id="charts-data">{{ charts_json }}</script>

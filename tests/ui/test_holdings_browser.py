@@ -51,6 +51,128 @@ def load_file(page: Any, content: bytes, *, currency: str = "INR") -> None:
     page.locator("#holdings-confirm").check()
 
 
+@pytest.mark.parametrize("width", [320, 390, 1440])
+def test_customer_workspace_layout_keyboard_focus_and_progressive_disclosure(holdings_page: Any, width: int) -> None:
+    page, _ = holdings_page
+    page.set_viewport_size({"width": width, "height": 844 if width < 600 else 900})
+    page.emulate_media(reduced_motion="reduce")
+    playwright.expect(page.locator("#holdings-mapping")).to_be_hidden()
+    playwright.expect(page.locator("#holdings-review")).to_be_hidden()
+    if width == 390:
+        chooser = page.locator("#holdings-file").bounding_box()
+        assert chooser["y"] + chooser["height"] <= 400
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for tab in page.locator(".tabs a").all():
+        bounds = tab.bounding_box()
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+    page.keyboard.press("Tab")
+    playwright.expect(page.locator(".skip-link")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/#content")
+    playwright.expect(page.locator("#content")).to_be_focused()
+    with page.expect_file_chooser() as chooser:
+        page.locator("#holdings-file").press("Enter")
+    chooser.value.set_files({"name": "holdings.csv", "mimeType": "text/csv", "buffer": CANONICAL})
+    page.locator("#holdings-currency").select_option("INR")
+    page.locator("#holdings-asof").fill("2026-01-02")
+    page.locator("#holdings-confirm").check()
+    page.locator("#holdings-review").click()
+    playwright.expect(page.locator("#holdings-result-title")).to_be_focused()
+    playwright.expect(page.locator("#holdings-pnl-percent")).to_have_text("+4.08% on invested cost")
+    playwright.expect(page.locator("#holdings-allocation meter")).to_have_count(2)
+    assert page.locator("#holdings-allocation meter").first.get_attribute("aria-label") == "RELIANCE portfolio weight"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#holdings-clear").click()
+    playwright.expect(page.locator("#holdings-file")).to_be_focused()
+    playwright.expect(page.locator("#holdings-allocation meter")).to_have_count(0)
+    playwright.expect(page.locator("#holdings-pnl-percent")).to_have_text("")
+
+
+def test_local_drop_has_same_validation_and_no_network_or_persistence(holdings_page: Any) -> None:
+    page, requests = holdings_page
+    initial_requests = list(requests)
+    page.evaluate("""() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['symbol,quantity,average_price,last_price\\nDROP,1,10,11'],
+            'generated.csv', {type: 'text/csv'}));
+        document.querySelector('#holdings-drop').dispatchEvent(new DragEvent('drop', {
+            bubbles: true, cancelable: true, dataTransfer: dt
+        }));
+    }""")
+    playwright.expect(page.locator("#holdings-mapping")).to_be_visible()
+    playwright.expect(page.locator("#holdings-symbol")).to_be_focused()
+    page.locator("#holdings-currency").select_option("USD")
+    page.locator("#holdings-asof").fill("2026-01-02")
+    page.locator("#holdings-confirm").check()
+    page.locator("#holdings-review").click()
+    playwright.expect(page.locator("#holdings-value")).to_have_text("$11.00")
+    assert requests == initial_requests
+    assert page.evaluate("localStorage.length === 0 && sessionStorage.length === 0")
+    page.evaluate("""() => {
+        const dt = new DataTransfer();
+        for (const name of ['first.csv', 'second.csv']) dt.items.add(new File(['A'], name));
+        document.querySelector('#holdings-drop').dispatchEvent(new DragEvent('drop', {
+            bubbles: true, cancelable: true, dataTransfer: dt
+        }));
+    }""")
+    playwright.expect(page.locator("#holdings-error")).to_contain_text("Choose one holdings CSV")
+    playwright.expect(page.locator("#holdings-results")).to_be_hidden()
+    playwright.expect(page.locator("#holdings-export")).to_be_disabled()
+    assert "DROP" not in page.locator("body").inner_text()
+
+
+@pytest.mark.parametrize("count", [1, 4, 6])
+def test_allocation_counts_and_holdings_scroll_hint_match_actual_content(holdings_page: Any, count: int) -> None:
+    page, _ = holdings_page
+    content = "symbol,quantity,average_price,last_price\n" + "".join(f"TEST{i},1,10,11\n" for i in range(count))
+    load_file(page, content.encode())
+    page.locator("#holdings-review").click()
+    noun = "holding" if count == 1 else "holdings"
+    playwright.expect(page.locator("#holdings-provenance")).to_contain_text(f"{count} {noun} \u00b7 INR")
+    playwright.expect(page.locator("#holdings-allocation meter")).to_have_count(min(count, 5))
+    expected = f"All {count} {noun} by snapshot value." if count <= 5 else (
+        f"Largest 5 of {count} holdings by snapshot value. Full list below."
+    )
+    playwright.expect(page.locator("#holdings-allocation-note")).to_have_text(expected)
+    for width in (320, 390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        overflows = page.locator("#holdings-table-wrap").evaluate("el => el.scrollWidth > el.clientWidth + 1")
+        playwright.expect(page.locator("#holdings-scroll-hint")).to_be_visible(visible=overflows)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#holdings-clear").click()
+    playwright.expect(page.locator("#holdings-allocation-note")).to_have_text("")
+    playwright.expect(page.locator("#holdings-scroll-hint")).to_be_hidden()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_workspace_text_contrast_and_reduced_motion(holdings_page: Any, theme: str) -> None:
+    page, _ = holdings_page
+    page.emulate_media(reduced_motion="reduce")
+    page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+    result = page.evaluate(r"""() => {
+        const style = getComputedStyle(document.body);
+        const rgb = color => {
+            const node = document.createElement('span');
+            node.style.color = color; document.body.appendChild(node);
+            const channels = getComputedStyle(node).color.match(/[\d.]+/g).slice(0, 3).map(Number);
+            node.remove();
+            return channels.map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        };
+        const lum = color => { const c = rgb(color); return c[0] * .2126 + c[1] * .7152 + c[2] * .0722; };
+        const ratio = (a, b) => { a = lum(a); b = lum(b); return (Math.max(a,b)+.05)/(Math.min(a,b)+.05); };
+        const token = key => style.getPropertyValue(key).trim();
+        return {
+            muted: ratio(token('--muted'), token('--panel-2')),
+            text: ratio(token('--text'), token('--bg')),
+            button: ratio(token('--button-text'), token('--accent')),
+            gain: ratio(token('--good'), token('--panel')),
+            motion: getComputedStyle(document.querySelector('#holdings-drop')).transitionDuration
+        };
+    }""")
+    assert min(result["muted"], result["text"], result["button"], result["gain"]) >= 4.5
+    assert result["motion"] == "0s"
+
+
 @pytest.mark.parametrize("viewport", [{"width": 390, "height": 844}, {"width": 1440, "height": 1000}])
 def test_actual_holdings_private_review_export_clear_reload(
     holdings_page: Any, env: dict[str, Any], viewport: dict[str, int],

@@ -550,3 +550,227 @@ select:focus, input:focus { outline: none; border-color: var(--accent); box-shad
   .ellipsis { max-width: 180px; }
 }
 @media print { .tools, .tabs { display: none; } .tb { position: static; } }
+
+/* Customer workspace: quiet surfaces, readable type, one clear next action. */
+body:is([data-page="holdings"], [data-page="lab"]) {
+  --fs: 15px; --fs-s: 13px; --fs-xs: 12px; --pad: 24px; --gap: 20px;
+  --button-text: #241a0d;
+  --sans: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-family: var(--sans); line-height: 1.55;
+}
+[data-theme="dark"] body:is([data-page="holdings"], [data-page="lab"]) {
+  --bg: #101113; --head: #101113; --panel: #181a1d; --panel-2: #1d2024; --panel-3: #272a2f;
+  --border: #34373d; --border-soft: #2a2d32; --text: #f3f1ec; --text-2: #c5c5c7;
+  --muted: #a4a6ad; --accent: #edb969; --good: #6fdbac; --bad: #ff8e99;
+}
+[data-theme="light"] body:is([data-page="holdings"], [data-page="lab"]) {
+  --accent: #925600; --button-text: #ffffff; --good: #08713c; --muted: #5d6b7d;
+}
+.skip-link { position: fixed; top: 8px; left: 16px; padding: 12px 20px; z-index: 100; background: var(--panel); color: var(--text); }
+.skip-link:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+body:is([data-page="holdings"], [data-page="lab"]) .tb { position: static; }
+body:is([data-page="holdings"], [data-page="lab"]) .tb-main { padding: 20px 4%; align-items: center; gap: 20px; }
+body:is([data-page="holdings"], [data-page="lab"]) .brand { font: 700 16px var(--sans); letter-spacing: .035em; }
+body:is([data-page="holdings"], [data-page="lab"]) .ro-flag { font: 600 10px var(--sans); color: var(--muted); background: transparent; border: 0; padding: 0; margin-left: auto; }
+body:is([data-page="holdings"], [data-page="lab"]) .tabs { padding: 0 4%; gap: 28px; overflow: visible; flex-wrap: wrap; }
+body:is([data-page="holdings"], [data-page="lab"]) .tab { padding: 13px 0; font: 500 14px var(--sans); letter-spacing: 0; text-transform: none; }
+body:is([data-page="holdings"], [data-page="lab"]) .tab.active { background: none; }
+body:is([data-page="holdings"], [data-page="lab"]) .content { padding: 48px 4%; }
+body:is([data-page="holdings"], [data-page="lab"]) .panel { border-radius: 16px; box-shadow: none; }
+body:is([data-page="holdings"], [data-page="lab"]) .btn { min-height: 44px; padding: 11px 20px; border-radius: 8px; font: 600 14px/1.35 var(--sans); letter-spacing: 0; text-transform: none; white-space: normal; text-align: center; }
+body:is([data-page="holdings"], [data-page="lab"]) .btn:not(.btn-ghost) { background: var(--accent); color: var(--button-text); border-color: var(--accent); }
+body:is([data-page="holdings"], [data-page="lab"]) .btn-ghost { background: transparent; color: var(--text-2); border-color: var(--border); }
+body:is([data-page="holdings"], [data-page="lab"]) .btn:disabled { opacity: .5; cursor: not-allowed; }
+body:is([data-page="holdings"], [data-page="lab"]) .small { line-height: 1.6; }
+body:is([data-page="holdings"], [data-page="lab"]) .foot { font: 12px/1.6 var(--sans); padding: 24px 4%; gap: 8px 28px; }
+.eyebrow { font-size: 11px; font-weight: 650; letter-spacing: .14em; color: var(--accent); }
+.holdings-shell { max-width: 1200px; gap: 28px; }
+.holdings-intro { padding: 0; max-width: 800px; }
+.holdings-intro h1 { font: 600 clamp(32px, 4vw, 52px)/1.12 var(--sans); letter-spacing: -.04em; margin: 18px 0; }
+.holdings-intro h1 span { color: var(--muted); }
+.holdings-intro p { margin: 0 0 16px; color: var(--text-2); font-size: 16px; }
+.privacy-signal { display: inline-flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13px; }
+.privacy-signal > span { color: var(--accent); font-size: 20px; }
+.holdings-import { padding: 24px; }
+.import-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.import-heading h2 { font-size: 17px; }
+.import-heading > .small { margin-left: auto; white-space: nowrap; }
+.step-number { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.holdings-drop { display: flex; align-items: center; gap: 18px; border: 1px dashed #73706a; border-radius: 12px; padding: 26px; background: var(--panel-2); transition: border-color .15s, background .15s; }
+.holdings-drop.is-dragging, .holdings-drop:focus-within { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.drop-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 26px; flex: none; }
+.holdings-drop strong { font-size: 17px; font-weight: 550; display: block; }
+.holdings-drop > div > span { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.file-picker { position: relative; margin-left: auto; display: inline-grid; place-items: center; flex: none; overflow: hidden; }
+.file-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-picker:focus-within { outline: 2px solid var(--text); outline-offset: 4px; }
+#holdings-file-status { color: var(--muted); margin: 12px 0; }
+.holdings-help { color: var(--text-2); font-size: 13px; }
+.holdings-help summary { color: var(--text-2); padding: 8px 0; min-height: 40px; }
+.holdings-help p { max-width: 85ch; }
+#holdings-mapping { padding: 22px 0 0; margin: 18px 0; border: 0; border-top: 1px solid var(--border-soft); min-width: 0; }
+#holdings-mapping, #holdings-results { scroll-margin-top: 24px; }
+#holdings-mapping legend { padding: 0 10px 0 0; font-weight: 600; }
+.holdings-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 18px 0; }
+.holdings-fields.snapshot-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 580px; }
+.holdings-fields .lab-field label { color: var(--text-2); font: 500 13px var(--sans); }
+.holdings-fields input, .holdings-fields select { min-height: 44px; border-radius: 8px; padding: 10px; font: 14px var(--sans); border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
+.holdings-confirm { display: flex; align-items: start; gap: 10px; margin: 22px 0; max-width: 85ch; font-size: 14px; color: var(--text-2); }
+.holdings-confirm input { width: 18px; height: 18px; flex: none; margin-top: 3px; accent-color: var(--accent); }
+.holdings-actions .btn { display: flex; justify-content: space-between; gap: 30px; }
+#holdings-clear { margin-top: 12px; }
+.holdings-empty { text-align: center; padding: 22px 0 32px; }
+.holdings-empty h2 { font-size: 20px; letter-spacing: -.02em; }
+.holdings-empty p { font-size: 14px; color: var(--muted); }
+.empty-visual { display: flex; gap: 6px; justify-content: center; align-items: end; height: 44px; margin-bottom: 18px; }
+.empty-visual i { width: 8px; height: 28px; border-radius: 3px; background: #585047; }
+.empty-visual i:nth-child(2) { height: 38px; background: #806b4e; }
+.empty-visual i:nth-child(3) { height: 20px; }
+.empty-visual i:nth-child(4) { height: 44px; background: #c69b5c; }
+.empty-visual i:nth-child(5) { height: 32px; background: #806b4e; }
+.result-heading { padding: 28px 24px 0; display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+#holdings-result-title { font-size: 27px; letter-spacing: -.025em; margin-top: 6px; scroll-margin-top: 24px; }
+.snapshot-tag { font-size: 10px; color: var(--muted); letter-spacing: .08em; }
+.holdings-metrics { grid-template-columns: 1.2fr 1fr 1fr; gap: 0; margin: 24px 0 32px; }
+.holdings-metrics > div { background: none; border: 0; border-right: 1px solid var(--border-soft); padding: 6px 24px; min-width: 0; }
+.holdings-metrics > div:first-child { padding-left: 0; }
+.holdings-metrics > div:last-child { border: 0; }
+.holdings-metrics .kpi-label { font: 500 13px var(--sans); text-transform: none; letter-spacing: 0; color: var(--text-2); }
+.holdings-metrics strong { font: 550 clamp(22px, 2.4vw, 34px)/1.4 var(--sans); font-variant-numeric: tabular-nums; margin: 6px 0; letter-spacing: -.025em; }
+.holdings-metrics .metric-primary strong { color: var(--accent); }
+.holdings-concentration { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; background: var(--panel-2); border-radius: 12px; padding: 24px; }
+.holdings-concentration h3 { font-size: 17px; }
+#holdings-largest { font-size: 14px; color: var(--text-2); max-width: 42ch; }
+#holdings-allocation { display: grid; gap: 10px; }
+#holdings-allocation > div { display: flex; flex-direction: column; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+#holdings-allocation meter { width: 100%; height: 9px; margin-top: 4px; }
+#holdings-allocation meter::-webkit-meter-bar { background: var(--border); border: 0; border-radius: 5px; }
+#holdings-allocation meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 5px; }
+.holdings-table-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 24px 16px; }
+#holdings-table { font-size: 14px; }
+#holdings-table td, #holdings-table th { padding: 16px 20px; }
+#holdings-table .num { font-family: var(--sans); }
+.holdings-export-section { padding: 28px 24px; border-top: 1px solid var(--border-soft); display: grid; grid-template-columns: 1fr auto; gap: 16px 28px; align-items: center; }
+.holdings-export-section h3 { font-size: 18px; }
+.holdings-export-section .holdings-help { grid-column: 1 / -1; }
+.snapshot-notes { margin: 0 24px 24px; }
+.holdings-tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; border-top: 1px solid var(--border-soft); padding: 28px 0; }
+.holdings-tools h2 { font-size: 22px; line-height: 1.4; margin-top: 12px; letter-spacing: -.02em; }
+.holdings-tools a { display: block; padding: 24px; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 12px; }
+.holdings-tools a:hover { border-color: var(--accent); }
+.tool-index { font-size: 10px; color: var(--muted); letter-spacing: .12em; }
+.holdings-tools h3 { font-size: 18px; margin-top: 18px; justify-content: space-between; }
+.holdings-tools p { font-size: 13px; color: var(--muted); }
+body[data-page="lab"] .tb-cell { padding: 0; border: 0; }
+body[data-page="lab"] .clock, body[data-page="lab"] #status, body[data-page="lab"] .refresh-state, body[data-page="lab"] .ext-chip { display: none; }
+body[data-page="lab"] .tools { margin-left: auto; padding: 0; }
+body[data-page="lab"] .icon-btn { height: 36px; min-width: 36px; }
+.lab-shell { width: 100%; max-width: 1360px; margin: 0 auto; }
+.lab-shell:not(.has-result) .lab-banner-actions button { display: none; }
+.lab-picks { font-size: 13px; color: var(--text-2); border-top: 1px solid var(--border-soft); margin-top: 20px; }
+.lab-picks summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+#lab-result-empty { padding: 64px 32px; text-align: center; }
+#lab-result-empty .ph-title { justify-content: center; font-size: 22px; }
+#lab-result-empty p { max-width: 56ch; margin: 16px auto; color: var(--text-2); }
+body[data-page="lab"] .link { font: 500 13px var(--sans); color: var(--accent); }
+body[data-page="lab"] .lab-banner { background: none; border: 0; padding: 0 0 12px; }
+body[data-page="lab"] .lab-title-row { align-items: start; gap: 12px; }
+.lab-title-row > .eyebrow { flex-basis: 100%; }
+body[data-page="lab"] .lab-h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 600; letter-spacing: -.035em; }
+body[data-page="lab"] .lab-banner-main { align-items: start; gap: 24px; }
+body[data-page="lab"] .lab-banner-actions { max-width: 510px; gap: 8px; }
+body[data-page="lab"] .lab-quickpicks { padding: 20px 0 4px; margin-top: 20px; flex-wrap: wrap; gap: 8px; }
+body[data-page="lab"] .qp-chip { min-height: 36px; padding: 7px 12px; font-size: 12px; }
+body[data-page="lab"] .qp-sub { font-size: 12px; }
+body[data-page="lab"] .lab-grid { grid-template-columns: 360px minmax(0, 1fr); gap: 24px; }
+body[data-page="lab"] .lab-controls { position: static; }
+body[data-page="lab"] .ph { background: none; padding: 20px 24px; border-radius: 16px 16px 0 0; flex-wrap: wrap; }
+body[data-page="lab"] .ph-title { font: 600 15px var(--sans); letter-spacing: 0; text-transform: none; color: var(--text); }
+body[data-page="lab"] .lab-form { padding: 24px; gap: 18px; }
+body[data-page="lab"] .lab-field label { font: 500 13px var(--sans); color: var(--text-2); text-transform: none; letter-spacing: 0; }
+body[data-page="lab"] .lab-field input, body[data-page="lab"] .lab-field select { min-height: 44px; font: 14px var(--sans); border-radius: 8px; padding: 8px; }
+body[data-page="lab"] .lab-help { white-space: normal; font-size: 12px; line-height: 1.6; }
+body[data-page="lab"] .lab-form p { margin: 0; }
+body[data-page="lab"] .lab-adv summary { font: 600 13px var(--sans); text-transform: none; letter-spacing: 0; min-height: 44px; }
+body[data-page="lab"] .lab-explanation p { font-size: 15px; line-height: 1.7; }
+body[data-page="lab"] .lab-explanation .small { font-size: 13px; }
+body[data-page="lab"] .tbl td, body[data-page="lab"] .tbl th { padding: 12px 16px; }
+#lab-saved-list > p { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--border-soft); }
+#lab-saved-list > p > span { flex: 1 1 65%; }
+#lab-comparison { margin-top: 20px; }
+.lab-selection { display: block; margin: 8px 0 0; color: var(--text-2); font: 13px/1.6 var(--sans); overflow-wrap: anywhere; }
+#lab-comparison .lab-comparison-wrap { max-height: none; overflow: visible; margin-top: 20px; }
+#lab-comparison table { width: 100%; min-width: 0; table-layout: fixed; }
+#lab-comparison th, #lab-comparison td { overflow-wrap: anywhere; white-space: normal; }
+#lab-comparison thead th { font-size: 11px; }
+#lab-comparison tbody th { position: static; background: none; font: 600 14px/1.55 var(--sans); letter-spacing: 0; text-transform: none; vertical-align: top; border-bottom: 1px solid var(--border-soft); }
+.comparison-value-label { display: none; }
+@media (max-width: 1079px) {
+  body[data-page="lab"] .lab-grid { grid-template-columns: minmax(0, 1fr); }
+  .holdings-tools { grid-template-columns: 1fr 1fr; }
+  .holdings-tools > div { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .tabs { flex-wrap: wrap; overflow: visible; }
+  .tab { min-height: 44px; padding: 8px 10px; font: 500 12px var(--sans); letter-spacing: 0; text-transform: none; }
+  .tab kbd { display: none; }
+  body:is([data-page="holdings"], [data-page="lab"]) { --pad: 18px; --gap: 16px; }
+  body:is([data-page="holdings"], [data-page="lab"]) .tb-main { padding: 16px 20px; gap: 12px; }
+  body:is([data-page="holdings"], [data-page="lab"]) .brand { font-size: 14px; }
+  body:is([data-page="holdings"], [data-page="lab"]) .ro-flag { font-size: 8px; letter-spacing: .02em; }
+  body:is([data-page="holdings"], [data-page="lab"]) .tabs { padding: 0 20px; justify-content: space-between; gap: 4px; }
+  body:is([data-page="holdings"], [data-page="lab"]) .tab { font-size: 12px; padding: 12px 0; }
+  body:is([data-page="holdings"], [data-page="lab"]) .content { padding: 20px 16px; }
+  .holdings-shell { gap: 16px; }
+  .holdings-intro .eyebrow { display: none; }
+  .holdings-intro h1 { margin: 0 0 10px; font-size: 32px; line-height: 1.08; }
+  .holdings-intro p { font-size: 14px; margin-bottom: 10px; line-height: 1.5; }
+  .privacy-signal { font-size: 11px; gap: 6px; }
+  .holdings-import { padding: 12px; }
+  .import-heading { gap: 8px; margin-bottom: 10px; }
+  .import-heading h2 { font-size: 15px; }
+  .import-heading > .small { display: none; }
+  .holdings-drop { padding: 12px; gap: 10px; flex-wrap: wrap; }
+  .drop-icon, .holdings-drop strong { display: none; }
+  .holdings-drop > div { order: 2; width: 100%; text-align: center; }
+  .holdings-drop > div > span { font-size: 11px; margin: 0; }
+  .file-picker { margin: 0; width: 100%; }
+  .holdings-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+  .holdings-fields .lab-field label { font-size: 12px; }
+  .holdings-fields input, .holdings-fields select { font-size: 16px; }
+  .holdings-fields.snapshot-fields { grid-template-columns: minmax(0, 1fr); }
+  .holdings-confirm { font-size: 13px; }
+  .holdings-empty { padding: 12px 0 16px; }
+  .holdings-empty h2 { font-size: 18px; }
+  .holdings-empty p { font-size: 13px; }
+  .holdings-tools { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .result-heading { padding: 20px 18px 0; flex-wrap: wrap; gap: 8px; }
+  #holdings-result-title { font-size: 24px; }
+  .holdings-metrics { grid-template-columns: minmax(0, 1fr); gap: 18px; margin: 18px 0 24px; }
+  .holdings-metrics > div { border: 0; padding: 0; }
+  .holdings-metrics strong { font-size: 27px; margin: 0; }
+  .holdings-metrics .metric-primary strong { font-size: 36px; }
+  .holdings-concentration { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; }
+  .holdings-export-section { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; }
+  .holdings-table-heading { padding: 0 18px 16px; }
+  body[data-page="lab"] .paper-flag small { white-space: normal; }
+  body[data-page="lab"] .tb-main { gap: 10px; }
+  body[data-page="lab"] .tb-cell:nth-child(2) { order: 3; width: 100%; }
+  body[data-page="lab"] .lab-banner-actions { gap: 8px; }
+  body[data-page="lab"] .lab-banner-actions .btn { font-size: 12px; padding: 10px 12px; }
+  body[data-page="lab"] .lab-form { padding: 18px; }
+  body[data-page="lab"] .lab-form .lab-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body[data-page="lab"] .lab-field input, body[data-page="lab"] .lab-field select { font-size: 16px; }
+  #lab-saved-list > p { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #lab-saved-list > p > span { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  #lab-comparison table, #lab-comparison tbody { display: block; }
+  #lab-comparison thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  #lab-comparison tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  #lab-comparison tbody th { display: block; background: var(--panel-2); border: 0; }
+  #lab-comparison tbody td { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; border: 0; background: none; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+  #lab-comparison .comparison-value-label { display: block; font-size: 12px; color: var(--muted); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
