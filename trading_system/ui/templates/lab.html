@@ -7,15 +7,19 @@
     <div class="lab-banner-main">
       <div class="lab-title-row">
         <h1 class="lab-h1">NSE &amp; U.S. Strategy Backtest Lab</h1>
-        <span class="badge badge-v2" id="lab-data-badge">{{ initial.data_badge }}</span>
+        <span class="badge" id="lab-data-badge">No user run yet</span>
         <span class="badge" title="Runs strictly in memory; zero mutation of the SQLite paper ledger">STATELESS</span>
       </div>
       <div class="lab-banner-actions">
         <button type="button" class="btn" id="lab-run-btn">▶ Run Backtest</button>
+        <button type="button" class="btn btn-ghost" id="lab-save-btn" disabled>Save completed run</button>
+        <a class="btn btn-ghost" href="#lab-saved-title">Saved runs &amp; compare</a>
         <button type="button" class="btn btn-ghost" id="lab-export-png" title="Render and download a high-resolution PNG tearsheet card">↓ Tearsheet PNG</button>
         <button type="button" class="btn btn-ghost" id="lab-jump-policy" title="Scroll to calibrated TradeGate policy.yaml">⛨ TradeGate Policy</button>
       </div>
     </div>
+    <p id="lab-result-context" class="small" aria-live="polite">Review the starter settings, then run a backtest. The starting capital is simulated, not an account balance.</p>
+    <p id="lab-storage-status" class="small" role="status" aria-live="polite"></p>
     <div class="lab-quickpicks" aria-label="Popular tickers">
       <span class="lab-qp-label">NSE INDIA</span>
       {% for item in catalog.quick_picks if item.market == "IN" %}
@@ -37,10 +41,14 @@
     <!-- Left rail (>=1080px): Compact Strategy & Cost Composer -->
     <aside class="panel lab-controls">
       <div class="ph">
-        <span class="ph-title">Strategy &amp; Cost Composer</span>
+        <span class="ph-title">1. Set up your backtest</span>
         <span class="ph-meta" id="lab-timing">{{ initial.elapsed_ms }} ms</span>
       </div>
       <form id="lab-form" class="lab-form" autocomplete="off">
+        <input type="hidden" name="rsi_period" value="{{ initial.params.rsi_period }}">
+        <input type="hidden" name="mc_paths" value="{{ initial.params.mc_paths }}">
+        <input type="hidden" name="seed" value="{{ initial.params.seed }}">
+        <p class="small muted">Starter settings are examples, not recommendations. A backtest simulates past trades; it cannot place orders or predict future returns.</p>
         <div class="lab-field">
           <label for="lab-symbol">Ticker &amp; Horizon</label>
           <div class="lab-input-row">
@@ -85,8 +93,14 @@
         </div>
 
         <div class="lab-form-foot">
-          <button type="submit" class="btn lab-submit-full" id="lab-submit-btn">▶ Run Live Simulation</button>
+          <label><input type="checkbox" name="offline" value="1" id="lab-offline"> Offline synthetic preview (not market data)</label>
+          <button type="submit" class="btn lab-submit-full" id="lab-submit-btn">▶ Run Simulation</button>
           <div class="lab-error" id="lab-error" role="alert" hidden></div>
+          <div class="lab-recovery" id="lab-recovery" hidden>
+            <p class="small">No market-data result was created. Retry these settings, or explicitly choose generated sample prices. A synthetic sample is not historical evidence.</p>
+            <button type="button" class="btn" id="lab-retry-btn">Retry market data</button>
+            <button type="button" class="btn btn-ghost" id="lab-sample-btn">Run synthetic sample instead</button>
+          </div>
         </div>
 
         <details class="lab-adv" id="lab-adv-details">
@@ -145,11 +159,34 @@
           </div>
         </details>
       </form>
-      <div class="pf mono" id="lab-data-note">{{ initial.data_note }}</div>
+      <div class="pf mono" id="lab-data-note">Market-data source and dates will appear with your result. Generated prices are used only if you explicitly select a synthetic preview.</div>
     </aside>
 
     <!-- Right stage: Key Metrics Strip + Live Equity/Drawdown Charts immediately above the fold -->
     <div class="lab-main">
+      <section class="panel pb" id="lab-result-empty">
+        <h2 class="ph-title">2. Your result will appear here</h2>
+        <p>Keep the starter settings or change the ticker and simulated starting amount, then choose <b>Run Simulation</b>.</p>
+        <p class="small muted">You will see your simulated gain or loss after costs, a comparison with a benchmark, and the largest fall from an earlier peak. No sample performance is presented as your result.</p>
+        <a class="link" href="#lab-saved-title">Already saved a run in this browser? Open it below.</a>
+      </section>
+      <div class="lab-results" id="lab-results" hidden>
+      <section class="panel lab-explanation" aria-labelledby="lab-explanation-title">
+        <div class="ph"><h2 class="ph-title" id="lab-explanation-title" tabindex="-1">2. Read your completed backtest</h2></div>
+        <div class="pb">
+          <p id="lab-plain-result"></p>
+          <p id="lab-plain-benchmark"></p>
+          <p id="lab-plain-drawdown"></p>
+          <p class="small" id="lab-plain-source"></p>
+          <p class="small muted">Historical simulation, not a forecast or investment recommendation. Estimated costs exclude income/capital-gains taxes. Drawdown is not a future loss limit.</p>
+          <div class="lab-policy-actions">
+            <button type="button" class="btn" id="lab-summary-save" disabled>Save this result</button>
+            <a class="btn btn-ghost" href="#lab-saved-title">Compare saved runs</a>
+            <a class="link" href="#lab-form">Change settings for another run</a>
+          </div>
+          <p class="small" id="lab-save-next" role="status">3. Save this result to revisit it after reload. Save a second run to compare them side by side.</p>
+        </div>
+      </section>
       <!-- Above-the-fold Key Metrics Strip -->
       <section class="panel lab-hero-panel">
         <div class="ph">
@@ -167,8 +204,8 @@
             <div class="kpi-sub" id="m-net-eq">Ending equity —</div>
           </div>
           <div class="lab-hero-card lab-hero-drag">
-            <div class="kpi-label">Statutory Cost Drag</div>
-            <div class="kpi-big neg" id="m-cost-drag">-{{ initial.metrics.cost_drag_pct }}%</div>
+            <div class="kpi-label">Gross − Net Effect</div>
+            <div class="kpi-big" id="m-cost-drag">{{ initial.metrics.cost_drag_pct }} pp</div>
             <div class="kpi-sub" id="m-cost-amt">Exact ₹/$ drag</div>
           </div>
           <div class="lab-hero-card">
@@ -246,11 +283,11 @@
       <div class="lab-chart-pair">
         <section class="panel">
           <div class="ph">
-            <span class="ph-title">Statutory Cost Drag Breakdown</span>
+            <span class="ph-title">Direct Costs &amp; Gross − Net Reconciliation</span>
             <span class="ph-meta" id="cost-rates-meta">rates verified {{ initial.cost_model.rates_as_of }}</span>
           </div>
           <div class="pb" id="lab-cost-breakdown"></div>
-          <div class="pf mono">Aligned with <code>trading_system/broker/costs.py</code> &amp; <code>rates.toml</code></div>
+          <div class="pf mono">Gross and net are independent simulations. Fees and slipped fills can change sizing, compounding and stop/target exits. Path effect = gross − net − direct costs; it may be negative. Open holdings are marked, not liquidated; no future exit costs are included.</div>
         </section>
 
         <section class="panel lab-policy-panel" id="tradegate-section">
@@ -298,11 +335,26 @@
           </table>
         </div>
       </section>
+      </div>
     </div>
   </div>
+  <section class="panel" aria-labelledby="lab-saved-title">
+    <div class="ph"><h2 class="ph-title" id="lab-saved-title">Your saved backtests</h2></div>
+    <div class="pb">
+      <p class="small muted">Stored only in this browser on this site, not in the paper ledger or an account.
+        Clearing site data removes them. Up to 20 full snapshots; no automatic deletion.
+        Only completed simulations can be saved.</p>
+      <div id="lab-saved-list"></div>
+      <div class="lab-two">
+        <div class="lab-field"><label for="lab-compare-a">Compare run A</label><select id="lab-compare-a"></select></div>
+        <div class="lab-field"><label for="lab-compare-b">Compare run B</label><select id="lab-compare-b"></select></div>
+      </div>
+      <div id="lab-comparison" aria-live="polite"></div>
+    </div>
+  </section>
 </div>
 
 <script type="application/json" id="lab-initial-data">{{ initial_json }}</script>
 <script type="application/json" id="lab-catalog-data">{{ catalog_json }}</script>
 {% endblock %}
-{% block scripts %}<script src="/static/lab.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/lab-storage.js"></script><script src="/static/lab.js"></script>{% endblock %}

@@ -2,15 +2,23 @@
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Paper Only](https://img.shields.io/badge/mode-PAPER%20ONLY%20%C2%B7%20ZERO%20REAL%20MONEY-f59e0b.svg)](#disclaimer)
+[![Read-only holdings](https://img.shields.io/badge/holdings-LOCAL%20CSV%20%C2%B7%20READ%20ONLY-f59e0b.svg)](docs/ui.md#your-actual-holdings-private-csv-workflow)
 [![Dashboard: Read-Only](https://img.shields.io/badge/dashboard-READ--ONLY%20%C2%B7%20OFFLINE%20ECHARTS-0ea5e9.svg)](docs/ui.md)
 [![Live Demo](https://img.shields.io/badge/live%20demo-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
 
-**Trading Desk** (`trading_system`) is an **Open-Source NSE & U.S. Systematic Quant Workbench** — combining an **Interactive Backtest Lab** (real NSE/U.S. tickers, exact 2026 SEBI statutory cost drag, 500-path Monte Carlo drawdown cones, and 1-click TradeGate `policy.yaml` export) with a full paper-first trading desk: fail-closed free market data, verified exchange calendars, crash-safe OMS, a latching kill switch, single-file SQLite storage, and a strictly read-only web console.
+**Trading Desk** (`trading_system`) helps you review **your actual cash-equity holdings**, read-only. The home page reads a broker holdings CSV entirely in your browser: invested cost, snapshot value, unrealized P&L, weights and largest exposure, with a local canonical CSV download for TradeGate. No upload, credentials, holdings persistence, live-price claims or orders.
 
-> **Strictly paper-only.** No live broker is wired (`LIVE` is disabled at configuration, risk, and factory layers). The Interactive Backtest Lab runs **100% stateless in-memory simulations** with zero mutation of the SQLite paper ledger. Nothing here is investment, tax, or legal advice — see [Disclaimer](#disclaimer).
+Optional tools stay separate: `/lab` runs hypothetical backtests, `/research` reads research ledgers, and `/paper` shows the server's simulated portfolio, **not your imported holdings**. The execution engine remains strictly paper-only; no live broker is wired (`LIVE` is disabled at configuration, risk and factory layers). Nothing here is investment, tax or legal advice — see [Disclaimer](#disclaimer).
 
-![Trading Desk overview](docs/assets/desk-overview.png)
+## Start with your own holdings
+
+Open `/` locally, choose a UTF-8 holdings CSV, explicitly choose **INR or USD** and its broker snapshot date, review the four column mappings, confirm it contains settled long-only cash equities, and select **Review my holdings**. Zerodha Kite-style `Instrument,Qty.,Avg. cost,LTP` and common broker headers have unambiguous mapping suggestions; other headers can be mapped explicitly.
+
+The shared export schema is exactly `symbol,quantity,average_price,last_price`. Download is local, with currency/date in the filename, not extra CSV columns. Select the same currency in TradeGate and carry the snapshot date separately. No prices are fetched or converted. Any invalid/ambiguous/duplicate/unsupported row blocks totals and export; fix the source instead of accepting a misleading partial portfolio. **Clear**, leaving or reloading discards this tab's holdings. See [file guidance, supported scope and privacy limits](docs/ui.md#your-actual-holdings-private-csv-workflow).
+
+The existing local startup commands below also serve this home page. Hosted links describe previous deployments; local changes are not published automatically.
+
+![Optional paper desk overview, not the holdings import home](docs/assets/desk-overview.png)
 
 ---
 
@@ -18,7 +26,9 @@
 
 Open **`/lab`** directly on the live site (**[Try Backtest Lab Live →](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/lab)**) or locally in 30 seconds — no account, no API key, no paywall:
 
-* **Real Free NSE & U.S. Market Data:** Enter any NSE (`.NS` / `^NSEI` / `NIFTYBEES.NS`) or U.S. (`SPY` / `QQQ` / `NVDA` / `AAPL` / `MSFT`) ticker. Uses a polite 15-minute in-memory TTL cache with a transparent `Live Market Data` vs `Offline Cached Series` badge and strict regex validation (`^[A-Z0-9^.\-]{1,20}$`).
+* **Real Free NSE & U.S. Market Data:** Enter any NSE (`.NS` / `^NSEI` / `NIFTYBEES.NS`) or U.S. (`SPY` / `QQQ` / `NVDA` / `AAPL` / `MSFT`) ticker. Uses a polite 15-minute in-memory TTL cache with a transparent `Live Market Data` vs `Offline Synthetic Preview` badge and strict regex validation (`^[A-Z0-9^.\-]{1,20}$`). Offline previews are generated, not historical prices.
+* **Save & Compare Your Runs:** Run a simulation, save the full snapshot in your browser, reopen it after reload, compare any two saved runs, or remove one. Comparisons flag different settings, currencies, periods and input-data fingerprints rather than silently ranking incompatible results. Nothing is written to the paper ledger; see [browser storage and cost reconciliation](docs/ui.md#backtest-lab-saved-runs-and-cost-reconciliation).
+* **A Clear Research Run:** Backtests are optional and separate from imported holdings. The paper desk at `/paper` opens editable starter settings. Completed results explain net gain/loss, benchmark difference in percentage points, worst drawdown and data source before advanced charts. Market-data outages produce an actionable error, never automatic synthetic performance; retry or explicitly choose a labeled synthetic sample.
 * **Exact 2026 India NSE Cost Engine vs. U.S. Zero-Commission:** Powered by [`trading_system/broker/costs.py`](trading_system/broker/costs.py) and [`trading_system/reference/rates.toml`](trading_system/reference/rates.toml) — toggle between **India NSE Delivery (CNC)** (0.1% STT buy & sell, 0.015% stamp duty, NSE txn fee, SEBI turnover fee, IPFT, ₹13 CDSL/DP sell charge, 18% GST + slippage), **India NSE Intraday (MIS)**, and **U.S. Equities** ($0 commission + FY2026 SEC Section 31 & FINRA TAF). See **Gross Return vs. Net Return** and exact ₹/$ cost drag side by side.
 * **Multi-Timeframe Strategy Composer (No 5-Condition Cap):** Five zero-lookahead (next-open fill) strategies including **200-DMA Regime + Momentum (Weekly + Macro + Daily MTF)**, **Dual-EMA Trend**, **RSI Mean Reversion**, **Bollinger Breakout**, and **Volatility-Targeted Trend (15% Vol Target)** with tunable windows, stop-loss, take-profit, and position sizing.
 * **Institutional Tearsheet + 500-Path Monte Carlo Drawdown Cones:** Interactive ECharts equity curves (Gross vs. Net vs. Benchmark), underwater drawdowns, block-bootstrap **P5 / P50 / P95 Monte Carlo cones**, calendar monthly returns heatmap, full 12-metric grid (CAGR, Sharpe, Sortino, Calmar, Max DD, MC P95 DD, Win Rate, Profit Factor, Exposure), and **1-Click Tearsheet PNG download**.
@@ -54,7 +64,7 @@ flowchart LR
 
 ## Try the interactive demo in 30 seconds
 
-Launch the full dashboard pre-populated with ~60 sessions of deterministic, **100% offline synthetic** India (NSE, INR) and U.S. (NYSE/Nasdaq, USD) paper accounts, orders, fills, risk decisions, and research forward ledgers. It writes only to `var/demo` (never touches `var/paper`) and makes zero external network calls.
+Launch the holdings home plus optional demo/research pages. Only `/paper` and the separate ledger views show the ~60 sessions of deterministic, **100% offline synthetic** India (NSE, INR) and U.S. (NYSE/Nasdaq, USD) accounts, orders and fills. Startup seeds only `var/demo` (never touches `var/paper`) with no external network calls; private holdings import stays entirely in-browser.
 
 ### Option 1: Python (Windows / macOS / Linux)
 
@@ -177,7 +187,7 @@ Research scans, backtests, and the four frozen SHA-256-pinned forward paper ledg
 
 ## Disclaimer
 
-**Trading Desk is paper-only software provided strictly for educational, simulation, and software-engineering purposes.** No live brokerage execution is wired in this repository. Historical backtests and synthetic demo figures do not predict future returns, none of the research strategies have a proven statistical edge, and nothing in this repository constitutes investment, tax, regulatory, or legal advice. Before ever evaluating real-money trading, review applicable local regulations (including SEBI retail-algo circulars and RBI LRS rules where relevant) with your broker and a qualified advisor.
+**Trading Desk provides read-only holdings snapshot analysis and educational research tools; its execution engine remains paper-only.** No live brokerage execution is wired in this repository. Imported holdings are not verified against a broker, and file prices are not live quotes. Historical backtests and synthetic demo figures do not predict future returns, none of the research strategies have a proven statistical edge, and nothing in this repository constitutes investment, tax, regulatory, or legal advice. Before ever evaluating real-money trading, review applicable local regulations (including SEBI retail-algo circulars and RBI LRS rules where relevant) with your broker and a qualified advisor.
 
 ## License
 

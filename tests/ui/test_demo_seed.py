@@ -111,8 +111,13 @@ def test_all_demo_routes_render_rich_charts_and_stay_read_only(tmp_path: Path) -
             html = resp.text
             assert "page could not be built" not in html, route
             assert "Some data is unavailable or degraded" not in html, route
-            assert "PAPER·DEMO" in html and "READ-ONLY" in html, route
-            assert "state synthetic demo" in html and "research synthetic demo" in html, route
+            assert "READ-ONLY" in html, route
+            if route == "/":
+                assert "YOUR ACTUAL HOLDINGS" in html and "PAPER·DEMO" not in html
+                assert "state synthetic demo" not in html
+            else:
+                assert "PAPER·DEMO" in html, route
+                assert "state synthetic demo" in html and "research synthetic demo" in html, route
             assert str(tmp_path) not in html, f"host path leaked on {route}"
             m = re.search(r'<script type="application/json" id="charts-data">(.*?)</script>', html, re.S)
             assert m is not None, route

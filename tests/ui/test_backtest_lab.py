@@ -120,6 +120,40 @@ def test_all_five_strategies_execute_cleanly(strategy_id: str) -> None:
         assert key in res["metrics"]
     assert len(res["charts"]["lab-equity"]["series"]) >= 2
     assert len(res["charts"]["lab-drawdown"]["series"]) >= 1
+    m = res["metrics"]
+    assert m["cost_drag_amount"] == pytest.approx(m["final_equity_gross"] - m["final_equity_net"], abs=0.01)
+    assert m["direct_costs_total"] == pytest.approx(m["statutory_fees_total"] + m["slippage_total"], abs=0.01)
+    assert m["cost_drag_amount"] == pytest.approx(m["direct_costs_total"] + m["path_effect_amount"], abs=0.01)
+
+
+@pytest.mark.parametrize("gross_end", [1_020_462.0, 980_000.0])
+def test_cost_effect_is_signed_and_reconciles_separate_paths(gross_end: float) -> None:
+    import numpy as np
+
+    metrics = lab._compute_metrics(
+        np.array([1_000_000.0, 1_000_000.0]), np.array([1_000_000.0, gross_end]),
+        None, [], {"stt": 9915.0, "slippage": 13256.0}, 0, 1_000_000.0, {"p95_drawdown_pct": 0.0},
+    )
+    assert metrics["direct_costs_total"] == 23_171.0
+    assert metrics["cost_drag_amount"] == gross_end - 1_000_000.0
+    assert metrics["path_effect_amount"] == gross_end - 1_000_000.0 - 23_171.0
+
+
+def test_rejected_unaffordable_buy_does_not_accrue_costs() -> None:
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.DataFrame(
+        {key: [100.0] * 3 for key in ("open", "high", "low", "close")},
+        index=pd.date_range("2026-01-01", periods=3),
+    )
+    params = LabParams(symbol="AAPL", market="US", capital=1000.0, position_size_pct=100)
+    calc = LabCostCalculator("us_zero", "AAPL", "US", slippage_bps=200)
+    equity, trades, fees, exposed = lab._simulate_single(
+        frame, np.ones(3), params, calc, apply_costs=True,
+    )
+    assert list(equity) == [1000.0] * 3
+    assert not trades and not fees and exposed == 0
 
 
 # --------------------------------------------------------------------------- Monte Carlo deterministic seeding
@@ -182,7 +216,7 @@ def test_ssrf_and_invalid_symbols_are_rejected(client: Any, bad_symbol: str, mon
         assert r.json()["ok"] is False
 
 
-def test_yahoo_fetch_cache_and_offline_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_yahoo_fetch_cache_and_explicit_offline_preview(monkeypatch: pytest.MonkeyPatch) -> None:
     cache = MarketDataCache(ttl_s=900.0, max_entries=8)
     calls: list[str] = []
 
@@ -236,14 +270,58 @@ def test_yahoo_fetch_cache_and_offline_fallback(monkeypatch: pytest.MonkeyPatch)
     assert second.source == "cached_yahoo" and "15m Cache" in second.badge
     assert len(calls) == 1  # served from cache!
 
-    # Network failure gracefully falls back to deterministic offline series
+    # Network failure must not silently replace historical prices with generated data.
     def fail_get(*args: Any, **kwargs: Any) -> Any:
         raise lab.requests.ConnectionError("offline")
 
     monkeypatch.setattr(lab.requests, "get", fail_get)
-    fb = lab.fetch_daily_bars("TCS.NS", "1y", cache=cache)
-    assert fb.source == "offline_fallback" and fb.badge == "Offline Cached Series"
+    with pytest.raises(lab.LabDataUnavailable, match=r"TCS\.NS"):
+        lab.fetch_daily_bars("TCS.NS", "1y", cache=cache)
+    fb = lab.fetch_daily_bars("TCS.NS", "1y", cache=cache, offline=True)
+    assert fb.source == "offline_fallback" and fb.badge == "Offline Synthetic Preview"
     assert len(fb.frame) == 252
+
+
+def test_market_data_failure_returns_actionable_error_not_sample(client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_get(*args: Any, **kwargs: Any) -> Any:
+        raise lab.requests.ConnectionError("feed down")
+
+    monkeypatch.setattr(lab.requests, "get", fail_get)
+    stats = client.get("/api/lab/stats").json()
+    for path in ("/api/lab/run", "/api/lab/tradegate-policy"):
+        response = client.get(path, params={"symbol": "OUTAGE"})
+        assert response.status_code == 503
+        assert response.json()["code"] == "market_data_unavailable"
+        assert "Retry" in response.json()["error"]
+        assert "metrics" not in response.json()
+    assert client.get("/api/lab/stats").json() == stats
+    preview = client.get("/api/lab/run", params={"symbol": "OUTAGE", "offline": "1"}).json()
+    assert preview["ok"] and preview["data_source"] == "offline_fallback"
+
+
+def test_benchmark_outage_does_not_mix_market_and_generated_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fetch(symbol: str, *args: Any, **kwargs: Any) -> lab.SeriesResult:
+        if symbol == "QQQ":
+            raise lab.LabDataUnavailable(symbol)
+        return lab.SeriesResult(symbol, lab.generate_offline_series(symbol, "2y"), "live_yahoo", "Live Market Data")
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", fetch)
+    with pytest.raises(lab.LabDataUnavailable, match="QQQ"):
+        run_backtest(LabParams(symbol="SPY", benchmark="QQQ"), counters=None)
+
+
+def test_demo_home_distinguishes_example_portfolio(env: dict[str, Any]) -> None:
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from trading_system.ui.app import create_app
+
+    with TestClient(create_app(replace(env["cfg"], environment="demo")), base_url="http://127.0.0.1") as demo:
+        html = demo.get("/paper").text
+    assert "Example portfolio below" in html
+    assert "not your account" in html
+    assert 'id="desk-start-backtest"' in html
 
 
 # --------------------------------------------------------------------------- HTTP routes, OG tags, TradeGate YAML

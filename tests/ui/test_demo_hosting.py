@@ -54,7 +54,8 @@ def test_vercel_api_index_serves_all_routes_read_only_without_touching_var_paper
             html = resp.text
             assert "page could not be built" not in html, route
             assert "Some data is unavailable or degraded" not in html, route
-            assert "PAPER·DEMO" in html and "READ-ONLY" in html, route
+            assert "READ-ONLY" in html, route
+            assert ("YOUR ACTUAL HOLDINGS" if route == "/" else "PAPER·DEMO") in html, route
             match = re.search(r'<script type="application/json" id="charts-data">(.*?)</script>', html, re.S)
             assert match is not None, route
             json.loads(match.group(1))
@@ -137,6 +138,7 @@ def test_export_static_demo_renders_all_pages_with_subpath_safe_relative_links(t
 
     expected_pages = {
         "/": out_dir / "index.html",
+        "/paper": out_dir / "paper" / "index.html",
         "/positions": out_dir / "positions" / "index.html",
         "/orders": out_dir / "orders" / "index.html",
         "/performance": out_dir / "performance" / "index.html",
@@ -149,7 +151,8 @@ def test_export_static_demo_renders_all_pages_with_subpath_safe_relative_links(t
         assert page_file.is_file(), f"missing exported page for {route}: {page_file}"
         html = page_file.read_text(encoding="utf-8")
         assert "<!doctype html>" in html.lower() and "</html>" in html.lower(), route
-        assert "PAPER·DEMO" in html and "READ-ONLY" in html, route
+        assert "READ-ONLY" in html, route
+        assert ("YOUR ACTUAL HOLDINGS" if route == "/" else "PAPER·DEMO") in html, route
         assert 'data-static-demo="1"' in html, route
         assert "page could not be built" not in html, route
         assert "Some data is unavailable or degraded" not in html, route
@@ -172,8 +175,10 @@ def test_export_static_demo_renders_all_pages_with_subpath_safe_relative_links(t
     # Verify depth-specific relative prefixes explicitly
     root_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert 'href="./static/app.css"' in root_html
-    assert 'src="./static/vendor/echarts.min.js"' in root_html
-    assert 'href="./positions/index.html"' in root_html
+    assert 'src="./static/holdings-csv.js"' in root_html
+    assert 'src="./static/holdings.js"' in root_html
+    assert 'href="./paper/index.html"' in root_html
+    assert "vendor/echarts.min.js" not in root_html and 'src="./static/app.js"' not in root_html
 
     sub_html = (out_dir / "positions" / "index.html").read_text(encoding="utf-8")
     assert 'href="../static/app.css"' in sub_html

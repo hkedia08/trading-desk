@@ -1,0 +1,115 @@
+/* File contents live only in closures and DOM. No network, analytics or browser storage. */
+(function () {
+  "use strict";
+  if (!document.getElementById("holdings-root")) return;
+  var csv = window.HoldingsCSV, table = null, snapshot = null, generation = 0, downloads = new Set();
+  var fields = ["symbol", "quantity", "average_price", "last_price"];
+  function el(id) { return document.getElementById("holdings-" + id); }
+  function error(message) { el("error").textContent = message; el("error").hidden = !message; }
+  function revokeDownloads() { downloads.forEach(function (url) { URL.revokeObjectURL(url); }); downloads.clear(); }
+  function discardResult() {
+    snapshot = null; revokeDownloads();
+    el("results").hidden = true; el("empty").hidden = false; el("export").disabled = true;
+    el("rows").replaceChildren();
+    ["invested", "value", "pnl", "largest", "provenance", "export-guidance"].forEach(function (id) { el(id).textContent = ""; });
+    error("");
+  }
+  function clear() {
+    generation++; table = null; discardResult();
+    el("form").reset();
+    fields.forEach(function (field) { el(field).replaceChildren(); });
+    el("mapping").hidden = true; el("review").disabled = true;
+    el("file-status").textContent = "File and results cleared from this tab. Choose a file to start again.";
+  }
+  el("clear").addEventListener("click", clear);
+  el("file").addEventListener("change", async function () {
+    var ticket = ++generation, file = el("file").files[0];
+    table = null; discardResult(); el("confirm").checked = false;
+    fields.forEach(function (field) { el(field).replaceChildren(); });
+    el("mapping").hidden = true; el("review").disabled = true;
+    el("file-status").textContent = "Reading file locally...";
+    if (!file) { el("file-status").textContent = "No file selected."; return; }
+    try {
+      if (!/\.csv$/i.test(file.name)) throw new Error("Choose a .csv file, not a spreadsheet, PDF or image.");
+      if (file.size > 1048576) throw new Error("File exceeds the 1 MiB limit.");
+      var bytes = await file.arrayBuffer();
+      if (ticket !== generation) return;
+      var text;
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch (e) { throw new Error("Cannot decode this file. Export a UTF-8 comma-separated CSV."); }
+      table = csv.parse(text);
+      var suggestions = csv.suggest(table.headers);
+      fields.forEach(function (field) {
+        var select = el(field);
+        select.add(new Option("Choose a column", ""));
+        table.headers.forEach(function (header, i) { select.add(new Option(header, String(i))); });
+        select.value = suggestions.mapping[field] === null ? "" : String(suggestions.mapping[field]);
+      });
+      el("mapping").hidden = false; el("review").disabled = false;
+      el("file-status").textContent = table.rows.length + " row(s) read locally. Review and confirm all four column mappings." +
+        (suggestions.ambiguous.length ? " Multiple matching columns: " + suggestions.ambiguous.join(", ") + ". Choose explicitly." : "");
+    } catch (e) {
+      if (ticket !== generation) return;
+      table = null; error(e.message); el("file-status").textContent = "File was not imported. No totals were produced.";
+    }
+  });
+  ["currency", "asof", "confirm"].concat(fields).forEach(function (id) {
+    function invalidate() {
+      var hadResult = !!snapshot;
+      discardResult();
+      if (hadResult) el("file-status").textContent = "Inputs changed. Review again to produce a new snapshot; the previous result was discarded.";
+    }
+    el(id).addEventListener("change", invalidate);
+    if (id === "asof") el(id).addEventListener("input", invalidate);
+  });
+  el("form").addEventListener("submit", function (event) {
+    event.preventDefault(); discardResult();
+    if (!table) { error("Choose a valid holdings CSV first."); return; }
+    try {
+      var mapping = {};
+      fields.forEach(function (field) { mapping[field] = el(field).value === "" ? null : Number(el(field).value); });
+      snapshot = csv.review(table, mapping, el("currency").value, el("asof").value, el("confirm").checked);
+      var cur = snapshot.currency;
+      el("invested").textContent = csv.money(snapshot.invested, cur);
+      el("value").textContent = csv.money(snapshot.value, cur);
+      el("pnl").textContent = csv.money(snapshot.pnl, cur);
+      el("pnl").className = snapshot.pnl > 0n ? "pos" : (snapshot.pnl < 0n ? "neg" : "");
+      el("largest").textContent = "Largest exposure: " + snapshot.largest.symbol + " at " +
+        snapshot.largest.weight.toFixed(2) + "% of imported holdings value. This is a measurement, not a buy/sell signal.";
+      el("provenance").textContent = snapshot.holdings.length + " holding(s) · " + cur + " · broker snapshot date " +
+        snapshot.asof + " (user supplied, not verified). All prices came from your CSV; no live quotes were fetched.";
+      el("export-guidance").textContent = "Export this " + cur + " snapshot dated " + snapshot.asof +
+        " only if these are the positions you intend to hand off. Symbols are trimmed and uppercased, never translated or combined.";
+      var fragment = document.createDocumentFragment();
+      snapshot.holdings.forEach(function (h) {
+        var row = document.createElement("tr");
+        [h.symbol, h.quantity, h.average_price, h.last_price, csv.money(h.invested, cur), csv.money(h.value, cur),
+          csv.money(h.pnl, cur), h.weight.toFixed(2) + "%"].forEach(function (text, i) {
+          var cell = document.createElement("td");
+          cell.textContent = text; cell.className = i ? "r num" : "sym"; row.appendChild(cell);
+        });
+        fragment.appendChild(row);
+      });
+      el("rows").appendChild(fragment);
+      el("empty").hidden = true; el("results").hidden = false; el("export").disabled = false;
+      el("file-status").textContent = "All rows validated. Snapshot is ready; nothing has been uploaded or saved.";
+      el("result-title").focus({ preventScroll: true });
+      el("result-title").scrollIntoView({ behavior: "auto", block: "start" });
+    } catch (e) { snapshot = null; error(e.message); }
+  });
+  el("export").addEventListener("click", function () {
+    if (!snapshot) return;
+    try {
+      var url = URL.createObjectURL(new Blob([csv.canonical(snapshot)], { type: "text/csv;charset=utf-8" }));
+      downloads.add(url);
+      var link = document.createElement("a");
+      link.href = url; link.download = "holdings-" + snapshot.currency + "-" + snapshot.asof + ".csv";
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(url); downloads.delete(url); }, 1000);
+    } catch (e) { error("Download failed. Your snapshot is still in this tab; retry or clear it. " + e.message); }
+  });
+  window.addEventListener("pagehide", clear);
+  window.addEventListener("pageshow", function (event) { if (event.persisted) clear(); });
+  clear();
+  el("file-status").textContent = "No file selected. Nothing is imported or saved automatically.";
+})();

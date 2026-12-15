@@ -1,0 +1,88 @@
+{% extends layout %}
+{% block content %}
+<div class="holdings-shell" id="holdings-root">
+  <section class="panel pb holdings-intro">
+    <span class="badge badge-v2">YOUR ACTUAL HOLDINGS · READ-ONLY</span>
+    <h1>Understand the portfolio you already own</h1>
+    <p>Open your broker's holdings CSV to review invested cost, snapshot value, unrealized profit or loss and concentration. This is your file, not a demo portfolio.</p>
+    <p class="note"><b>No upload.</b> The file is read only in this browser tab. No holdings, file names or credentials are sent to a server, analytics or browser storage. No broker login is needed. Prices come only from your file and are not refreshed.</p>
+    <details>
+      <summary>How to prepare your file</summary>
+      <ol>
+        <li>In your broker, download the <b>holdings CSV</b> for settled, long-only cash equities. For Zerodha Kite-style files, use Instrument, Qty., Avg. cost and LTP. Do not use order books, contract notes or positions/derivatives exports.</li>
+        <li>Use one currency per file: INR or USD. Include only shares or listed equity ETFs, not options, futures, bonds, mutual funds, crypto, shorts or leveraged positions. Remove closed/zero-quantity rows; do not guess missing costs or prices.</li>
+        <li>Choose the CSV, confirm its currency and snapshot date, then map its four columns. Common broker header names are suggested only when unambiguous. Review every selection.</li>
+      </ol>
+      <p>Canonical format for Trading Desk and TradeGate: <code>symbol,quantity,average_price,last_price</code>. Use positive decimal quantities/prices (up to 8 decimals); quote numbers with thousands separators. Symbols must be exact broker/TradeGate tickers using letters, digits, dot, hyphen, underscore or ampersand, starting with a letter. No exchange prefixes or formulas. We do not guess, look up or translate symbols.</p>
+      <p>UTF-8 comma-separated CSV only, up to 1 MiB and 5,000 holdings. A broken or unsupported row blocks the whole summary and export: no partial totals. Header names and row numbers help you fix the original file locally.</p>
+      <p>There is no broker or security-master lookup. A ticker alone cannot prove asset type or price freshness; you must confirm the file's scope, including the underlying type of any ETF.</p>
+    </details>
+  </section>
+
+  <section class="panel pb" aria-labelledby="holdings-import-title">
+    <h2 id="holdings-import-title">1. Choose and map your holdings</h2>
+    <noscript><p class="banner banner-bad">JavaScript is required for private in-browser CSV analysis. This page does not offer a file-upload endpoint.</p></noscript>
+    <form id="holdings-form">
+      <div class="holdings-fields">
+        <div class="lab-field"><label for="holdings-file">Holdings CSV (stays on this device)</label><input id="holdings-file" type="file" accept=".csv,text/csv" required></div>
+        <div class="lab-field"><label for="holdings-currency">Currency of every price in this file</label><select id="holdings-currency" required><option value="">Choose INR or USD</option><option value="INR">INR · Indian rupees</option><option value="USD">USD · U.S. dollars</option></select></div>
+        <div class="lab-field"><label for="holdings-asof">Snapshot date from your broker (not verified)</label><input id="holdings-asof" type="date" required></div>
+      </div>
+      <p id="holdings-file-status" class="small" role="status">No file selected. Nothing is imported or saved automatically.</p>
+      <div id="holdings-mapping" hidden>
+        <p class="small">Confirm the mapping. Unused columns are not exported. A recognized asset type, exchange, product or currency column is also checked; it cannot be ignored to bypass an unsupported asset.</p>
+        <div class="holdings-fields">
+          <div class="lab-field"><label for="holdings-symbol">Symbol / instrument column</label><select id="holdings-symbol" required></select></div>
+          <div class="lab-field"><label for="holdings-quantity">Quantity column</label><select id="holdings-quantity" required></select></div>
+          <div class="lab-field"><label for="holdings-average_price">Average price / cost per share column</label><select id="holdings-average_price" required></select></div>
+          <div class="lab-field"><label for="holdings-last_price">Last price / LTP column</label><select id="holdings-last_price" required></select></div>
+        </div>
+      </div>
+      <p><label><input type="checkbox" id="holdings-confirm" required> I confirm this file contains only my settled, long-only cash equities (shares or equity ETFs), all in the selected currency. I have checked the price date and column mapping.</label></p>
+      <div class="holdings-actions">
+        <button type="submit" class="btn" id="holdings-review" disabled>Review my holdings</button>
+        <button type="button" class="btn btn-ghost" id="holdings-clear">Clear file and results</button>
+      </div>
+    </form>
+    <div id="holdings-error" class="banner banner-bad" role="alert" hidden></div>
+  </section>
+
+  <section class="panel pb" id="holdings-empty">
+    <h2>No holdings loaded</h2>
+    <p>Choose your actual holdings file above. No sample positions or simulated results are displayed here.</p>
+    <p class="small muted">This snapshot excludes cash, realized gains, dividends, fees and taxes. It is not your total account equity, a return history or a live broker connection.</p>
+  </section>
+  <section class="panel" id="holdings-results" aria-labelledby="holdings-result-title" hidden>
+    <div class="ph"><h2 class="ph-title" id="holdings-result-title" tabindex="-1">2. Your imported holdings snapshot</h2></div>
+    <div class="pb">
+      <p id="holdings-provenance"></p>
+      <div class="holdings-metrics">
+        <div><span class="kpi-label">Invested cost</span><strong id="holdings-invested"></strong></div>
+        <div><span class="kpi-label">Value at file prices</span><strong id="holdings-value"></strong></div>
+        <div><span class="kpi-label">Unrealized P&amp;L</span><strong id="holdings-pnl"></strong></div>
+      </div>
+      <p id="holdings-largest"></p>
+      <p class="small muted">Weights use only the imported holdings' snapshot value, not account cash or other assets. No live prices, currency conversion or trading recommendations. Zero average cost, zero prices and unsupported assets must be resolved at source before import.</p>
+      <p class="small muted">Amounts are calculated before rounding to cents; rounded rows and totals can differ by a cent. Rounded weights may not sum to exactly 100%. On narrow screens, scroll the table horizontally to see every column.</p>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl" id="holdings-table">
+        <thead><tr><th>Symbol</th><th class="r">Quantity</th><th class="r">Avg. price</th><th class="r">Last price</th><th class="r">Invested cost</th><th class="r">Value</th><th class="r">Unrealized P&amp;L</th><th class="r">Weight</th></tr></thead>
+        <tbody id="holdings-rows"></tbody>
+      </table>
+    </div>
+    <div class="pb">
+      <h3>3. Export for TradeGate</h3>
+      <p id="holdings-export-guidance" class="small"></p>
+      <p class="small">The downloaded file contains exactly <code>symbol,quantity,average_price,last_price</code>. Currency and snapshot date are <b>not columns</b>; the filename carries them. Select the same currency in TradeGate and carry the snapshot date separately. Review symbol conventions there; this is a file handoff, not an account connection or order authorization.</p>
+      <button type="button" class="btn" id="holdings-export" disabled>Download canonical holdings CSV</button>
+      <p class="small muted">The download contains your financial data. Keep it private; clear this tab when finished. Nothing is saved unless you choose Download.</p>
+    </div>
+  </section>
+  <aside class="panel pb">
+    <h2>Optional, separate tools</h2>
+    <p><a class="link" href="/lab">Backtest Lab</a> runs hypothetical strategies, not your actual holdings. <a class="link" href="/paper">Paper desk</a> shows the server's simulated ledger, never your imported portfolio. Neither receives your holdings file.</p>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/holdings-csv.js"></script><script src="/static/holdings.js"></script>{% endblock %}

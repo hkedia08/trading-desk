@@ -1,12 +1,16 @@
 # Web dashboard (read-only)
 
-A local trading-desk terminal for the paper trading system and the research ledgers:
-**<http://127.0.0.1:8787/>**. Dense multi-panel dark layout (light theme too) with monospace tabular
+A read-only holdings workspace at **<http://127.0.0.1:8787/>**, with separate optional paper
+trading and research tools. Home starts empty and reads your actual broker CSV only in the browser.
+It does not show the server's paper balances or synthetic results by default.
+
+The optional **paper desk at `/paper`** uses a dense multi-panel dark layout (light theme too) with monospace tabular
 numbers, auto-refresh every 60 s, every timestamp in IST, INR in lakh/crore grouping
 (₹10,00,000 · ₹12.34 L · ₹1.25 Cr) and USD normally. The top bar carries an unmistakable **PAPER ·
-SIMULATED · NO REAL MONEY** flag and a **READ-ONLY** flag on every view.
+SIMULATED · NO REAL MONEY** flag and a **READ-ONLY** flag on ledger/research views. Home instead
+shows **READ-ONLY · YOUR HOLDINGS** and snapshot-only provenance.
 
-**Honest numbers only.** Everything comes from the existing state files and ledgers. Prices are
+**Honest ledger numbers only.** The paper views read existing state files and ledgers. Prices are
 end-of-day marks; nothing is simulated, interpolated or "live-ticking" — only the wall clocks and
 countdowns tick (browser clock). Market open/closed status comes from the exchange calendars
 (holidays, special sessions, early closes); without a calendar the cell shows "—". Any value that is
@@ -20,6 +24,73 @@ not available is shown as "—". P&L direction is never shown by colour alone: v
 > a strict Content-Security-Policy). It never places, cancels or modifies orders and never changes the
 > kill switch — use the CLI for that (`python -m trading_system kill-switch on|off --reason "…"`).
 > Tests enforce all of this (`tests/ui/test_ui_dashboard.py`).
+
+## Your actual holdings: private CSV workflow
+
+Home (`/`) starts with **no portfolio loaded**. It does not read the paper overview/status builders,
+load the paper auto-refresh/chart/theme scripts or send a file to any API. Choose a local UTF-8,
+comma-separated `.csv` from your broker's settled holdings page. The file, mapping and calculated
+positions remain only in this tab's memory/DOM: no upload, cookies, analytics, URL payloads,
+`localStorage`, `sessionStorage` or IndexedDB. No account login, credentials, live quotes or orders.
+Ordinary page/static-asset requests still occur when loading the application. Browser extensions,
+screenshots and files you explicitly download are outside this in-page privacy boundary.
+
+1. Select the CSV, then explicitly select **INR or USD**, one currency for the entire file. There is
+   no inference or currency conversion. Enter the broker's snapshot date; this is user-supplied,
+   not verified against a broker, and must not be a future date.
+2. Review four column mappings. Zerodha Kite-style `Instrument,Qty.,Avg. cost,LTP` and common
+   `Ticker/Shares/Average Price/Current Price` variants are suggested only if unique. Missing or
+   competing matches require an explicit choice; every field must map to a different source column.
+3. Confirm settled, long-only cash equities (shares/equity ETFs) and review. Invested cost is
+   `quantity × average_price`, value is `quantity × last_price`, unrealized P&L is value minus cost,
+   and weight/largest exposure use only the imported holdings' value. Positive fractional
+   quantities are accepted. There is no return history or account reconciliation; cash, realized
+   gains, dividends, fees and taxes are excluded.
+4. **Download canonical holdings CSV** creates a local file with exactly
+   `symbol,quantity,average_price,last_price` and no other columns. Symbols are trimmed/uppercased,
+   not translated or merged. Currency and snapshot date are in the filename
+   (`holdings-INR-YYYY-MM-DD.csv`), **not the schema**: select that same currency in TradeGate and
+   carry the date separately. Review its ticker conventions before using the export. Nothing is
+   automatically handed to TradeGate or authorized for trading.
+5. **Clear file and results**, reloading or leaving discards the in-tab contents. Returning through
+   browser history also resets them. Editing an input or choosing a different file invalidates
+   the old summary/export until all rows pass again. Previously downloaded files are not deleted.
+
+Limits are 1 MiB, 5,000 holdings, 100 columns and 512 characters per CSV cell. Standard quoted
+commas, escaped quotes, CRLF and a UTF-8 BOM are supported. Quantity/prices must be positive
+decimals with at most eight decimal places, not exponent notation, currency symbols, formulas,
+percentages or missing marks. Correctly grouped Western/Indian thousands separators are
+accepted in quoted numeric fields. Exact scaled-integer arithmetic is used before displaying
+amounts rounded to cents; independently rounded rows/totals can differ by a cent and rounded
+weights may not sum to exactly 100%. Aggregate cost/value is capped at one trillion currency units.
+
+Invalid rows block **all totals and export**, with source row numbers (first 20 errors displayed).
+This includes missing/zero/negative prices or quantities, duplicate normalized symbols, malformed
+or inconsistent rows, duplicate/blank headers and unsafe/ambiguous symbols. Zero-cost gifted or
+transferred lots require a resolved cost basis at source; closed holdings must be removed.
+Tickers must start with an ASCII letter, then use letters/digits, `.`, `_`, `-` or `&` (32 characters
+maximum). Exchange-prefixed, numeric-only and formula-like symbols are not guessed or rewritten.
+Duplicate lots/accounts/exchanges must be reconciled in the source file, not silently aggregated.
+
+Recognized currency, asset/security/instrument type, segment, exchange and product columns
+are checked even if not selected for mapping. Conflicting currency, derivatives, intraday/margin
+products and unsupported asset labels block import. Options, futures, bonds, mutual funds,
+crypto, short positions and leveraged positions are outside scope. **There is no broker/security
+master lookup**: a ticker alone cannot prove asset class, price freshness or account ownership.
+The user must confirm asset scope, including the underlying type of any ETF.
+
+Focused checks use generated fixtures only, never real customer files:
+
+```powershell
+python -m pytest tests\ui\test_holdings_csv.py tests\ui\test_holdings_browser.py -q
+# Pure arithmetic/parser checks (Node, no packages):
+node --test tests\ui\holdings-csv.test.cjs
+```
+
+Chromium coverage exercises 390px mobile and 1440px desktop review/download/clear/reload,
+mapping ambiguity, invalid rows, stale-summary prevention, text-safe rendering and file-read
+races. Network requests and persistence are blocked/observed during the private workflow.
+This does not certify every broker CSV variant, real-device browser or live broker reconciliation.
 
 ## Start it
 
@@ -59,13 +130,15 @@ only `'self'`.
 
 | Key | Action |
 |---|---|
-| `1`…`7` | Desk, Positions, Orders & Trades, Performance, Risk & Data, Runs & Alerts, Research |
+| `1` / `9` | My holdings / separate Paper desk |
+| `2`…`8` | Positions, Orders & Trades, Performance, Risk & Data, Runs & Alerts, Research, Backtest Lab |
 | `D` | compact / expanded density (remembered) |
 | `T` | dark / light theme |
 | `R` / `P` | refresh now / pause auto-refresh |
 | `/` | focus the first table filter |
 | `?` / `Esc` | shortcut help |
 
+These shortcuts and auto-refresh apply to paper/research views only, not the private holdings page.
 The grid reflows for laptop screens (1366×768 and up) and stacks into one column on narrow windows.
 
 ## Performance
@@ -85,7 +158,8 @@ repeat visits 40–250 ms.
 
 | View | What it shows | Source (read-only) |
 |---|---|---|
-| **Desk** (`/`) | Per market (IN/US): equity, today's P&L, return since start, benchmark (NIFTYBEES/SPY) and excess return, drawdown, unrealised/realised P&L; limit gauges (gross exposure vs the drawdown-adjusted cap, largest single name vs its cap, cash vs the minimum buffer, drawdown vs the first de-risk level, daily loss vs its limit); equity vs benchmark, underwater chart and holdings treemap (size = weight, colour = unrealised P&L %, labels with ▲/▼); top-10 concentration and effective N. Order blotter with status chips, alerts, data-freshness (held prices vs the exchange's latest completed session), run feed timeline, maintenance job health grid, kill-switch state, and the four forward research ledgers as small multiples | broker/OMS DBs, `ops.sqlite`, `market_data.sqlite`, risk `state.json` + packaged `risk_<m>.toml`, `KILL_SWITCH.json`, `heartbeat.json`, `maintenance.json`, exchange calendars, `[paths] research_dir` |
+| **My holdings** (`/`) | Actual imported cost, snapshot value, unrealized P&L, weights, largest exposure and local canonical CSV download for TradeGate | User-selected CSV only, in-browser; no persistence or prices fetched |
+| **Paper desk** (`/paper`) | Per market (IN/US): equity, today's P&L, return since start, benchmark (NIFTYBEES/SPY) and excess return, drawdown, unrealised/realised P&L; limit gauges (gross exposure vs the drawdown-adjusted cap, largest single name vs its cap, cash vs the minimum buffer, drawdown vs the first de-risk level, daily loss vs its limit); equity vs benchmark, underwater chart and holdings treemap (size = weight, colour = unrealised P&L %, labels with ▲/▼); top-10 concentration and effective N. Order blotter with status chips, alerts, data-freshness (held prices vs the exchange's latest completed session), run feed timeline, maintenance job health grid, kill-switch state, and the four forward research ledgers as small multiples | broker/OMS DBs, `ops.sqlite`, `market_data.sqlite`, risk `state.json` + packaged `risk_<m>.toml`, `KILL_SWITCH.json`, `heartbeat.json`, `maintenance.json`, exchange calendars, `[paths] research_dir` |
 | **Positions** | Sortable/filterable blotter: symbol, type, exposure group, strategy, qty, avg cost, last (+ date, source), market value, weight, unrealised amount and %, **days held** (calendar days since the fill that opened the position; "—" when no opening fill is recorded). Holdings treemap, sector/ETF exposure bars (U.S. stocks by GICS sector from the cached S&P 500 list; ETFs by what they track; NSE industry data is not cached, so India stocks are one group), top-1/5/10 weight, HHI and effective N | `paper_broker.sqlite` positions + marks, latest bars, OMS fills/orders, `reference/US/sp500/sp500-current.csv` |
 | **Orders & Trades** | Filters (market, strategy, status incl. *open*, side, date range, symbol/order id); status chart; pending next-open (MOO) orders with the session they fill at; per-order lifecycle timeline, risk decision and broker ids; fills with price, notional, fees (fee breakdown on hover) and realized P&L; reconciliation and EOD statements | `oms.sqlite` orders/order_events/fills/reconciliations, broker fills `fee_items`, risk `audit.jsonl`, `reports/statements/<M>/eod_*.json` |
 | **Performance** | Equity vs benchmark (rebased to 100), drawdown, monthly-returns heatmap, daily P&L, attribution by strategy and sleeve (ETF vs stock) | `ops.sqlite` equity series, bars, fills |
@@ -99,6 +173,83 @@ page still renders what it can, shows a banner and retries on the next refresh; 
 skipped for the rest of that request so pages never stall. A JSON API mirrors every page:
 `/api/overview`, `/api/positions`, `/api/orders?status=OPEN&market=IN`, `/api/performance`,
 `/api/risk`, `/api/runs?run=<id>`, `/api/research`; `/healthz` for liveness.
+`/api/holdings` returns only an empty browser-only capability descriptor, never customer data.
+`/api/overview` remains the paper-ledger API.
+
+## Backtest Lab: saved runs and cost reconciliation
+
+From home choose the optional **Backtest Lab**, or choose **Set up my first backtest** on the
+separate `/paper` page. The starter settings use RELIANCE.NS,
+two years and INR 1,000,000 of simulated starting capital; all are editable examples, not
+recommendations or an account balance. Home separates actual CSV holdings from these optional
+tools, and `/paper` labels the demo portfolio as synthetic, not the visitor's holdings.
+There is no mandatory tour, login, deposit or real order.
+
+Unlike the ledger views, `/lab` runs hypothetical simulations. Until a run completes (or a saved
+snapshot is opened), the result area shows an empty state, not precomputed sample performance.
+Choose **Run Simulation** to get a plain-language explanation of the net gain/loss after costs,
+the gap to buying and holding the benchmark in percentage points, and the largest fall from an
+earlier peak. The source and covered dates are explicit; the buy-and-hold benchmark excludes
+transaction costs. Results are hypothetical, not forecasts or future loss limits.
+
+Market-data requests **never silently fall back to generated prices**, including when only the
+benchmark is unavailable. The API returns HTTP 503 with `code: market_data_unavailable`; no
+completed run is counted. Use **Retry market data**, check the ticker, or explicitly choose
+**Run synthetic sample instead**. The latter runs both the instrument and its benchmark on
+generated prices with an **Offline Synthetic Preview** badge. The checkbox also explicitly
+selects this mode. If an attempt fails after an earlier success, the old result is labeled as
+previous and its save buttons are disabled until a successful run or saved-snapshot open.
+Static HTML exports still show an explicitly labeled synthetic example and cannot run simulations.
+
+After a successful run, **Save this result** (or **Save completed run**) stores the displayed snapshot in
+`localStorage` under `trading-desk.lab.runs.v1`. **Saved runs & compare** opens the saved-run
+list: use **Open** to restore its metrics, charts, trade summary, policy and composer settings
+without fetching prices again. Unsaved composer edits do not change the result being saved
+or the policy being exported. Choose two different snapshots in **Compare run A/B** for a
+side-by-side metric table and all input/data differences. Two saved runs are preselected when
+available; either selection can be changed. Different currencies, periods,
+market versus synthetic sources, data fingerprints, engine versions, rate dates or strategy
+parameters are flagged as **not like-for-like**; no winner or cross-currency delta is computed.
+
+Storage is browser/profile/site-origin specific, not an account or cloud backup. Reloading
+preserves snapshots; clearing site data or ending a private-browsing session may remove them.
+The limit is 20 snapshots with no automatic eviction; actual capacity depends on browser quota.
+Quota/permission errors are shown without claiming success. Corrupt or unsupported saved data
+is left untouched and reported, not silently reset. Remove deletes only the selected browser
+snapshot after confirmation. The server remains GET/HEAD-only and the paper ledger stays read-only.
+Snapshots contain aggregate metrics over the full period; the displayed simulated trade log
+retains the engine's existing last-100-completed-trades limit. They are result archives, not raw
+market-data archives or a guarantee of reproducing a later market-data fetch.
+
+**Gross minus net effect is not the direct-cost bill.** The gross path is a separate
+zero-friction simulation; the net path uses slipped fill prices and fees. Costs can change
+whole-share sizing, cash available for later trades, compounding, and stop/target exit paths.
+The dashboard and PNG therefore label the signed gross-minus-net effect separately from:
+
+* **Direct costs** = statutory fees + estimated slippage on executed trades.
+* **Path effect** = gross-minus-net effect - direct costs (can be negative).
+
+Both figures reconcile to cents; the headline percentage is a **percentage-point** return gap,
+not the percentage of fees. For example, a gross-minus-net effect of 20,462 with fees of 9,915
+and slippage of 13,256 implies direct costs of 23,171 and a residual path effect of -2,709.
+That arithmetic alone does not establish which path changes occurred without the original
+input data. Costs on unaffordable, rejected buys are not accrued. End-of-window holdings
+remain marked to the last close, with no hypothetical future liquidation fees.
+
+Focused validation:
+
+```powershell
+python -m pytest tests\ui\test_backtest_lab.py -q
+# Optional real Chromium save/reload/compare/remove and storage-failure coverage:
+python -m pip install playwright
+python -m playwright install chromium
+python -m pytest tests\ui\test_lab_saved_runs.py -q
+```
+
+Research-flow browser tests start from the separate paper desk at 390px mobile and 1440px desktop widths, using a
+controlled Yahoo-format transport fixture and simulated feed outages. They cover first run,
+summary values, retry/explicit sample choice, save/reload/compare and stale-result handling.
+They do not certify external Yahoo service availability or real-device browser compatibility.
 
 ## Screenshots
 

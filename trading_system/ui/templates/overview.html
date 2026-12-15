@@ -5,21 +5,28 @@
   <section class="panel span-12 desk-lab-hero">
     <div class="desk-lab-copy">
       <div class="desk-lab-tags">
-        <span class="badge badge-v2">NEW · INTERACTIVE BACKTEST LAB</span>
-        <span class="badge">2026 SEBI NSE COSTS vs U.S.</span>
-        <span class="badge">500-PATH MONTE CARLO</span>
+        <span class="badge badge-v2">START HERE · PAPER SIMULATION</span>
+        <span class="badge">NO ACCOUNT OR DEPOSIT</span>
       </div>
-      <div class="desk-lab-title">Run a real NSE or U.S. strategy backtest in &lt;2 seconds — zero login, zero ledger mutation</div>
-      <div class="desk-lab-sub">Compare Gross vs. Net-of-India-Costs (STT, stamp duty, SEBI, GST, DP, slippage), inspect P95 drawdown cones, and export a calibrated TradeGate <code>policy.yaml</code>.</div>
+      <h1 class="desk-lab-title">Run your first paper backtest</h1>
+      <div class="desk-lab-sub">See how a strategy would have behaved on historical prices, after estimated fees and slippage. No real orders or money move.</div>
+      <p class="desk-lab-sub">1. Review the starter settings. 2. Run and read your result. 3. Save two runs to compare.</p>
+      <p class="desk-lab-sub">Start with RELIANCE.NS, 2 years and ₹10 lakh of simulated capital. These are editable examples, not investment recommendations. Market data unavailable? You can choose a clearly labeled synthetic sample.</p>
     </div>
     <div class="desk-lab-actions">
-      <a class="btn desk-lab-cta" href="/lab">Open Backtest Lab →</a>
+      <a class="btn desk-lab-cta" id="desk-start-backtest" href="/lab">Set up my first backtest →</a>
       <div class="desk-lab-chips">
         <a class="ext-chip" href="/lab?symbol=RELIANCE.NS">RELIANCE.NS</a>
         <a class="ext-chip" href="/lab?symbol=%5ENSEI">^NSEI</a>
         <a class="ext-chip" href="/lab?symbol=NVDA">NVDA</a>
         <a class="ext-chip" href="/lab?symbol=SPY">SPY</a>
       </div>
+    </div>
+  </section>
+  <section class="panel span-12" aria-labelledby="desk-ledger-title">
+    <div class="pb">
+      <h2 class="ph-title" id="desk-ledger-title">{% if chrome.environment == "demo" %}Example portfolio below — not your holdings{% else %}Server paper ledger — separate from your backtests{% endif %}</h2>
+      <p class="small">{% if chrome.environment == "demo" %}These balances, positions and orders are synthetic demo data. They are not your account and do not show results from a backtest you run.{% else %}These are read-only records from the paper accounts configured on this server, not a personal brokerage account. A backtest does not create, fund or modify these accounts.{% endif %}</p>
     </div>
   </section>
 {% for a in markets %}
@@ -120,6 +127,7 @@
       <span class="ph-meta">{% for st, n in run_counts.items() %}{{ ui.chip(st) }} {{ n }} {% endfor %}· <a class="link" href="/runs">history →</a></span></div>
     {{ ui.chart("runs-tl", 150) }}
     {% if recent_runs %}
+    <div class="tbl-wrap">
     <table class="tbl">
       <thead><tr><th>Started (IST)</th><th>Mkt</th><th>Kind</th><th>Session</th><th>Status</th><th class="r">Duration</th><th>Summary</th></tr></thead>
       <tbody>{% for r in recent_runs %}
@@ -129,6 +137,7 @@
           <td class="small muted ellipsis">{% if r.summary.orders_sent is defined %}{{ r.summary.orders_sent }} orders sent{% elif r.summary.failed_step %}failed at {{ r.summary.failed_step }}{% else %}{{ r.error or r.summary.reason or "" }}{% endif %}</td></tr>
       {% endfor %}</tbody>
     </table>
+    </div>
     {% else %}{{ ui.empty("No runs recorded yet") }}{% endif %}
   </section>
 
