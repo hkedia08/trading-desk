@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Read-only holdings](https://img.shields.io/badge/holdings-LOCAL%20CSV%20%C2%B7%20READ%20ONLY-f59e0b.svg)](docs/ui.md#your-actual-holdings-private-csv-workflow)
 [![Dashboard: Read-Only](https://img.shields.io/badge/dashboard-READ--ONLY%20%C2%B7%20OFFLINE%20ECHARTS-0ea5e9.svg)](docs/ui.md)
-[![Live Demo](https://img.shields.io/badge/live%20demo-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
+[![Live App](https://img.shields.io/badge/live%20app-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
 
 **Trading Desk** (`trading_system`) helps you review **your actual cash-equity holdings**, read-only. The home page reads a broker holdings CSV entirely in your browser: invested cost, snapshot value, unrealized P&L, weights and largest exposure, with a local canonical CSV download for TradeGate. No upload, credentials, holdings persistence, live-price claims or orders.
 
@@ -16,7 +16,11 @@ Open `/` locally, choose a UTF-8 holdings CSV, explicitly choose **INR or USD** 
 
 The shared export schema is exactly `symbol,quantity,average_price,last_price`. Download is local, with currency/date in the filename, not extra CSV columns. Select the same currency in TradeGate and carry the snapshot date separately. No prices are fetched or converted. Any invalid/ambiguous/duplicate/unsupported row blocks totals and export; fix the source instead of accepting a misleading partial portfolio. **Clear**, leaving or reloading discards this tab's holdings. See [file guidance, supported scope and privacy limits](docs/ui.md#your-actual-holdings-private-csv-workflow).
 
-The existing local startup commands below also serve this home page. Hosted links describe previous deployments; local changes are not published automatically.
+Try it live at **[trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)** (no login, 100% browser-local) or run locally with the startup commands below.
+
+![Trading Desk — Private In-Browser Holdings Analyzer](docs/assets/holdings-overview.png)
+
+*(Separate read-only `/paper` server desk preview below — never mixes with your imported holdings)*
 
 ![Optional paper desk overview, not the holdings import home](docs/assets/desk-overview.png)
 
