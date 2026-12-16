@@ -5,7 +5,7 @@ Runs pure read-only simulations with zero mutation of SQLite ledgers or filesyst
   Yahoo Finance daily OHLCV bars, with an explicitly selected synthetic preview mode.
 * Statutory 2026 India NSE delivery/intraday cost model (via ``trading_system.broker.costs``
   and ``trading_system/reference/rates.toml``) alongside U.S. zero-commission + SEC/FINRA fees.
-* Five systematic strategies including a Multi-Timeframe 200-DMA Regime + Momentum composer.
+* Five systematic strategies including a Multi-Timeframe SMA Regime + Momentum composer.
 * Institutional tearsheet metrics, 500-path block-bootstrap Monte Carlo drawdown cones,
   monthly returns heatmap, and calibrated TradeGate ``policy.yaml`` export.
 """
@@ -13,6 +13,7 @@ Runs pure read-only simulations with zero mutation of SQLite ledgers or filesyst
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 import threading
@@ -69,12 +70,9 @@ QUICK_PICKS: tuple[dict[str, str], ...] = (
 STRATEGIES: tuple[dict[str, str], ...] = (
     {
         "id": "mtf_regime_momentum",
-        "name": "200-DMA Regime + Momentum (Multi-Timeframe)",
-        "short": "MTF 200-DMA + EMA",
-        "description": (
-            "Weekly resampled trend + 200-day macro regime filter + daily fast/slow EMA crossover. "
-            "Beats single-timeframe 5-condition caps."
-        ),
+        "name": "SMA Regime + Momentum (Multi-Timeframe)",
+        "short": "MTF SMA + EMA",
+        "description": "Weekly trend + adaptive 60-200 session SMA filter + daily fast/slow EMA crossover.",
     },
     {
         "id": "dual_ema",
@@ -463,6 +461,12 @@ def generate_offline_series(symbol: str, range_key: str, *, end_day: date | None
     )
 
 
+YAHOO_EXCHANGES = {
+    "IN": ["NSI", "BSE"],
+    "US": ["NMS", "NGM", "NCM", "NYQ", "PCX", "ASE", "BTS", "SNP", "DJI", "NIM", "WCB"],
+}
+
+
 def _decode_yahoo_payload(payload: dict[str, Any]) -> pd.DataFrame:
     chart = payload.get("chart") or {}
     if chart.get("error"):
@@ -516,7 +520,27 @@ def _decode_yahoo_payload(payload: dict[str, Any]) -> pd.DataFrame:
     frame = frame.loc[~frame.index.duplicated(keep="last")].sort_index()
     if len(frame) < 30:
         raise ValueError("Too few valid OHLCV bars after cleaning")
+    meta = res.get("meta") or {}
+    frame.attrs["instrument"] = {
+        "symbol": meta.get("symbol"), "currency": meta.get("currency"), "exchange": meta.get("exchangeName"),
+    }
+    regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    start, end, quote_time = regular.get("start"), regular.get("end"), meta.get("regularMarketTime")
+    if (isinstance(start, int) and isinstance(end, int) and isinstance(quote_time, int)
+            and start <= quote_time < end and pd.Timestamp(start, unit="s").normalize() == frame.index[-1]):
+        frame.attrs["provisional_date"] = frame.index[-1].date().isoformat()
     return frame
+
+
+def _instrument(frame: pd.DataFrame, symbol: str, market: str) -> dict[str, str]:
+    identity = frame.attrs.get("instrument", {})
+    if (identity.get("symbol") != symbol or identity.get("exchange") not in YAHOO_EXCHANGES[market]
+            or identity.get("currency") != ("INR" if market == "IN" else "USD")):
+        raise LabValidationError(
+            f"Unsupported or missing Yahoo identity for {symbol}. Check the ticker, exchange and currency "
+            f"for the selected market ({market}); only Indian INR and US USD listings are supported."
+        )
+    return identity
 
 
 def fetch_daily_bars(
@@ -561,6 +585,7 @@ def fetch_daily_bars(
         if resp.status_code != 200:
             raise ValueError(f"HTTP {resp.status_code}")
         frame = _decode_yahoo_payload(resp.json())
+        _instrument(frame, sym, infer_market(sym))
         cache.put(sym, range_key, frame)
         return SeriesResult(
             symbol=sym,
@@ -569,6 +594,8 @@ def fetch_daily_bars(
             badge="Live Market Data",
             note=f"Live daily adjusted OHLCV bars from Yahoo Finance ({len(frame)} sessions).",
         )
+    except LabValidationError:
+        raise
     except (
         requests.RequestException, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError,
     ) as exc:
@@ -688,20 +715,28 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
     n = len(close)
     max_w = params.position_size_pct / 100.0
     weights = np.zeros(n, dtype=np.float64)
-    meta: dict[str, Any] = {"strategy": params.strategy}
+    warmup = {
+        "dual_ema": params.slow_window,
+        "mtf_regime_momentum": max(params.slow_window, 60),
+        "rsi_reversion": params.rsi_period,
+        "bollinger_breakout": params.fast_window,
+        "vol_target_trend": params.slow_window,
+    }[params.strategy]
+    # First eligible close is at index warmup; its order fills one session later.
+    meta: dict[str, Any] = {"strategy": params.strategy, "required_sessions": warmup + 2}
 
     if params.strategy == "dual_ema":
         ema_fast = close.ewm(span=params.fast_window, adjust=False).mean()
         ema_slow = close.ewm(span=params.slow_window, adjust=False).mean()
         signal = (ema_fast > ema_slow).to_numpy(copy=True)
-        signal[: params.slow_window] = False
+        signal[:warmup] = False
         weights = np.where(signal, max_w, 0.0)
         meta["rule"] = f"EMA({params.fast_window}) > EMA({params.slow_window})"
 
     elif params.strategy == "rsi_reversion":
         rsi = _wilder_rsi(close, params.rsi_period).to_numpy()
         in_pos = False
-        for i in range(params.rsi_period, n):
+        for i in range(warmup, n):
             if not in_pos and rsi[i] <= params.rsi_oversold:
                 in_pos = True
             elif in_pos and rsi[i] >= params.rsi_overbought:
@@ -719,7 +754,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
         u_arr = upper.to_numpy()
         m_arr = mid.to_numpy()
         in_pos = False
-        for i in range(params.fast_window, n):
+        for i in range(warmup, n):
             if np.isnan(u_arr[i]) or np.isnan(m_arr[i]):
                 continue
             if not in_pos and c_arr[i] > u_arr[i]:
@@ -745,7 +780,6 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
         ema_slow = close.ewm(span=params.slow_window, adjust=False).mean()
 
         aligned = (weekly_daily & (close > sma_regime) & (ema_fast > ema_slow)).to_numpy(copy=True)
-        warmup = max(params.slow_window, min(60, regime_win))
         aligned[:warmup] = False
         weights = np.where(aligned, max_w, 0.0)
         meta["rule"] = (
@@ -761,7 +795,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
         ann_vol = (daily_ret.rolling(20, min_periods=10).std(ddof=0) * math.sqrt(252.0)).to_numpy()
         trend = ((ema_fast > ema_slow) & (close > sma_slow)).to_numpy()
         target_vol = 0.15
-        for i in range(params.slow_window, n):
+        for i in range(warmup, n):
             if trend[i] and np.isfinite(ann_vol[i]) and ann_vol[i] > 1e-4:
                 weights[i] = min(max_w, max(0.15, target_vol / ann_vol[i]) * max_w)
             elif trend[i]:
@@ -879,7 +913,7 @@ def _simulate_single(
     calc: LabCostCalculator,
     *,
     apply_costs: bool,
-) -> tuple[np.ndarray, list[dict[str, Any]], dict[str, float], int]:
+) -> tuple[np.ndarray, list[dict[str, Any]], dict[str, float], int, dict[str, int]]:
     """Run a realistic daily next-open simulation with stop-loss, take-profit, and exact statutory fees."""
     capital = float(params.capital or (1_000_000.0 if params.market == "IN" else 100_000.0))
     opens = frame["open"].to_numpy(dtype=np.float64)
@@ -901,6 +935,7 @@ def _simulate_single(
     entry_fees = 0.0
     pending_target = 0.0
     exposed_days = 0
+    entries = {"attempted": 0, "filled": 0, "unaffordable": 0, "rounded_to_zero": 0}
 
     equity = np.empty(n, dtype=np.float64)
     fee_totals: dict[str, float] = {}
@@ -919,6 +954,7 @@ def _simulate_single(
 
         # 1) Execute previous close's target weight at today's open (zero lookahead).
         if qty == 0.0 and pending_target > 0.0 and op > 0:
+            entries["attempted"] += 1
             alloc = cash * pending_target
             # Reserve a tiny fee buffer so cash never goes negative on delivery STT/stamp duty.
             buffer_mult = 0.994 if effective_costs else 1.0
@@ -932,6 +968,7 @@ def _simulate_single(
                     fill_px, statutory = op, 0.0
                 notional = buy_qty * fill_px
                 if notional + statutory <= cash:
+                    entries["filled"] += 1
                     if effective_costs:
                         _add_fees(items)
                     cash -= notional + statutory
@@ -940,6 +977,10 @@ def _simulate_single(
                     entry_date = dates[i]
                     entry_bar = i
                     entry_fees = statutory
+                else:
+                    entries["unaffordable"] += 1
+            else:
+                entries["rounded_to_zero"] += 1
         elif qty > 0.0 and pending_target <= 0.0 and op > 0:
             if effective_costs:
                 fill_px, items = calc.trade_cost(Side.SELL, qty, op)
@@ -1016,7 +1057,7 @@ def _simulate_single(
         pending_target = float(target_weights[i])
 
     # Mark open position cleanly in trade summary if still held at end (without mutating equity).
-    return equity, trades, fee_totals, exposed_days
+    return equity, trades, fee_totals, exposed_days, entries
 
 
 def _compute_metrics(
@@ -1129,68 +1170,60 @@ def build_tradegate_policy(
     mc_p95_drawdown_pct: float,
     cost_mode: str = "india_delivery",
 ) -> dict[str, Any]:
-    """Derive a production-ready TradeGate ``policy.yaml`` calibrated from backtest risk."""
+    """Derive a paper-only TradeGate v1 policy calibrated from backtest risk."""
     sym = validate_symbol(symbol)
     mkt = infer_market(sym, market)
     is_in = mkt == "IN"
     currency = "INR" if is_in else "USD"
-    profile = "sebi-retail-guard" if is_in else "alpaca-pdt-safe"
-    exchange = "NSE" if is_in else "NYSE_NASDAQ"
-    timezone = "Asia/Kolkata" if is_in else "America/New_York"
-    session_window = "09:15-15:30" if is_in else "09:30-16:00"
-
-    # Calibrate risk guardrails directly from backtest volatility & Monte Carlo P95 drawdown.
-    observed_dd = max(abs(max_drawdown_pct), abs(mc_p95_drawdown_pct), 5.0)
-    # Cap kill-switch drawdown tightly around 1.15x MC P95 drawdown (clamped 8%..25%).
-    kill_dd_pct = round(min(25.0, max(8.0, observed_dd * 1.15)), 1)
-    # Daily loss limit scales with 2.2-sigma daily volatility (clamped 1.5%..5.0%).
-    daily_vol = max(annual_vol_pct, 8.0) / math.sqrt(252.0)
-    daily_loss_pct = round(min(5.0, max(1.5, daily_vol * 2.2)), 2)
-    # Single-order notional cap based on capital & strategy position sizing.
-    max_pos_pct = round(min(100.0, max(10.0, position_size_pct)), 1)
-    max_order_notional = round(capital * (max_pos_pct / 100.0))
-    max_ops = 8 if is_in else 15  # Stay safely below SEBI's 10 orders/sec retail algo registration cap.
-    per_trade_stop = round(stop_loss_pct if stop_loss_pct > 0 else max(3.0, daily_vol * 3.0), 1)
+    profile = "india-research" if is_in else "us-research"
     clean_sym = _strip_exchange_suffix(sym)
+    if not all(math.isfinite(value) for value in (
+        capital, position_size_pct, stop_loss_pct, annual_vol_pct, max_drawdown_pct, mc_p95_drawdown_pct,
+    )) or capital <= 0 or not 10 <= position_size_pct <= 100 or annual_vol_pct < 0:
+        raise LabValidationError("Policy calibration requires finite risk metrics, positive capital and valid sizing.")
 
+    observed_dd = max(abs(max_drawdown_pct), abs(mc_p95_drawdown_pct), 5.0)
+    kill_dd = min(25.0, max(8.0, observed_dd * 1.15)) / 100.0
+    daily_vol = max(annual_vol_pct, 8.0) / math.sqrt(252.0)
+    daily_loss = min(3.0, max(1.5, daily_vol * 2.2)) / 100.0
+    # Cap single-name exposure at 20% and reduce it for volatile or deep-drawdown runs.
+    exposure = min(0.20, position_size_pct / 100.0) * min(1.0, 15.0 / max(observed_dd, annual_vol_pct))
+    exposure = max(0.0001, math.floor(exposure * 10_000) / 10_000)
+    order_cap = exposure / 2
+    cash_buffer = daily_loss * 2
     yaml_text = (
-        f"# TradeGate Execution Firewall Policy — generated by Trading Desk Backtest Lab v3\n"
-        f"# Calibrated from {sym} ({strategy}) · MC P95 Drawdown: {mc_p95_drawdown_pct:.1f}% · "
-        f"Ann Vol: {annual_vol_pct:.1f}%\n"
-        f"# Test live in TradeGate Chaos Arena: {TRADEGATE_URL}\n"
-        f"version: 1\n"
-        f"profile: {profile}\n"
-        f"mode: enforce\n"
-        f"market:\n"
-        f"  region: {mkt}\n"
-        f"  exchange: {exchange}\n"
-        f"  currency: {currency}\n"
-        f"  timezone: {timezone}\n"
-        f'  trading_window: "{session_window}"\n'
-        f"  block_outside_market_hours: true\n"
-        f"  cost_schedule: {cost_mode}\n"
-        f"universe:\n"
-        f"  allowlist:\n"
-        f'    - "{sym}"\n'
-        f'    - "{clean_sym}"\n'
-        f"  allow_short_selling: false\n"
-        f"  whole_shares_only: {'true' if is_in else 'false'}\n"
-        f"limits:\n"
-        f"  reference_capital: {round(capital)}\n"
-        f"  max_order_notional: {max_order_notional}\n"
-        f"  max_position_pct: {max_pos_pct}\n"
-        f"  max_daily_loss_pct: {daily_loss_pct}\n"
-        f"  max_drawdown_pct: {kill_dd_pct}\n"
-        f"  per_trade_stop_loss_pct: {per_trade_stop}\n"
-        f"  max_orders_per_second: {max_ops}\n"
-        f"  max_orders_per_day: {25 if is_in else 40}\n"
-        f"  max_slippage_bps: {35 if is_in else 15}\n"
-        f"safety:\n"
-        f"  kill_switch_on_drawdown_breach: true\n"
-        f"  kill_switch_on_daily_loss_breach: true\n"
-        f"  require_idempotency_key: true\n"
-        f"  audit_hash_chain: sha256\n"
+        "# TradeGate v1 research policy (no live mode)\n"
+        f"# {sym} / {json.dumps(strategy)} / {json.dumps(cost_mode)}; reference capital {capital:.2f} {currency}\n"
+        f"# Run sizing {position_size_pct:.2f}%; stop {stop_loss_pct:.2f}%; annual volatility {annual_vol_pct:.2f}%\n"
+        f"# Historical drawdown {max_drawdown_pct:.2f}%; bootstrap P95 drawdown {mc_p95_drawdown_pct:.2f}%\n"
+        f"# Review in TradeGate: {TRADEGATE_URL}\n"
+        "version: 1\n"
+        "allowed_modes: [BACKTEST, PAPER, SANDBOX]\n"
+        "limits:\n"
+        f'  max_position_weight: "{exposure:.4f}"\n'
+        f'  max_gross_exposure: "{exposure:.4f}"\n'
+        f'  max_order_pct_equity: "{order_cap:.5f}"\n'
+        f'  cash_buffer_pct: "{cash_buffer:.4f}"\n'
+        "  max_orders_per_day: 4\n"
+        "  allow_downsize: true\n"
+        "restricted:\n"
+        f'  allowed: ["{mkt}:{sym}"]\n'
+        "  allow_reducing_sells: true\n"
+        "portfolio:\n"
+        f'  daily_loss_limit_pct: "{daily_loss:.4f}"\n'
+        "  drawdown_levels:\n"
+        f'    - drawdown: "{kill_dd / 2:.4f}"\n'
+        f'      max_gross_exposure: "{exposure * 0.75:.6f}"\n'
+        "      kill_switch: false\n"
+        f'    - drawdown: "{kill_dd * 0.75:.4f}"\n'
+        f'      max_gross_exposure: "{exposure / 2:.6f}"\n'
+        "      kill_switch: false\n"
+        f'    - drawdown: "{kill_dd:.4f}"\n'
+        '      max_gross_exposure: "0"\n'
+        "      kill_switch: true\n"
     )
+    if strategy == "vol_target_trend":
+        yaml_text += '  vol_target:\n    enabled: true\n    target_annual_vol: "0.15"\n'
 
     return {
         "profile": profile,
@@ -1200,12 +1233,10 @@ def build_tradegate_policy(
         "filename": f"tradegate-{clean_sym.lower()}-{profile}.yaml",
         "tradegate_url": TRADEGATE_URL,
         "calibration": {
-            "max_order_notional": max_order_notional,
-            "max_position_pct": max_pos_pct,
-            "max_daily_loss_pct": daily_loss_pct,
-            "max_drawdown_pct": kill_dd_pct,
-            "max_orders_per_second": max_ops,
-            "per_trade_stop_loss_pct": per_trade_stop,
+            "max_position_weight": exposure,
+            "max_order_pct_equity": order_cap,
+            "daily_loss_limit_pct": round(daily_loss, 4),
+            "kill_drawdown": round(kill_dd, 4),
         },
         "yaml": yaml_text,
     }
@@ -1214,11 +1245,28 @@ def build_tradegate_policy(
 # --------------------------------------------------------------------------- Main orchestrator
 
 
+def _check_ticker_prices(series: SeriesResult) -> None:
+    if series.source == "offline_fallback":
+        return
+    frame = series.frame
+    flagged = frame.index[
+        (frame["volume"] == 0) & (frame["high"] == frame["low"]) & (frame["close"] == frame["close"].shift())
+    ].strftime("%Y-%m-%d").tolist()
+    if flagged:
+        raise LabValidationError(
+            f"{series.symbol} has unresolved flat, zero-volume prices on {', '.join(flagged)}. "
+            "No simulation was run. Try a lookback or ticker with valid prices, "
+            "or use Offline for a synthetic preview. "
+            "Turning off the benchmark does not fix ticker prices."
+        )
+
+
 def run_backtest(
     params: LabParams,
     *,
     cache: MarketDataCache = LAB_CACHE,
     counters: LabCounters | None = LAB_COUNTERS,
+    require_verified_inputs: bool = False,
 ) -> dict[str, Any]:
     """Execute a complete stateless in-memory backtest and return tearsheet + chart specs + TradeGate YAML."""
     t0 = time.perf_counter()
@@ -1273,24 +1321,44 @@ def run_backtest(
                 fetch_daily_bars, resolved.benchmark, resolved.range_key, cache=cache, offline=False
             )
             series = sym_fut.result()
+            _check_ticker_prices(series)
             bench_series = bench_fut.result()
     else:
         series = fetch_daily_bars(resolved.symbol, resolved.range_key, cache=cache, offline=resolved.offline)
+        _check_ticker_prices(series)
         if resolved.benchmark:
             bench_series = fetch_daily_bars(
                 resolved.benchmark, resolved.range_key, cache=cache, offline=resolved.offline
             )
 
     frame = series.frame
+    instrument = benchmark_instrument = None
+    if not resolved.offline:
+        instrument = _instrument(frame, sym, market)
+        if bench_series:
+            benchmark_instrument = _instrument(bench_series.frame, resolved.benchmark, market)
+        if not any(c["id"] == cost_mode and c["market"] in (market, "ANY") for c in COST_MODES):
+            raise LabValidationError("Choose a cost model matching the ticker's market.")
     dates = [d.strftime("%Y-%m-%d") for d in frame.index]
 
     bench_aligned: np.ndarray | None = None
+    missing_dates = None
     if bench_series is not None:
+        missing_dates = frame.index.difference(bench_series.frame.index).strftime("%Y-%m-%d").tolist()
+        if require_verified_inputs and missing_dates:
+            raise LabValidationError(
+                f"{resolved.benchmark} lacks valid prices for {', '.join(missing_dates)}. "
+                "Choose a complete benchmark or explicitly select NONE."
+            )
         reindexed = bench_series.frame["close"].reindex(frame.index, method="ffill").bfill()
         if len(reindexed) == len(frame) and not reindexed.isna().any():
             bench_aligned = reindexed.to_numpy(dtype=np.float64)
 
     target_weights, strat_meta = compute_target_weights(frame, resolved)
+    if require_verified_inputs and len(frame) < strat_meta["required_sessions"]:
+        raise LabValidationError(
+            f"{resolved.strategy} needs {strat_meta['required_sessions']} sessions for warm-up and a next-open fill."
+        )
     calc = LabCostCalculator(
         cost_mode=resolved.cost_mode,
         symbol=resolved.symbol,
@@ -1298,8 +1366,10 @@ def run_backtest(
         slippage_bps=slippage_bps,
     )
 
-    net_eq, trades, fee_totals, exposed_days = _simulate_single(frame, target_weights, resolved, calc, apply_costs=True)
-    gross_eq, _, _, _ = _simulate_single(frame, target_weights, resolved, calc, apply_costs=False)
+    net_eq, trades, fee_totals, exposed_days, entries = _simulate_single(
+        frame, target_weights, resolved, calc, apply_costs=True,
+    )
+    gross_eq, _, _, _, _ = _simulate_single(frame, target_weights, resolved, calc, apply_costs=False)
 
     mc = _monte_carlo_cones(dates, net_eq, n_paths=resolved.mc_paths, seed=resolved.seed)
     metrics = _compute_metrics(net_eq, gross_eq, bench_aligned, trades, fee_totals, exposed_days, capital, mc)
@@ -1371,6 +1441,8 @@ def run_backtest(
         "start_date": dates[0],
         "end_date": dates[-1],
         "data_source": series.source,
+        "instrument": instrument,
+        "benchmark_instrument": benchmark_instrument,
         "data_badge": series.badge,
         "data_note": series.note,
         "engine_version": "lab-v3.2",
@@ -1381,11 +1453,17 @@ def run_backtest(
         ),
         "benchmark": resolved.benchmark or None,
         "benchmark_source": bench_series.source if bench_series else None,
+        "benchmark_covers_sessions": bench_aligned is not None and missing_dates == [],
+        "benchmark_missing_dates": missing_dates,
+        "provisional_date": frame.attrs.get("provisional_date"),
+        "benchmark_provisional_date": bench_series.frame.attrs.get("provisional_date") if bench_series else None,
+        "flat_zero_volume_dates": [],
         "strategy": {
             "id": strat_info["id"],
             "name": strat_info["name"],
             "short": strat_info["short"],
             "rule": strat_meta.get("rule", ""),
+            "required_sessions": strat_meta["required_sessions"],
             "timeframes": strat_meta.get("timeframes", ["Daily"]),
         },
         "cost_model": {
@@ -1417,6 +1495,7 @@ def run_backtest(
             "seed": resolved.seed,
         },
         "metrics": metrics,
+        "entries": entries,
         "monte_carlo": mc,
         "charts": {
             "lab-equity": {"type": "line", "y": "index", "series": eq_series},
@@ -1435,6 +1514,7 @@ def lab_catalog() -> dict[str, Any]:
         "quick_picks": list(QUICK_PICKS),
         "strategies": list(STRATEGIES),
         "cost_modes": list(COST_MODES),
+        "yahoo_exchanges": YAHOO_EXCHANGES,
         "ranges": list(VALID_RANGES),
         "tradegate_url": TRADEGATE_URL,
         "stats": LAB_COUNTERS.snapshot(),

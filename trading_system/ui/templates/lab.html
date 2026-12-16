@@ -11,6 +11,7 @@
       </div>
       <div class="lab-banner-actions">
         <button type="button" class="btn" id="lab-run-btn">▶ Run Backtest</button>
+        <button type="button" class="btn btn-ghost" id="research-open">Compare two strategies</button>
         <button type="button" class="btn btn-ghost" id="lab-save-btn" disabled>Save completed run</button>
         <a class="btn btn-ghost" href="#lab-saved-title">Saved runs &amp; compare</a>
         <button type="button" class="btn btn-ghost" id="lab-export-png" title="Render and download a high-resolution PNG tearsheet card">↓ Tearsheet PNG</button>
@@ -161,11 +162,56 @@
           </div>
         </details>
       </form>
+      <details class="lab-adv pb" id="research-plan">
+        <summary>Research assistant · Compare two strategies</summary>
+        <p>Compare two strategies after costs. Choose a benchmark or select None in Signal, Risk &amp; Benchmark Controls.</p>
+        <div class="lab-field">
+          <label for="research-goal">Research goal (optional, English)</label>
+          <textarea id="research-goal" rows="4" maxlength="360" autocomplete="off" spellcheck="false" aria-describedby="research-help" placeholder="Compare Dual EMA and RSI on AAPL for 2 years against SPY with US zero commission and 5 bps slippage."></textarea>
+          <p class="lab-help" id="research-help">Name two strategies, ticker, 1/2/5 years, benchmark or no benchmark, delivery, intraday or US zero commission, and exact slippage in bps. Draft on device checks for an installed browser model without downloading it. Keep personal data out.</p>
+        </div>
+        <button type="button" class="btn btn-ghost" id="research-draft">Draft on device</button>
+        {% if ai_planner_enabled %}
+        <div id="research-server-panel">
+          <p id="research-server-notice" class="lab-help">Optional: sends this goal to the Lab server. It sends only verified plan fields, including the public ticker, to the configured AI provider. No holdings are sent. Edit settings manually to avoid this request.</p>
+          <button type="button" class="btn btn-ghost" id="research-server-draft" aria-describedby="research-server-notice">Draft with configured AI</button>
+        </div>
+        {% endif %}
+        <button type="button" class="btn btn-ghost" id="research-stop" hidden>Cancel draft</button>
+        <p role="status" id="research-feedback"></p>
+        <div id="research-setup-panel" hidden>
+          <p id="research-setup-notice">Optional: your browser may download and store several GB on this device. This can take time and use metered data. Setup does not read your goal. Skip it and edit the plan manually instead.</p>
+          <button type="button" class="btn btn-ghost" id="research-setup" aria-describedby="research-setup-notice">Set up on-device AI</button>
+          <progress id="research-progress" max="1" aria-label="Browser model download" hidden></progress>
+          <button type="button" class="btn btn-ghost" id="research-setup-cancel" hidden>Cancel setup</button>
+        </div>
+        <p role="status" id="research-setup-status"></p>
+        <div class="lab-field">
+          <label for="research-second">Second strategy</label>
+          <select id="research-second">
+            {% for s in catalog.strategies %}
+            <option value="{{ s.id }}" {{ 'selected' if s.id == 'dual_ema' }}>{{ s.short }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <p class="lab-selection" id="research-preview"></p>
+        <p class="small">Edit the first strategy and shared settings above. Run sends these simulation settings to the Lab. Market mode requests public tickers from Yahoo; Offline uses generated data. Neither sends your goal or portfolio.</p>
+        <button type="button" class="btn" id="research-run">Run comparison</button>
+        <button type="button" class="btn btn-ghost" id="research-cancel" hidden>Cancel comparison</button>
+        <p role="status" id="research-status"></p>
+        <button type="button" class="btn btn-ghost" id="research-no-benchmark" hidden>Review plan without benchmark</button>
+      </details>
       <div class="pf mono" id="lab-data-note">Market-data source and dates will appear with your result. Generated prices are used only if you explicitly select a synthetic preview.</div>
     </aside>
 
     <!-- Right stage: Key Metrics Strip + Live Equity/Drawdown Charts immediately above the fold -->
     <div class="lab-main">
+      <section class="panel pb" id="research-report" aria-labelledby="research-title" hidden>
+        <h2 class="ph-title" tabindex="-1" id="research-title">Research comparison</h2>
+        <div id="research-output"></div>
+        <button type="button" class="btn btn-ghost" id="research-download">Download research JSON</button>
+        <p class="small muted">Separate from the single-run tearsheet, save and export controls. Simulations are not predictions.</p>
+      </section>
       <section class="panel pb" id="lab-result-empty">
         <div class="empty-visual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <h2 class="ph-title">2. Your result will appear here</h2>
@@ -301,7 +347,7 @@
             </span>
           </div>
           <div class="pb">
-            <p class="small muted" style="margin:0 0 8px">Auto-calibrated from measured volatility, position sizing, and Monte Carlo P95 drawdown. Drop this file into TradeGate to enforce hard pre-trade &amp; kill-switch limits.</p>
+            <p class="small muted" style="margin:0 0 8px">A TradeGate v1 policy calibrated from volatility, position sizing and drawdown. Review the exact market and ticker before using it. Backtest, paper and sandbox only.</p>
             <div class="lab-policy-actions">
               <button type="button" class="btn" id="tg-copy-btn">Copy policy.yaml</button>
               <button type="button" class="btn btn-ghost" id="tg-download-btn">↓ Download YAML</button>

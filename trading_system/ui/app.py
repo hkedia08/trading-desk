@@ -1,7 +1,8 @@
-"""FastAPI application: GET-only HTML pages + JSON API over read-only data sources."""
+"""FastAPI dashboard over read-only data sources, with an opt-in planning endpoint."""
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import logging
@@ -23,6 +24,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.templating import Jinja2Templates
 
+from . import ai_planner as planner
 from . import fmt
 from .backtest_lab import (
     LAB_CACHE,
@@ -43,6 +45,7 @@ log = logging.getLogger("trading_system.ui")
 HERE = Path(__file__).parent
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+AI_DRAFT_PATH = "/api/lab/ai/draft"
 PUBLIC_DEMO_ORIGIN = "https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io"
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
@@ -157,11 +160,14 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     site_verification = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
     app = FastAPI(title="Trading system dashboard (read-only)", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = cfg
+    ai_config = planner.Config.from_env(os.environ)
+    ai_rate = planner.RateLimit()
+    ai_jobs: set[asyncio.Task[dict[str, Any]]] = set()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts or ALLOWED_HOSTS)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        if request.method not in SAFE_METHODS:
+        if request.method not in SAFE_METHODS and (request.method, request.url.path) != ("POST", AI_DRAFT_PATH):
             return JSONResponse({"error": "read-only dashboard: only GET is allowed"}, status_code=405,
                                 headers={"Allow": "GET, HEAD"})
         response = await call_next(request)
@@ -312,6 +318,8 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
             )
             ctx.setdefault("charts", {})
             ctx.setdefault("charts_json", _tojson_html(ctx["charts"]))
+            if key == "lab":
+                ctx["ai_planner_enabled"] = ai_config is not None
             response = templates.TemplateResponse(request, f"{key}.html", ctx)
             response.headers["Server-Timing"] = f"{ctx['_timing']}, total;dur={(time.perf_counter() - t0) * 1000:.1f}"
             return response
@@ -321,6 +329,58 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
 
     for key, path, _, _ in NAV:
         app.add_api_route(path, page(key), methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
+
+    @app.get("/api/lab/ai/status")
+    def api_ai_status() -> dict[str, bool]:
+        return {"enabled": ai_config is not None}
+
+    @app.post(AI_DRAFT_PATH)
+    async def api_ai_draft(request: Request) -> JSONResponse:
+        def fail(code: int, message: str) -> JSONResponse:
+            return JSONResponse({"ok": False, "error": message}, status_code=code)
+
+        if ai_config is None:
+            return fail(503, "Configured planner unavailable. Use the on-device or manual plan.")
+        if request.headers.get("origin") not in (None, f"{request.url.scheme}://{request.url.netloc}"):
+            return fail(403, "Use the planner from this Lab page.")
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return fail(415, "Send a JSON research goal.")
+        if not ai_rate.take(request.client.host if request.client else "unknown"):
+            return fail(429, "Planner rate limit reached. Wait a minute or use manual settings.")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > planner.MAX_REQUEST:
+                return fail(413, "Use a goal of 1 to 360 characters.")
+            body.extend(chunk)
+        try:
+            data = json.loads(body)
+        except (ValueError, RecursionError):
+            return fail(400, "Send a JSON research goal.")
+        if (not isinstance(data, dict) or set(data) != {"goal"} or not isinstance(data["goal"], str)
+                or not data["goal"].strip() or len(data["goal"]) > planner.MAX_GOAL):
+            return fail(400, "Use a goal of 1 to 360 characters.")
+        try:
+            grounded = planner.ground_goal(data["goal"])
+        except (planner.AmbiguousGoal, LabValidationError):
+            return fail(422, "Could not verify one clear plan. Use the example or edit settings manually.")
+        if len(ai_jobs) >= 4:
+            return fail(429, "Configured planner is busy. Try again or use manual settings.")
+        job = asyncio.create_task(asyncio.to_thread(planner.draft_with_provider, ai_config, grounded))
+        ai_jobs.add(job)
+
+        def finish(task: asyncio.Task[dict[str, Any]]) -> None:
+            ai_jobs.discard(task)
+            if not task.cancelled():
+                task.exception()  # A timed-out request may have stopped awaiting this worker.
+
+        job.add_done_callback(finish)
+        try:
+            proposal = await asyncio.wait_for(asyncio.shield(job), timeout=planner.TIMEOUT)
+        except TimeoutError:
+            return fail(504, "Configured planner timed out. Use manual settings or try again.")
+        except planner.ProviderError:
+            return fail(502, "Configured planner did not return a verified draft. Settings unchanged.")
+        return JSONResponse({"ok": True, "proposal": proposal})
 
     @app.get("/api/lab/run")
     def api_lab_run(request: Request) -> Response:

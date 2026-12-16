@@ -73,12 +73,16 @@
 
   function setBusy(value) {
     busy = value;
+    byId("research-draft").disabled = busy || !!setup;
+    if (serverDraft) serverDraft.disabled = busy || !!setup;
+    byId("research-setup").disabled = busy || !!setup;
+    byId("research-run").disabled = busy;
     var btn1 = byId("lab-run-btn"), btn2 = byId("lab-submit-btn");
     if (btn1) { btn1.disabled = busy; btn1.textContent = busy ? "Running…" : "▶ Run Backtest"; }
     if (btn2) { btn2.disabled = busy; btn2.textContent = busy ? "Simulating…" : "▶ Run Simulation"; }
     updateSaveButtons();
     root.classList.toggle("is-loading", !!busy);
-    root.setAttribute("aria-busy", busy ? "true" : "false");
+    root.setAttribute("aria-busy", busy && !controller ? "true" : "false");
   }
 
   // ------------------------------------------------------------------ ECharts rendering
@@ -305,9 +309,9 @@
     }
     if (byId("lab-timing")) byId("lab-timing").textContent = (data.elapsed_ms || 0) + " ms";
     if (byId("lab-data-note")) byId("lab-data-note").textContent = (data.data_note || "") +
-      (data.benchmark ? " Benchmark " + data.benchmark + ": " +
-        (data.benchmark_source === "offline_fallback" ? "synthetic preview, not market data." : data.benchmark_source) : "");
+      (data.benchmark ? " Benchmark " + data.benchmark + ": " + sourceDescription(data.benchmark_source) + "." : "");
     updateStrategyDescription();
+    previewPlan();
     if (byId("lab-cost-summary")) byId("lab-cost-summary").textContent = (data.cost_model && data.cost_model.summary) || "";
     if (byId("lab-headline")) byId("lab-headline").textContent = data.symbol + " · " + (data.strategy ? data.strategy.short : "");
     if (byId("lab-meta-strip")) {
@@ -508,7 +512,7 @@
     var wrap = document.createElement("div");
     wrap.className = "tbl-wrap lab-comparison-wrap";
     wrap.setAttribute("role", "region");
-    wrap.setAttribute("aria-label", "Saved backtest comparison: " + headers[0]);
+    wrap.setAttribute("aria-label", "Backtest comparison: " + headers[0]);
     wrap.appendChild(table);
     return wrap;
   }
@@ -531,10 +535,18 @@
       "Not like-for-like: data or settings differ below. These are descriptive results, not a ranking. Currency amounts must not be subtracted across currencies." :
       "Matching inputs and data snapshots. Historical simulations are not predictions.";
     box.appendChild(note);
-    box.appendChild(makeTable(["Metric", "Run A (" + x.currency + ")", "Run B (" + y.currency + ")"],
+    box.appendChild(metricTable(x, y, "Run A", "Run B"));
+    if (differences.length) box.appendChild(makeTable(["Different input / data", "Run A", "Run B"], differences));
+  }
+  function metricTable(x, y, first, second, includeBenchmark = true) {
+    return makeTable(["Metric", first + " (" + x.currency + ")", second + " (" + y.currency + ")"],
       [["Source", x.data_badge, y.data_badge],
         ["Period", x.start_date + " to " + x.end_date, y.start_date + " to " + y.end_date],
         ["Net return", fmtPct(x.metrics.net_return_pct, true), fmtPct(y.metrics.net_return_pct, true)],
+        ...(includeBenchmark ? [
+          ["Benchmark (before costs)", fmtPct(x.metrics.benchmark_return_pct, true), fmtPct(y.metrics.benchmark_return_pct, true)],
+          ["Net minus benchmark (percentage points)", fmtNum(x.metrics.excess_return_pct, 2), fmtNum(y.metrics.excess_return_pct, 2)]
+        ] : []),
         ["Gross return", fmtPct(x.metrics.gross_return_pct, true), fmtPct(y.metrics.gross_return_pct, true)],
         ["Final net equity", fmtMoney(x.metrics.final_equity_net, x.currency, 2), fmtMoney(y.metrics.final_equity_net, y.currency, 2)],
         ["Gross minus net effect", fmtMoney(x.metrics.cost_drag_amount, x.currency, 2), fmtMoney(y.metrics.cost_drag_amount, y.currency, 2)],
@@ -543,8 +555,7 @@
         ["Path effect", fmtMoney(x.metrics.path_effect_amount, x.currency, 2), fmtMoney(y.metrics.path_effect_amount, y.currency, 2)],
         ["Max drawdown", fmtPct(x.metrics.max_drawdown_pct), fmtPct(y.metrics.max_drawdown_pct)],
         ["Sharpe", fmtNum(x.metrics.sharpe, 2), fmtNum(y.metrics.sharpe, 2)],
-        ["Completed trades", x.metrics.trade_count, y.metrics.trade_count]]));
-    if (differences.length) box.appendChild(makeTable(["Different input / data", "Run A", "Run B"], differences));
+        ["Completed trades", x.metrics.trade_count, y.metrics.trade_count]]);
   }
   function renderSaved() {
     try {
@@ -561,8 +572,8 @@
         open.setAttribute("aria-label", "Open " + runLabel(run));
         open.addEventListener("click", function () {
           if (busy) { storageStatus("Wait for the running simulation before opening a saved run."); return; }
-          renderResult(run.result);
           syncForm(run.result.params, run.result.data_source === "offline_fallback");
+          renderResult(run.result);
           saveable = true;
           resultContext("Viewing saved snapshot: " + runLabel(run) + ". No market data was fetched.");
           byId("lab-save-next").textContent = "Saved snapshot opened. Compare saved runs, or change settings to run another simulation.";
@@ -630,8 +641,20 @@
     return qs;
   }
 
+  async function requestRun(qs, signal) {
+    var response = await fetch("/api/lab/run?" + qs, { headers: { "Accept": "application/json" }, signal: signal });
+    var data = await response.json();
+    if (response.status !== 200 || !data || !data.ok) {
+      var error = new Error((data && data.error) || ("HTTP " + response.status));
+      error.code = data && data.code;
+      throw error;
+    }
+    return data;
+  }
+
   function runBacktest() {
     if (busy) return;
+    previewPlan();
     showError("");
     if (isStaticDemo()) {
       showError("Static HTML export shows the pre-computed snapshot. Open the live Trading Desk container to run custom tickers.");
@@ -643,19 +666,11 @@
       window.history.replaceState(null, "", "/lab?" + qs.toString());
     } catch (e) { /* navigation can be restricted in embedded previews */ }
     setBusy(true);
-    fetch("/api/lab/run?" + qs.toString(), { method: "GET", headers: { "Accept": "application/json" } })
-      .then(function (r) {
-        return r.json().then(function (body) { return { status: r.status, body: body }; });
-      })
-      .then(function (res) {
-        if (res.status !== 200 || !res.body || !res.body.ok) {
-          var error = new Error((res.body && res.body.error) || ("HTTP " + res.status));
-          error.code = res.body && res.body.code;
-          throw error;
-        }
-        renderResult(res.body);
+    requestRun(qs)
+      .then(function (data) {
+        renderResult(data);
         saveable = true;
-        resultContext("Completed user run: " + res.body.symbol + " / " + res.body.data_badge +
+        resultContext("Completed user run: " + data.symbol + " / " + data.data_badge +
           " / " + new Date().toLocaleString() + ". Save to revisit after reload; form edits do not change this result.");
         focusResult();
       })
@@ -672,6 +687,590 @@
         setBusy(false);
       });
   }
+
+  // The comparison has its own result; never replace the single-run save/export target.
+  var second = byId("research-second"), status = byId("research-status");
+  var report = byId("research-report"), cancel = byId("research-cancel");
+  var controller, record, reviewedQuery;
+  var withoutBenchmark = byId("research-no-benchmark");
+  var goal = byId("research-goal"), feedback = byId("research-feedback");
+  var draft = byId("research-draft"), stopDraft = byId("research-stop"), planning;
+  var setup, setupPanel = byId("research-setup-panel"), setupStatus = byId("research-setup-status");
+  var setupButton = byId("research-setup"), setupCancel = byId("research-setup-cancel"), progress = byId("research-progress");
+
+  function describeAvailability(state) {
+    setupPanel.hidden = state !== "downloadable";
+    if (state === "downloadable") return "Model not installed. No download started. Set up below or use manual settings.";
+    if (state === "downloading") return "Browser model already downloading. Try Draft again when ready or use manual settings.";
+    return "On-device model unavailable. No download started. Use the manual Lab settings.";
+  }
+  function finishSetup(message) {
+    setup = null;
+    setupStatus.textContent = message;
+    setupCancel.hidden = progress.hidden = true;
+    setupButton.hidden = false;
+    setupButton.disabled = draft.disabled = busy;
+    if (serverDraft) serverDraft.disabled = busy;
+  }
+  setupCancel.onclick = function () {
+    if (!setup) return;
+    setup.abort();
+    finishSetup("Setup request cancelled. The browser may continue a shared download. Use Draft to check again.");
+    setupPanel.hidden = true;
+  };
+  window.addEventListener("pagehide", setupCancel.onclick);
+  setupButton.onclick = async function () {
+    if (setup || busy || setupPanel.hidden) return;
+    setup = new AbortController();
+    var signal = setup.signal, api = globalThis.LanguageModel;
+    setupButton.hidden = draft.disabled = true;
+    if (serverDraft) serverDraft.disabled = true;
+    setupCancel.hidden = progress.hidden = false;
+    progress.removeAttribute("value");
+    feedback.textContent = "";
+    setupStatus.textContent = "Checking browser setup…";
+    try {
+      var state = await api.availability();
+      if (signal.aborted) return;
+      if (state === "downloadable") {
+        setupStatus.textContent = "Waiting for the browser to prepare the model…";
+        var model = await api.create({
+          signal,
+          monitor: function (monitor) {
+            monitor.addEventListener("downloadprogress", function (event) {
+              if (signal.aborted || !setup || setup.signal !== signal || !Number.isFinite(event.loaded)) return;
+              progress.value = event.loaded;
+              setupStatus.textContent = event.loaded >= 1 ? "Download complete. Preparing model…" :
+                "Downloading browser model: " + Math.floor(progress.value * 100) + "%";
+            }, { signal });
+          }
+        });
+        model.destroy();
+        if (signal.aborted) return;
+        state = await api.availability();
+      }
+      if (signal.aborted) return;
+      setupPanel.hidden = true;
+      finishSetup(state === "available" ? "Model ready. Choose Draft on device separately to use your goal." :
+        state === "downloadable" ? "Setup did not finish. Try Draft to check again or use manual settings." :
+          describeAvailability(state));
+    } catch (error) {
+      if (signal.aborted) return;
+      setupPanel.hidden = true;
+      var reason = { NotAllowedError: "Browser permission denied.", QuotaExceededError: "Insufficient browser quota.",
+        AbortError: "Browser interrupted setup.", NotSupportedError: "Setup is not supported in this browser." };
+      finishSetup((reason[error.name] || "Browser setup failed.") + " Check browser settings, storage and network or continue manually.");
+    }
+  };
+
+  // The model proposes identifiers only. Require independent, unambiguous evidence in the goal.
+  var strategyNames = {
+    dual_ema: /\bdual[- ]ema(?: trend)?\b/gi,
+    rsi_reversion: /\brsi(?: mean)?(?: reversion)?\b/gi,
+    mtf_regime_momentum: /\b(?:mtf(?: sma \+ ema)?|multi[- ]timeframe momentum)\b/gi,
+    bollinger_breakout: /\bbollinger(?: band)?(?: breakout)?\b/gi,
+    vol_target_trend: /\bvol(?:atility)?[- ]target(?:ed)?(?: trend)?\b/gi
+  };
+  var costNames = {
+    india_delivery: /\b(?:india(?:n)? )?(?:nse )?delivery\b/gi,
+    india_intraday: /\b(?:india(?:n)? )?(?:nse )?intraday\b/gi,
+    us_zero: /\b(?:us )?zero[- ]commission\b/gi
+  };
+  function planSchema() {
+    var strategy = { type: "string", enum: catalog.strategies.map(function (s) { return s.id; }) };
+    var properties = {
+      clear: { type: "boolean" }, symbol: { type: "string" }, first: strategy, second: strategy,
+      range: { type: "string", enum: ["1y", "2y", "5y"] },
+      benchmark: { type: "string", enum: ["^NSEI", "NIFTYBEES.NS", "SPY", "QQQ", "NONE"] },
+      cost_mode: { type: "string", enum: Object.keys(costNames) }, slippage_bps: { type: "number" }
+    };
+    return { type: "object", properties: properties, required: Object.keys(properties), additionalProperties: false };
+  }
+  function validProposal(p, schema, text) {
+    if (!p || p.clear !== true || Object.keys(p).length !== schema.required.length ||
+        !schema.required.every(function (key) {
+          var rule = schema.properties[key];
+          return typeof p[key] === rule.type && (!rule.enum || rule.enum.includes(p[key]));
+        }) || !/^[A-Z0-9][A-Z0-9-]*(\.(NS|BO))?$/.test(p.symbol) || p.symbol.length > 20 ||
+        p.first === p.second || p.symbol === p.benchmark || p.slippage_bps < 0 || p.slippage_bps > 200) return false;
+    var india = indiaTicker(p.symbol);
+    if ((p.benchmark !== "NONE" && indiaTicker(p.benchmark) !== india) ||
+        !catalog.cost_modes.some(function (m) { return m.id === p.cost_mode && m.market === (india ? "IN" : "US"); })) return false;
+    var rest = text.trim().replace(/[.?]$/, "");
+    function take(pattern, expected) {
+      var matches = Array.from(rest.matchAll(pattern));
+      if (matches.length !== 1 || !expected(matches[0])) return false;
+      rest = rest.replace(pattern, " ");
+      return true;
+    }
+    // Bind units and modifiers before removing other clauses can join unrelated words.
+    var slippage = /\b(?:(\d+(?:\.\d+)?)\s*(?:bps|basis points?)\s+(?:of\s+)?slippage|slippage\s+(?:(?:of|at)\s+)?(\d+(?:\.\d+)?)\s*(?:bps|basis points?))\b/gi;
+    var period = /\b(?:over\s+(?:the\s+)?(?:last\s+)?)?([125])\s*(?:y|years?|yrs?)\b/gi;
+    if (!take(slippage, function (m) { return Number(m[1] || m[2]) === p.slippage_bps; })) return false;
+    if (!take(/\b(?:on|for|ticker)\s+(?![125]\s*(?:y|years?|yrs?)\b)([a-z0-9][a-z0-9.-]*)(?=\s|,|$)/gi, function (m) {
+      return m[1].toUpperCase() === p.symbol;
+    })) return false;
+    if (!take(/\b(?:against|benchmark(?:ed)?(?: to)?)\s+(\^NSEI|NIFTYBEES\.NS|SPY|QQQ)\b|\b(?:no|without(?: a)?)\s+benchmark\b/gi,
+      function (m) { return (m[1] || "NONE").toUpperCase() === p.benchmark; })) return false;
+    if (!take(period, function (m) { return m[1] + "y" === p.range && text.includes(m[0]); }) ||
+        !take(costNames[p.cost_mode], function () { return true; })) return false;
+    var first = rest.search(strategyNames[p.first]), secondIndex = rest.search(strategyNames[p.second]);
+    if (first < 0 || secondIndex <= first || rest.match(strategyNames[p.first]).length !== 1 ||
+        rest.match(strategyNames[p.second]).length !== 1 ||
+        !/\b(?:and|versus|vs)\b|,/i.test(rest.slice(first, secondIndex))) return false;
+    rest = rest.replace(strategyNames[p.first], " ").replace(strategyNames[p.second], " ");
+    return !rest.replace(/\b(compare|please|test|backtest|versus|vs|and|with|using|for|the|last|at|of|after|costs?)\b|[\s,]/gi, "");
+  }
+  function cancelPlanning(message) {
+    if (!planning) return;
+    feedback.textContent = message;
+    planning.abort();
+  }
+  stopDraft.onclick = function () { cancelPlanning("Draft cancelled. Settings unchanged."); };
+  window.addEventListener("pagehide", stopDraft.onclick);
+  function invalidateDraft() { cancelPlanning("Inputs changed. Draft discarded."); }
+  goal.addEventListener("input", function () {
+    if (planning) invalidateDraft();
+    else feedback.textContent = "Goal not applied. Draft on device or edit the plan manually. Run uses only the settings shown.";
+  });
+  var serverDraft = byId("research-server-draft");
+  draft.onclick = function () { draftPlan(false); };
+  if (serverDraft) serverDraft.onclick = function () { draftPlan(true); };
+  async function draftPlan(useServer) {
+    if (busy || planning || setup) return;
+    var text = goal.value.trim(), api = globalThis.LanguageModel;
+    setupPanel.hidden = true;
+    setupStatus.textContent = "";
+    if (isStaticDemo() || (!useServer && (!api || !api.availability || !api.create))) {
+      feedback.textContent = describeAvailability("unavailable");
+      return;
+    }
+    planning = new AbortController();
+    var signal = planning.signal, session, schema = planSchema();
+    var snapshot = researchQuery().toString() + "&second=" + second.value;
+    var timer = setTimeout(function () { cancelPlanning("Draft timed out. Use manual settings or try again."); }, 15000);
+    var aborted = new Promise(function (_, reject) {
+      signal.addEventListener("abort", function () { reject(signal.reason); }, { once: true });
+    });
+    setBusy(true);
+    stopDraft.hidden = false;
+    try {
+      if (!useServer) {
+        feedback.textContent = "Checking the local model…";
+        var state = await Promise.race([api.availability(), aborted]);
+        signal.throwIfAborted();
+        if (state !== "available") {
+          feedback.textContent = describeAvailability(state);
+          return;
+        }
+      }
+      if (!text || text.length > 360) { feedback.textContent = "Enter a goal of 1 to 360 characters."; return; }
+      var p;
+      if (useServer) {
+        feedback.textContent = "Requesting a draft from the configured planner…";
+        var response = await Promise.race([fetch("/api/lab/ai/draft", {
+          method: "POST", headers: { "Content-Type": "application/json" }, signal,
+          body: JSON.stringify({ goal: text })
+        }), aborted]);
+        var envelope = await Promise.race([response.json(), aborted]);
+        if (!response.ok || envelope.ok !== true) {
+          feedback.textContent = envelope.error || "Configured draft failed. Settings unchanged.";
+          return;
+        }
+        p = envelope.proposal;
+      } else {
+        feedback.textContent = "Drafting on this device…";
+        var creating = api.create({ signal }).then(function (model) {
+          if (signal.aborted) { model.destroy(); signal.throwIfAborted(); }
+          session = model;
+          return model;
+        });
+        await Promise.race([creating, aborted]);
+        signal.throwIfAborted();
+        var prompt = "Extract an English backtest comparison as JSON. Use only explicit settings. " +
+          "Set clear=false for ambiguous, missing, unsupported or additional instructions. Preserve strategy order. " +
+          "Use uppercase ticker and benchmark, NONE for no benchmark. Never predict performance. Goal: " + JSON.stringify(text);
+        var raw = await Promise.race([session.prompt(prompt, { signal, responseConstraint: schema }), aborted]);
+        // Flat scalar schema: additional separators mean duplicate keys or nested values.
+        p = typeof raw === "string" && raw.length <= 1024 && raw.split(":").length === schema.required.length + 1 ?
+          JSON.parse(raw) : null;
+      }
+      signal.throwIfAborted();
+      if (text !== goal.value.trim() || snapshot !== researchQuery().toString() + "&second=" + second.value) {
+        invalidateDraft();
+        return;
+      }
+      if (!validProposal(p, schema, text)) {
+        feedback.textContent = "Could not verify one clear plan. Follow the example or edit settings manually.";
+        return;
+      }
+      syncForm({ symbol: p.symbol, strategy: p.first, range: p.range, benchmark: p.benchmark,
+        cost_mode: p.cost_mode, slippage_bps: p.slippage_bps }, byId("lab-offline").checked);
+      second.value = p.second;
+      planning = null;
+      previewPlan();
+      feedback.textContent = "Draft applied. Review capital, risk and source (unchanged), then choose Run comparison.";
+    } catch (error) {
+      if (!signal.aborted) feedback.textContent = (useServer ? "Configured" : "Local") +
+        " draft failed. Settings unchanged. Use manual settings or try again.";
+    } finally {
+      clearTimeout(timer);
+      planning = null;
+      stopDraft.hidden = true;
+      setBusy(false);
+      if (session) session.destroy();
+    }
+  }
+
+  function indiaTicker(symbol) {
+    return /(\.NS|\.BO)$|^\^(NSEI|BSESN|NSEBANK|CNXIT)$|^NIFTY/i.test(symbol);
+  }
+  function researchQuery() {
+    var query = collectQuery();
+    var symbol = query.get("symbol") || "";
+    if (/^[a-z0-9^.-]+$/i.test(symbol)) query.set("symbol", symbol.toUpperCase());
+    if (query.get("benchmark") === "AUTO") {
+      query.set("benchmark", indiaTicker(query.get("symbol")) ? "^NSEI" : "SPY");
+    }
+    return query;
+  }
+  function previewPlan() {
+    invalidateDraft();
+    withoutBenchmark.hidden = true;
+    var q = researchQuery();
+    var cost = (catalog.cost_modes || []).find(function (m) { return m.id === q.get("cost_mode"); });
+    if (cost) byId("lab-cost-summary").textContent = cost.summary;
+    reviewedQuery = q.toString() + "&second=" + second.value;
+    byId("research-preview").textContent = [
+      q.has("offline") ? "Synthetic prices (not market data)" : "Yahoo market data",
+      q.get("symbol") + " / " + q.get("range"),
+      byId("lab-strategy").selectedOptions[0].text + " vs " + second.selectedOptions[0].text,
+      q.get("benchmark") === "NONE" ? "No benchmark · all ticker rows retained" : "Benchmark: " + q.get("benchmark") + " before costs",
+      "Capital " + q.get("capital") + (indiaTicker(q.get("symbol")) ? " INR" : " USD") + " / " +
+        (cost ? cost.label : q.get("cost_mode")) + " / " + q.get("slippage_bps") + " bps slippage",
+      "Fast/slow " + q.get("fast_window") + "/" + q.get("slow_window") + " / RSI(" + q.get("rsi_period") +
+        ") " + q.get("rsi_oversold") + "/" + q.get("rsi_overbought"),
+      "Position " + q.get("position_size_pct") + "% / stop " + q.get("stop_loss_pct") + "% / target " + q.get("take_profit_pct") + "%"
+    ].join(" · ");
+    if (!controller) status.textContent = report.hidden ? "" : "The completed report keeps its original settings. Run again to update it.";
+  }
+
+  function checkMetrics(data) {
+    var m = data.metrics, capital = data.params.capital;
+    var fields = ["net_return_pct", "gross_return_pct",
+      "max_drawdown_pct", "sharpe", "trade_count", "initial_capital", "final_equity_net", "final_equity_gross",
+      "statutory_fees_total", "slippage_total", "direct_costs_total", "path_effect_amount", "cost_drag_amount", "cost_drag_pct"];
+    if (data.benchmark) fields.push("benchmark_return_pct", "excess_return_pct");
+    if (!m || !fields.every(function (key) { return Number.isFinite(m[key]); }) ||
+        (!data.benchmark && (m.benchmark_return_pct !== null || m.excess_return_pct !== null)) ||
+        !Number.isInteger(m.trade_count) || m.trade_count < 0 || m.trade_count >= data.sessions ||
+        m.statutory_fees_total < 0 || m.slippage_total < 0 || m.max_drawdown_pct > 0 || m.max_drawdown_pct < -100) {
+      throw new Error("Incomplete or invalid performance metrics.");
+    }
+    var e = data.entries;
+    if (!e || !["attempted", "filled", "unaffordable", "rounded_to_zero"].every(function (key) {
+      return Number.isInteger(e[key]) && e[key] >= 0;
+    }) || e.attempted > data.sessions - data.strategy.required_sessions + 1 ||
+        e.attempted !== e.filled + e.unaffordable + e.rounded_to_zero ||
+        e.filled < m.trade_count || e.filled > m.trade_count + 1 ||
+        (!e.filled && (m.net_return_pct || m.direct_costs_total || m.max_drawdown_pct))) {
+      throw new Error("Missing or inconsistent buy execution counts.");
+    }
+    // Allow one last digit for independently rounded differences, plus floating-point noise.
+    function matches(actual, expected, tolerance) {
+      return Math.abs(actual - expected) <= tolerance + 1e-7;
+    }
+    // Equity is rounded to cents and returns to hundredths of a percentage point.
+    var returnTolerance = 0.005 + 0.5 / capital;
+    var costs = data.cost_model.breakdown;
+    if (!Array.isArray(costs) || !costs.every(function (row) {
+      return typeof row.key === "string" && Number.isFinite(row.amount) && row.amount >= 0;
+    })) throw new Error("Invalid cost breakdown.");
+    var slip = 0, fees = 0;
+    costs.forEach(function (row) {
+      if (row.key === "slippage") slip += row.amount;
+      else fees += row.amount;
+    });
+    if (!matches(m.initial_capital, capital, 0.005) ||
+        !matches(m.net_return_pct, (m.final_equity_net / capital - 1) * 100, returnTolerance) ||
+        !matches(m.gross_return_pct, (m.final_equity_gross / capital - 1) * 100, returnTolerance) ||
+        (data.benchmark && !matches(m.excess_return_pct, m.net_return_pct - m.benchmark_return_pct, 0.01)) ||
+        !matches(m.cost_drag_pct, m.gross_return_pct - m.net_return_pct, 0.01) ||
+        !matches(m.cost_drag_amount, m.final_equity_gross - m.final_equity_net, 0.01) ||
+        !matches(m.statutory_fees_total, fees, 0) || !matches(m.slippage_total, slip, 0) ||
+        !matches(m.direct_costs_total, fees + slip, 0) ||
+        !matches(m.path_effect_amount, m.cost_drag_amount - m.direct_costs_total, 0)) {
+      throw new Error("Returns, equity or cost totals do not reconcile.");
+    }
+    var series = data.charts["lab-equity"].series;
+    var history = series[data.benchmark ? 2 : 0].data;
+    var drawdown = data.charts["lab-drawdown"].series[0].data;
+    if (series.length !== (data.benchmark ? 3 : 2) || history.length !== data.sessions || drawdown.length !== data.sessions ||
+        history[0][0] !== data.start_date || history[history.length - 1][0] !== data.end_date ||
+        history[0][1] !== 100 || !history.every(function (point, i) {
+          return Number.isFinite(point[1]) && point[0] === drawdown[i][0] && Number.isFinite(drawdown[i][1]) &&
+            (!i || point[0] > history[i - 1][0]);
+        }) || !matches(history[history.length - 1][1] - 100, data.benchmark ? m.benchmark_return_pct : m.net_return_pct, 0.01) ||
+        Math.min.apply(null, drawdown.map(function (point) { return point[1]; })) !== m.max_drawdown_pct) {
+      throw new Error("Benchmark or drawdown history does not match the report.");
+    }
+  }
+
+  var sourceBadges = { offline_fallback: "Offline Synthetic Preview", live_yahoo: "Live Market Data",
+    cached_yahoo: "Live Market Data · 15m Cache" };
+  function benchmarkSourceLabel(source) {
+    return source === "offline_fallback" ? "Synthetic Preview" : sourceBadges[source];
+  }
+
+  function checkRun(data, q) {
+    var sources = q.has("offline") ? ["offline_fallback"] : ["live_yahoo", "cached_yahoo"];
+    var market = indiaTicker(q.get("symbol")) ? "IN" : "US";
+    var currency = market === "IN" ? "INR" : "USD";
+    function identity(meta, symbol) {
+      return q.has("offline") ? meta === null : meta && meta.symbol === symbol && meta.currency === currency &&
+        catalog.yahoo_exchanges[market].includes(meta.exchange);
+    }
+    var hasBenchmark = q.get("benchmark") !== "NONE";
+    if (!sources.includes(data.data_source) || !identity(data.instrument, q.get("symbol")) ||
+        data.benchmark !== (hasBenchmark ? q.get("benchmark") : null) ||
+        (hasBenchmark ? !sources.includes(data.benchmark_source) || !identity(data.benchmark_instrument, data.benchmark) :
+          data.benchmark_source !== null || data.benchmark_instrument !== null || data.benchmark_fingerprint !== null ||
+          data.benchmark_covers_sessions !== false || data.benchmark_missing_dates !== null || data.benchmark_provisional_date !== null) ||
+        data.currency !== currency || data.market !== market || data.params.market !== market ||
+        data.data_badge !== sourceBadges[data.data_source]) {
+      throw new Error("Unexpected ticker or benchmark source.");
+    }
+    function validDate(value) {
+      return typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
+        new Date(value).toISOString().slice(0, 10) === value;
+    }
+    var fingerprint = /^[0-9a-f]{64}$/;
+    var missing = data.benchmark_missing_dates;
+    var flagged = data.flat_zero_volume_dates;
+    if (!Array.isArray(flagged) || !flagged.every(validDate)) throw new Error("Missing ticker price quality evidence.");
+    if (flagged.length) {
+      throw new Error(data.symbol + " has unresolved flat, zero-volume prices on " + flagged.join(", ") +
+        ". Try a lookback or ticker with valid prices, or use Offline for a synthetic preview.");
+    }
+    if (hasBenchmark && Array.isArray(missing) && missing.length && missing.every(validDate)) {
+      withoutBenchmark.hidden = false;
+      throw new Error(data.benchmark + " lacks valid prices for " + missing.join(", ") +
+        ". Choose a benchmark covering every session or review a new plan without one.");
+    }
+    if ((hasBenchmark && (data.benchmark_covers_sessions !== true || !Array.isArray(missing) || missing.length ||
+          typeof data.benchmark_fingerprint !== "string" || !fingerprint.test(data.benchmark_fingerprint))) ||
+        ![data.provisional_date, data.benchmark_provisional_date].every(function (d) { return d === null || validDate(d); }) ||
+        typeof data.data_fingerprint !== "string" ||
+        !fingerprint.test(data.data_fingerprint) || !validDate(data.start_date) || !validDate(data.end_date) ||
+        data.start_date >= data.end_date || !Number.isInteger(data.sessions) || data.sessions < 2 ||
+        typeof data.engine_version !== "string" || !data.engine_version.trim()) {
+      throw new Error("Missing data identity or benchmark coverage. Choose a benchmark covering every session.");
+    }
+    for (var [key, value] of q) {
+      if (key === "offline") continue;
+      var actual = data.params[key];
+      var textual = ["symbol", "strategy", "range", "benchmark", "cost_mode"].includes(key);
+      if (actual !== (textual ? value : Number(value))) {
+        throw new Error("Run settings changed: " + key + ".");
+      }
+    }
+    var model = catalog.cost_modes.find(function (c) { return c.id === q.get("cost_mode"); });
+    var cost = data.cost_model;
+    if (!cost || cost.id !== model.id || cost.label !== model.label || cost.summary !== model.summary ||
+        cost.slippage_bps !== data.params.slippage_bps || !validDate(cost.rates_as_of)) {
+      throw new Error("The applied costs differ from the plan or lack a rates date.");
+    }
+    var strategy = catalog.strategies.find(function (s) { return s.id === q.get("strategy"); });
+    var s = data.strategy;
+    if (!strategy || !s || s.id !== strategy.id || s.name !== strategy.name || s.short !== strategy.short ||
+        typeof s.rule !== "string" || !s.rule.trim() || data.symbol !== q.get("symbol") || data.range !== q.get("range") ||
+        !Number.isInteger(s.required_sessions) || s.required_sessions < 2) {
+      throw new Error("Unexpected strategy, ticker or missing history requirement.");
+    }
+    if (data.sessions < s.required_sessions) {
+      throw new Error(s.short + " needs " + s.required_sessions + " sessions for warm-up and a next-open fill; got " +
+        data.sessions + ". Increase the lookback or shorten the window.");
+    }
+    checkMetrics(data);
+  }
+
+  function returnExplorer(runs) {
+    var box = document.createElement("div"), toggle = document.createElement("button"), values = document.createElement("div");
+    box.className = "research-returns";
+    toggle.type = "button";
+    toggle.className = "btn btn-ghost";
+    values.setAttribute("aria-live", "polite");
+    var gross = false;
+    var scale = Math.max(1, ...runs.map(function (r) {
+      return Math.max(r.metrics.final_equity_net, r.metrics.final_equity_gross, r.params.capital);
+    }));
+    function display() {
+      toggle.textContent = gross ? "Show net after costs" : "Show gross without costs";
+      values.replaceChildren();
+      runs.forEach(function (r) {
+        var m = r.metrics, row = document.createElement("p"), meter = document.createElement("meter");
+        var amount = gross ? m.final_equity_gross : m.final_equity_net;
+        row.textContent = r.strategy.short + (gross ? " gross " : " net ") +
+          fmtPct(gross ? m.gross_return_pct : m.net_return_pct, true) + " · " + fmtMoney(amount, r.currency, 2) + " ending equity";
+        meter.max = scale;
+        meter.value = amount;
+        meter.setAttribute("aria-label", row.textContent);
+        row.appendChild(meter);
+        values.appendChild(row);
+      });
+    }
+    toggle.onclick = function () { gross = !gross; display(); };
+    display();
+    box.append(toggle, values);
+    return box;
+  }
+  function showResearch(a, b, plan) {
+    var differences = window.LabStorage.differences(a, b).filter(function (row) { return row[0] !== "strategy"; });
+    if (a.metrics.benchmark_return_pct !== b.metrics.benchmark_return_pct) differences.push(["benchmark return"]);
+    if (a.instrument && (a.instrument.exchange !== b.instrument.exchange ||
+        (a.benchmark && a.benchmark_instrument.exchange !== b.benchmark_instrument.exchange))) differences.push(["exchange"]);
+    if (a.provisional_date !== b.provisional_date || a.benchmark_provisional_date !== b.benchmark_provisional_date) {
+      differences.push(["price warnings"]);
+    }
+    if (differences.length) {
+      throw new Error("Not like-for-like: " + differences.map(function (row) { return row[0]; }).join(", ") + ".");
+    }
+    var output = byId("research-output");
+    var summary = document.createElement("p"), context = document.createElement("p");
+    var gap = a.metrics.net_return_pct - b.metrics.net_return_pct;
+    var blocked = [a, b].some(function (r) { return r.entries.attempted && !r.entries.filled; });
+    var execution = [a, b].map(function (r) {
+      var e = r.entries;
+      return r.strategy.short + ": " + (!e.attempted ? "no eligible next-open buy signals." :
+        e.filled + " of " + e.attempted + " buys filled; " + e.unaffordable +
+        " unaffordable after costs, " + e.rounded_to_zero + " rounded to zero.");
+    }).join(" ");
+    summary.textContent = (a.data_source === "offline_fallback" ? "Synthetic sample, not market data. " : "Yahoo daily prices. ") +
+      a.symbol + " · " + a.start_date + " to " + a.end_date + " (" + a.sessions + " daily rows). " +
+      (blocked ? "Warning: no buys could execute for at least one strategy. Not ranked. Review sizing, cash and costs." :
+        gap === 0 ? "Net returns tied at displayed precision." :
+        (gap > 0 ? a : b).strategy.short + " returned " + Math.abs(gap).toFixed(2) +
+        " percentage points more after costs than " + (gap > 0 ? b : a).strategy.short + ".") +
+      " " + execution + (a.benchmark ? " Buying and holding " + a.benchmark + " returned " +
+        fmtPct(a.metrics.benchmark_return_pct, true) + " before costs." : " No benchmark.");
+    if (a.provisional_date) summary.textContent += " Provisional ticker prices: " + a.provisional_date + ".";
+    if (a.benchmark_provisional_date) summary.textContent += " Provisional benchmark prices: " + a.benchmark_provisional_date + ".";
+    context.textContent = "Max drawdown is the largest fall from a prior peak. Gross minus net includes fees, slippage and changes to later trades. " +
+      "Starting capital: " + fmtMoney(a.params.capital, a.currency, 2) + " · " + a.cost_model.label +
+      " · " + a.params.slippage_bps + " bps slippage." +
+      (a.benchmark ? " Benchmark sources: " + benchmarkSourceLabel(a.benchmark_source) +
+        " / " + benchmarkSourceLabel(b.benchmark_source) + "." : "");
+    var explanation = document.createElement("p");
+    explanation.textContent = [a, b].map(function (r) {
+      var m = r.metrics;
+      return r.strategy.short + " returned " + fmtPct(m.net_return_pct, true) + " after costs; its worst peak-to-trough fall was " +
+        fmtPct(Math.abs(m.max_drawdown_pct)) + ". Gross minus net was " + fmtMoney(m.cost_drag_amount, r.currency, 2) + ".";
+    }).join(" ") + " A deeper fall means a larger loss from a previous peak. Daily bars and next-open fills are estimates; " +
+      "other periods, prices and execution costs can change the result. This simulation is not a forecast or a trade recommendation.";
+    record = { plan: plan, completed_at: new Date().toISOString(), summary: summary.textContent, explanation: explanation.textContent,
+      runs: [a, b].map(function (r) {
+        return { params: r.params, metrics: r.metrics, entries: r.entries, strategy: r.strategy, currency: r.currency, market: r.market,
+          instrument: r.instrument, benchmark_instrument: r.benchmark_instrument, cost_model: r.cost_model,
+          benchmark: r.benchmark, benchmark_missing_dates: r.benchmark_missing_dates,
+          benchmark_covers_sessions: r.benchmark ? r.benchmark_covers_sessions : null, data_badge: r.data_badge,
+          flat_zero_volume_dates: r.flat_zero_volume_dates, provisional_date: r.provisional_date,
+          benchmark_provisional_date: r.benchmark_provisional_date,
+          start_date: r.start_date, end_date: r.end_date, sessions: r.sessions, engine_version: r.engine_version,
+          rates_as_of: r.cost_model.rates_as_of, data_source: r.data_source, data_fingerprint: r.data_fingerprint,
+          benchmark_source: r.benchmark_source, benchmark_fingerprint: r.benchmark_fingerprint };
+      }) };
+    var details = document.createElement("details"), label = document.createElement("summary"), text = document.createElement("pre");
+    label.textContent = "Run settings, rules and source fingerprints";
+    text.textContent = JSON.stringify(record, null, 2);
+    details.append(label, text);
+    output.replaceChildren(summary, explanation, returnExplorer([a, b]), context,
+      metricTable(a, b, a.strategy.short, b.strategy.short, !!a.benchmark), details);
+    report.hidden = false;
+    if (!currentResult) byId("lab-data-badge").textContent = "Comparison ready · No single run";
+    byId("research-title").focus();
+    report.scrollIntoView({ block: "start" });
+  }
+
+  async function compareStrategies() {
+    if (busy) return;
+    withoutBenchmark.hidden = true;
+    report.hidden = true;
+    record = null;
+    status.textContent = "";
+    byId("research-output").replaceChildren();
+    if (!currentResult) byId("lab-data-badge").textContent = "No user run yet";
+    if (isStaticDemo()) { status.textContent = "Open the running app to compare strategies."; return; }
+    if (!form.reportValidity()) {
+      status.textContent = "Correct the highlighted settings before running the comparison.";
+      return;
+    }
+    var q = researchQuery(), strategies = [q.get("strategy"), second.value];
+    if (reviewedQuery !== q.toString() + "&second=" + second.value) {
+      previewPlan();
+      status.textContent = "Settings changed. Review the updated plan and run again.";
+      return;
+    }
+    var india = indiaTicker(q.get("symbol"));
+    if (strategies[0] === strategies[1]) { status.textContent = "Choose two different strategies."; return; }
+    if (q.get("benchmark") !== "NONE" && india !== indiaTicker(q.get("benchmark"))) {
+      status.textContent = "Select a benchmark in the ticker's market under Signal, Risk & Benchmark Controls."; return;
+    }
+    if (!(catalog.cost_modes || []).some(function (mode) {
+      return mode.id === q.get("cost_mode") && mode.market === (india ? "IN" : "US");
+    })) { status.textContent = "Choose a non-zero-friction cost model for the ticker's market."; return; }
+    if (Array.from(form.elements).some(function (field) { return field.name && !q.has(field.name) && field.name !== "offline"; }) ||
+        !q.get("symbol") || Number(q.get("fast_window")) >= Number(q.get("slow_window"))) {
+      status.textContent = "Fill all settings and keep the fast window below the slow window."; return;
+    }
+    controller = new AbortController();
+    cancel.hidden = false;
+    form.inert = second.disabled = true;
+    setBusy(true);
+    var runs = [], plan = byId("research-preview").textContent;
+    try {
+      for (var strategy of strategies) {
+        q.set("strategy", strategy);
+        status.textContent = "Running " + (runs.length + 1) + " of 2: " + strategy + "…";
+        var result = await requestRun(q, controller.signal);
+        controller.signal.throwIfAborted();
+        checkRun(result, q);
+        runs.push(result);
+      }
+      showResearch(runs[0], runs[1], plan);
+      status.textContent = "2 of 2 complete. The report reflects the settings at run time.";
+    } catch (error) {
+      status.textContent = (controller.signal.aborted ? "Cancelled." : error.message) +
+        " " + runs.length + " of 2 verified. No comparison produced. Run again to retry both.";
+    } finally {
+      controller = null;
+      cancel.hidden = true;
+      form.inert = second.disabled = false;
+      setBusy(false);
+    }
+  }
+
+  byId("research-open").onclick = function () {
+    byId("research-plan").open = true;
+    goal.focus();
+    byId("research-plan").scrollIntoView({ block: "center" });
+  };
+  byId("research-run").onclick = compareStrategies;
+  withoutBenchmark.onclick = function () {
+    byId("lab-bench").value = "NONE";
+    previewPlan();
+    status.textContent = "No benchmark. Review the new plan, then run both strategies again.";
+    byId("research-run").focus();
+  };
+  cancel.onclick = function () { controller.abort(); };
+  byId("research-download").onclick = function () {
+    if (!record || report.hidden) return;
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
+    link.download = "research-comparison.json";
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  };
+  second.onchange = previewPlan;
 
   // ------------------------------------------------------------------ 1-Click PNG Tearsheet Card
   function downloadTearsheetPng() {
@@ -823,6 +1422,8 @@
   // ------------------------------------------------------------------ Wire events
   var form = byId("lab-form");
   if (form) {
+    form.addEventListener("input", previewPlan);
+    form.addEventListener("change", previewPlan);
     form.addEventListener("submit", function (e) { e.preventDefault(); runBacktest(); });
   }
   byId("lab-strategy").addEventListener("change", updateStrategyDescription);
@@ -839,6 +1440,7 @@
 
   root.querySelectorAll(".qp-chip").forEach(function (chip) {
     chip.addEventListener("click", function () {
+      if (busy) return;
       var sym = chip.getAttribute("data-symbol");
       var mkt = chip.getAttribute("data-market");
       if (byId("lab-symbol")) byId("lab-symbol").value = sym;
@@ -895,6 +1497,7 @@
   function hydrate() {
     catalog = readJson("lab-catalog-data") || {};
     updateStrategyDescription();
+    previewPlan();
     var initial = readJson("lab-initial-data");
     if (initial && isStaticDemo()) {
       renderResult(initial);
@@ -903,6 +1506,17 @@
     }
     renderSaved();
 
+    var handoff = /^#research=([A-Z0-9][A-Z0-9-]*(?:\.(?:NS|BO))?)$/.exec(window.location.hash);
+    if (handoff && handoff[1].length <= 20 && !window.location.search && !isStaticDemo()) {
+      var ticker = handoff[1], indian = indiaTicker(ticker);
+      history.replaceState(null, "", location.pathname);
+      syncForm({ symbol: ticker, benchmark: "AUTO", cost_mode: indian ? "india_delivery" : "us_zero",
+        capital: indian ? 1000000 : 100000, slippage_bps: indian ? 15 : 5 }, byId("lab-offline").checked);
+      previewPlan();
+      byId("research-open").click();
+      feedback.textContent = "Public ticker: " + ticker + ". Check the listing. No prices requested. Choose Run comparison when ready.";
+      return;
+    }
     // If user opened /lab?symbol=... directly on live server, trigger a live fetch for their chosen symbol!
     if (!isStaticDemo() && window.location.search && window.location.search.indexOf("symbol=") >= 0) {
       var urlParams = new URLSearchParams(window.location.search);
@@ -912,7 +1526,7 @@
       var reqSym = urlParams.get("symbol");
       if (reqSym && byId("lab-symbol")) {
         byId("lab-symbol").value = reqSym.toUpperCase();
-        var isIn = /(\.NS|\.BO)$|^\^NSEI$|^NIFTY/i.test(reqSym);
+        var isIn = indiaTicker(reqSym);
         if (!urlParams.get("cost_mode") && byId("lab-cost-mode")) byId("lab-cost-mode").value = isIn ? "india_delivery" : "us_zero";
         if (!urlParams.get("capital") && byId("lab-capital")) byId("lab-capital").value = isIn ? "1000000" : "100000";
         if (!urlParams.get("slippage_bps") && byId("lab-slippage")) byId("lab-slippage").value = isIn ? "15" : "5";

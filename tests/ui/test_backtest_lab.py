@@ -149,11 +149,12 @@ def test_rejected_unaffordable_buy_does_not_accrue_costs() -> None:
     )
     params = LabParams(symbol="AAPL", market="US", capital=1000.0, position_size_pct=100)
     calc = LabCostCalculator("us_zero", "AAPL", "US", slippage_bps=200)
-    equity, trades, fees, exposed = lab._simulate_single(
+    equity, trades, fees, exposed, entries = lab._simulate_single(
         frame, np.ones(3), params, calc, apply_costs=True,
     )
     assert list(equity) == [1000.0] * 3
     assert not trades and not fees and exposed == 0
+    assert entries == {"attempted": 2, "filled": 0, "unaffordable": 2, "rounded_to_zero": 0}
 
 
 @pytest.mark.parametrize("endpoint", ["/api/lab/run", "/api/lab/tradegate-policy"])
@@ -298,6 +299,7 @@ def test_yahoo_fetch_cache_and_explicit_offline_preview(monkeypatch: pytest.Monk
         "chart": {
             "result": [
                 {
+                    "meta": {"symbol": "AAPL", "currency": "USD", "exchangeName": "NMS"},
                     "timestamp": ts,
                     "indicators": {
                         "quote": [
@@ -337,6 +339,7 @@ def test_yahoo_fetch_cache_and_explicit_offline_preview(monkeypatch: pytest.Monk
 
     second = lab.fetch_daily_bars("AAPL", "1y", cache=cache)
     assert second.source == "cached_yahoo" and "15m Cache" in second.badge
+    assert second.frame.attrs["instrument"] == {"symbol": "AAPL", "currency": "USD", "exchange": "NMS"}
     assert len(calls) == 1  # served from cache!
 
     # Network failure must not silently replace historical prices with generated data.
@@ -435,21 +438,23 @@ def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[
     assert run_resp.status_code == 200
     body = run_resp.json()
     assert body["ok"] is True and body["symbol"] == "RELIANCE.NS" and body["currency"] == "INR"
-    assert body["tradegate_policy"]["profile"] == "sebi-retail-guard"
-    assert "max_orders_per_second: 8" in body["tradegate_policy"]["yaml"]
+    assert body["tradegate_policy"]["profile"] == "india-research"
+    assert 'allowed: ["IN:RELIANCE.NS"]' in body["tradegate_policy"]["yaml"]
 
     # 5. /api/lab/tradegate-policy exports YAML & JSON and increments policy_exports counter
     yaml_resp = client.get("/api/lab/tradegate-policy", params={"symbol": "INFY.NS", "offline": "1"})
     assert yaml_resp.status_code == 200
     assert "text/yaml" in yaml_resp.headers["content-type"]
-    assert "profile: sebi-retail-guard" in yaml_resp.text
-    assert "kill_switch_on_drawdown_breach: true" in yaml_resp.text
+    assert 'allowed: ["IN:INFY.NS"]' in yaml_resp.text
+    assert "allowed_modes: [BACKTEST, PAPER, SANDBOX]" in yaml_resp.text
+    assert "kill_switch: true" in yaml_resp.text
     assert "https://tradegate.whitebeach-f6053e4d.centralindia.azurecontainerapps.io" in yaml_resp.text
 
     us_pol = client.get("/api/lab/tradegate-policy", params={"symbol": "NVDA", "offline": "1", "format": "json"})
     assert us_pol.status_code == 200
     us_data = us_pol.json()
-    assert us_data["profile"] == "alpaca-pdt-safe" and us_data["currency"] == "USD"
+    assert us_data["profile"] == "us-research" and us_data["currency"] == "USD"
+    assert 'allowed: ["US:NVDA"]' in us_data["yaml"]
 
     stats_after = client.get("/api/lab/stats").json()
     assert stats_after["lab_backtests_run"] == stats_before["lab_backtests_run"] + 1

@@ -227,11 +227,16 @@ def env(tmp_path: Path) -> dict[str, object]:
 
 
 @pytest.fixture
-def client(env: dict[str, object]):  # type: ignore[no-untyped-def]
+def client(env: dict[str, object], request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
     from fastapi.testclient import TestClient
 
     from trading_system.ui.app import create_app
 
+    monkeypatch.delenv("TRADING_DESK_AI_BASE_URL", raising=False)
+    if getattr(request, "param", None) == "configured_planner":
+        monkeypatch.setenv("TRADING_DESK_AI_BASE_URL", "http://127.0.0.1:1/v1")
+        monkeypatch.setenv("TRADING_DESK_AI_API_KEY", "unused")
+        monkeypatch.setenv("TRADING_DESK_AI_MODEL", "unused")
     app = create_app(env["cfg"], clock=lambda: NOW)  # type: ignore[arg-type]
     with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c

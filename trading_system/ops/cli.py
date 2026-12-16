@@ -178,6 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="research honest-test directory (default: [paths] research_dir, the research repository)")
     ui.add_argument("--refresh-seconds", type=int, default=60, help="page auto-refresh interval (default 60)")
     ui.set_defaults(handler=_handle_ui)
+    sub.add_parser("mcp", help="run the read-only Trading Desk MCP server over stdio")
 
     dm = sub.add_parser("demo",
                         help="instant offline synthetic demo dashboard (never touches var/paper; needs [ui])")
@@ -683,6 +684,10 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,
          environ: dict[str, str] | None = None) -> int:
     out = stdout or sys.stdout
     args = build_parser().parse_args(argv)
+    if args.command == "mcp":
+        from trading_system.mcp_server import serve
+
+        return serve(sys.stdin.buffer, out)
     handler: Callable[[_CliContext], int] = args.handler
     ctx = _CliContext(args=args, out=out, factory=factory, clock=clock, environ=environ)
     try:
