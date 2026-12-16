@@ -10,6 +10,19 @@
 
 Optional tools stay separate: `/lab` runs hypothetical backtests, `/research` reads research ledgers, and `/paper` shows the server's simulated portfolio, **not your imported holdings**. The execution engine remains strictly paper-only; no live broker is wired (`LIVE` is disabled at configuration, risk and factory layers). Nothing here is investment, tax or legal advice — see [Disclaimer](#disclaimer).
 
+### Research tools for MCP clients
+
+Configure a stdio client named `trading-desk-mcp` with command `python` and args
+`["-m", "trading_system", "mcp"]`, or run `trading-system mcp` in the installed environment.
+The server uses MCP `2024-11-05`, with no new dependencies. It exposes
+`list_strategies_and_costs`, `run_backtest`, `compare_strategies` and `export_tradegate_policy`.
+For example, compare with `{"symbol":"AAPL","strategy":"dual_ema","second_strategy":"rsi_reversion","range":"2y","offline":true}`.
+`offline: true` uses synthetic prices; otherwise the Lab requests public Yahoo data.
+Results are reproducible for identical settings and inputs, not across rolling dates or
+provider revisions. Incomplete benchmark coverage and suspect ticker prices block results;
+all-rejected buys are not ranked. TradeGate YAML is returned as text, never written or applied.
+The Lab's optional [configured AI planner](docs/ui.md) is separate and disabled by default.
+
 ## Start with your own holdings
 
 Open `/` locally, choose a UTF-8 holdings CSV, explicitly choose **INR or USD** and its broker snapshot date, review the four column mappings, confirm it contains settled long-only cash equities, and select **Review my holdings**. Zerodha Kite-style `Instrument,Qty.,Avg. cost,LTP` and common broker headers have unambiguous mapping suggestions; other headers can be mapped explicitly.
@@ -34,9 +47,9 @@ Open **`/lab`** directly on the live site (**[Try Backtest Lab Live →](https:/
 * **Save & Compare Your Runs:** Run a simulation, save the full snapshot in your browser, reopen it after reload, compare any two saved runs, or remove one. Comparisons flag different settings, currencies, periods and input-data fingerprints rather than silently ranking incompatible results. Nothing is written to the paper ledger; see [browser storage and cost reconciliation](docs/ui.md#backtest-lab-saved-runs-and-cost-reconciliation).
 * **A Clear Research Run:** Backtests are optional and separate from imported holdings. The paper desk at `/paper` opens editable starter settings. Completed results explain net gain/loss, benchmark difference in percentage points, worst drawdown and data source before advanced charts. Market-data outages produce an actionable error, never automatic synthetic performance; retry or explicitly choose a labeled synthetic sample.
 * **Exact 2026 India NSE Cost Engine vs. U.S. Zero-Commission:** Powered by [`trading_system/broker/costs.py`](trading_system/broker/costs.py) and [`trading_system/reference/rates.toml`](trading_system/reference/rates.toml) — toggle between **India NSE Delivery (CNC)** (0.1% STT buy & sell, 0.015% stamp duty, NSE txn fee, SEBI turnover fee, IPFT, ₹13 CDSL/DP sell charge, 18% GST + slippage), **India NSE Intraday (MIS)**, and **U.S. Equities** ($0 commission + FY2026 SEC Section 31 & FINRA TAF). See **Gross Return vs. Net Return** and exact ₹/$ cost drag side by side.
-* **Multi-Timeframe Strategy Composer (No 5-Condition Cap):** Five zero-lookahead (next-open fill) strategies including **200-DMA Regime + Momentum (Weekly + Macro + Daily MTF)**, **Dual-EMA Trend**, **RSI Mean Reversion**, **Bollinger Breakout**, and **Volatility-Targeted Trend (15% Vol Target)** with tunable windows, stop-loss, take-profit, and position sizing.
+* **Multi-Timeframe Strategy Composer (No 5-Condition Cap):** Five zero-lookahead (next-open fill) strategies including **Adaptive SMA Regime + Momentum (Weekly + Macro + Daily MTF)**, **Dual-EMA Trend**, **RSI Mean Reversion**, **Bollinger Breakout**, and **Volatility-Targeted Trend (15% Vol Target)** with tunable windows, stop-loss, take-profit, and position sizing.
 * **Institutional Tearsheet + 500-Path Monte Carlo Drawdown Cones:** Interactive ECharts equity curves (Gross vs. Net vs. Benchmark), underwater drawdowns, block-bootstrap **P5 / P50 / P95 Monte Carlo cones**, calendar monthly returns heatmap, full 12-metric grid (CAGR, Sharpe, Sortino, Calmar, Max DD, MC P95 DD, Win Rate, Profit Factor, Exposure), and **1-Click Tearsheet PNG download**.
-* **Protect with TradeGate (`policy.yaml` Export):** Automatically calibrates a production-ready **TradeGate** execution firewall policy (`sebi-retail-guard` for NSE with `max_orders_per_second: 8`, or `alpaca-pdt-safe` for U.S.) directly from your backtest's volatility and Monte Carlo P95 drawdown.
+* **TradeGate `policy.yaml` export:** Generates a v1 policy for backtest, paper and sandbox use, calibrated from position sizing, volatility and historical and bootstrap drawdown. It is not applied automatically and does not permit live mode.
 
 ### Trading Desk + TradeGate Ecosystem Flow
 
@@ -44,7 +57,7 @@ Open **`/lab`** directly on the live site (**[Try Backtest Lab Live →](https:/
 flowchart LR
     A["1. Backtest Lab (/lab)<br/>NSE &amp; U.S. Tickers · MTF Strategies"] --> B["2. 2026 Statutory Cost Engine<br/>Gross vs Net · STT/GST/DP · Slippage"]
     B --> C["3. Monte Carlo Tearsheet<br/>500 Bootstrap Paths · P95 Worst DD"]
-    C --> D["4. Export policy.yaml<br/>sebi-retail-guard / alpaca-pdt-safe"]
+    C --> D["4. Export v1 policy.yaml<br/>Backtest / Paper / Sandbox"]
     D --> E["5. TradeGate Execution Firewall<br/>Chaos Arena · Hard Pre-Trade Guardrails"]
     E --> F["6. Paper Desk OMS + Kill Switch<br/>Crash-Safe SQLite · Read-Only Console"]
 ```
@@ -58,7 +71,7 @@ flowchart LR
 | **Price** | **Free · MIT Open Source** | Freemium / Paid cloud | Open Source (complex Rust/Cython setup) | ₹690–₹1,400+/mo | ₹500–₹3,500+/mo |
 | **Zero-install browser Backtest Lab** | **Yes (<2s, no login)** | Account required | No (local code only) | Paid login required | Paid login required |
 | **2026 India NSE Statutory Costs (STT/Stamp/GST/DP)** | **Built-in (`rates.toml`)** | Custom fee model required | Custom fee model required | Basic brokerage | F&O focused |
-| **Multi-Timeframe Strategies (no 5-condition cap)** | **Yes (Weekly + 200-DMA + Daily)** | Yes (C#/Python) | Yes (Python/Rust) | Capped at 5 conditions | Options legs focused |
+| **Multi-Timeframe Strategies (no 5-condition cap)** | **Yes (Weekly + adaptive SMA + Daily)** | Yes (C#/Python) | Yes (Python/Rust) | Capped at 5 conditions | Options legs focused |
 | **500-Path Monte Carlo Drawdown Cones** | **Built-in interactive fan** | Manual research notebook | Manual scripting | No | Limited |
 | **U.S. + India NSE Dual-Market Paper Desk** | **Yes (INR + USD + DST calendars)** | Yes | Yes | India only | India only |
 | **TradeGate `policy.yaml` Execution Guardrail Export** | **1-click auto-calibrated** | No | No | No | No |
@@ -132,7 +145,7 @@ Eight keyboard-driven views (`1`–`8`, dark/light `T`, compact/expanded `D`, fi
 * **Fail-closed free market data:** Official-first NSE bhavcopy (`sec_bhavdata_full` + UDiFF/legacy archives) adjusted only by price-confirmed splits and dividends, cross-checked against Yahoo/Nasdaq. Ambiguous corporate actions (mergers, demergers, rights, delistings) **freeze only the affected holding** for manual review rather than guessing terms or halting unrelated names.
 * **330+ honest negative research trials:** Across four pre-registered research rounds accounting for statutory Indian/U.S. fees, slippage, taxes, survivorship bias, and trial counts, **zero strategy variants cleared Deflated Sharpe Ratio (DSR) ≥ 0.90**. Rather than hiding negative results or overfitting, the U.S. paper account was simplified to 100% `SPY` and India to `40% NIFTYBEES + 30% low-volatility + 30% SMA200-guarded momentum` ([strategy-mix decision](docs/decisions/2026-11-strategy-mix.md)).
 * **Crash-safe OMS & single latching kill switch:** Deterministic `client_order_id`s, a write-ahead `orders_submitted` barrier (data fetches retry; order submission never auto-retries), same-open sell-credit rollback, SHA-256 hash-chained audit logs, an 8 orders/sec rate limiter (below SEBI's 10/sec retail-algo threshold), and a single latching kill switch that trips automatically at 25% drawdown or on any reconciliation break.
-* **Strictly read-only web console:** FastAPI + vendored offline Apache ECharts 5.6.0 (zero CDNs or external fonts, `default-src 'self'` CSP), `GET`/`HEAD` only (`405` on every mutating method), SQLite opened with `file:...?mode=ro` + `PRAGMA query_only = ON`, and `127.0.0.1`-only binding for `trading_system ui`.
+* **Read-only web console:** FastAPI + vendored offline Apache ECharts 5.6.0 (zero CDNs or external fonts), SQLite opened with `file:...?mode=ro` + `PRAGMA query_only = ON`, and loopback-only binding for `trading_system ui`. Routes use `GET`/`HEAD` except the optional stateless planner at `POST /api/lab/ai/draft`, which cannot write to trading state.
 * **Single-file SQLite portability & zero-maintenance ticks:** No Postgres, Redis, or background daemons to babysit. One idempotent 15-minute tick (`scheduler --once`) drives NSE (`Asia/Kolkata`) and NYSE/Nasdaq (`America/New_York`) via `zoneinfo` DST-aware exchange calendars, plus daily verified backups with SHA-256 manifests.
 
 ---

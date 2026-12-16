@@ -386,7 +386,7 @@ def test_locked_database_degrades_gracefully(env: dict[str, Any], client: Any, m
         holder.close()
 
 
-def test_only_get_is_allowed(client: Any) -> None:
+def test_only_stateless_planner_has_post_route(client: Any) -> None:
     for method in ("POST", "PUT", "PATCH", "DELETE"):
         for path in ("/", "/orders", "/api/orders", "/api/overview"):
             r = client.request(method, path)
@@ -394,7 +394,10 @@ def test_only_get_is_allowed(client: Any) -> None:
     app = client.app
     for route in app.routes:
         methods = getattr(route, "methods", None)
-        if methods:
+        if getattr(route, "path", None) == "/api/lab/ai/draft":
+            assert methods == {"POST"}
+            assert client.post(route.path, json={}).status_code == 503
+        elif methods:
             assert set(methods) <= {"GET", "HEAD"}, route
 
 

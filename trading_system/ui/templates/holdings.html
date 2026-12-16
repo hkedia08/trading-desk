@@ -63,6 +63,12 @@
         <div><span class="kpi-label">Unrealized P&amp;L</span><strong id="holdings-pnl"></strong><span id="holdings-pnl-percent" class="small"></span></div>
       </div>
       <div class="holdings-concentration"><div><h3>Where your value sits</h3><p id="holdings-largest"></p><span class="small muted" id="holdings-allocation-note"></span></div><div id="holdings-allocation" aria-label="Holdings by snapshot value"></div></div>
+      <div class="lab-field pb">
+        <label for="holdings-ticker">Research one public ticker</label>
+        <select id="holdings-ticker"></select>
+        <p class="small">Check the listing and exchange. Only the selected ticker goes to a new Lab tab via a local URL fragment, not your holdings or weights. Run in market mode requests public prices from Yahoo.</p>
+        <button class="btn btn-ghost" type="button" id="holdings-research" disabled>Review in Backtest Lab</button>
+      </div>
     </div>
     <div class="holdings-table-heading"><h3>All holdings</h3><span class="small muted" id="holdings-scroll-hint" hidden>Scroll to explore every column →</span></div>
     <div class="tbl-wrap" id="holdings-table-wrap" tabindex="0" role="region" aria-label="Holdings table">

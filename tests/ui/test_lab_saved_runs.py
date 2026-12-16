@@ -7,7 +7,7 @@ import json
 from datetime import date
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -16,6 +16,11 @@ from trading_system.ui import backtest_lab as lab
 playwright = pytest.importorskip("playwright.sync_api")
 
 KEY = "trading-desk.lab.runs.v1"
+GOAL = "Compare Dual EMA and RSI on AAPL for 2 years against SPY with US zero commission and 5 bps slippage."
+PROPOSAL = {
+    "clear": True, "symbol": "AAPL", "first": "dual_ema", "second": "rsi_reversion",
+    "range": "2y", "benchmark": "SPY", "cost_mode": "us_zero", "slippage_bps": 5,
+}
 
 
 def _snapshot(root: Path) -> dict[str, tuple[int, str]]:
@@ -54,6 +59,278 @@ def page(client: Any):
         yield page
         browser.close()
         assert not errors
+
+
+def setup_planner(page: Any) -> None:
+    page.locator("#research-open").click()
+    page.locator("#research-goal").fill(GOAL)
+    page.evaluate("""proposal => {
+        window.stats = {created: 0, prompts: 0, destroyed: 0};
+        window.reply = JSON.stringify(proposal);
+        Object.defineProperty(window, 'LanguageModel', {configurable: true, value: {
+            availability: async () => window.availability || 'available',
+            create: async ({signal}) => {
+                stats.created++;
+                if (window.delayCreate) await new Promise(resolve => window.finishCreate = resolve);
+                return {
+                    prompt: async (input, options) => {
+                        stats.prompts++;
+                        if (signal !== options.signal || options.responseConstraint.additionalProperties !== false)
+                            throw Error('Invalid prompt options');
+                        if (window.delayPrompt) await new Promise(resolve => window.finishPrompt = resolve);
+                        return window.reply;
+                    },
+                    destroy: () => stats.destroyed++
+                };
+            }
+        }});
+    }""", PROPOSAL)
+
+
+def test_local_goal_to_verified_interactive_report(page: Any) -> None:
+    page.set_viewport_size({"width": 320, "height": 900})
+    page.locator("#lab-offline").check()
+    setup_planner(page)
+    storage = page.evaluate("[{...localStorage}, {...sessionStorage}]")
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    page.locator("#research-draft").press("Enter")
+    playwright.expect(page.locator("#research-feedback")).to_contain_text("Draft applied")
+    assert page.evaluate("stats") == {"created": 1, "prompts": 1, "destroyed": 1}
+    assert not requests and page.locator("#lab-offline").is_checked()
+    playwright.expect(page.locator("#research-preview")).to_contain_text("5 bps")
+    page.locator("#lab-capital").fill("123456")
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_be_visible()
+    assert len(requests) == 2 and all("/api/lab/run?" in url and "offline=1" in url for url in requests)
+    record = json.loads(page.locator("#research-output pre").text_content())
+    assert GOAL not in str(record) and "Compare" not in str(requests)
+    explorer = page.locator(".research-returns")
+    for mode in ("net", "gross", "net"):
+        for i, run in enumerate(record["runs"]):
+            params, metrics = run["params"], run["metrics"]
+            assert params["symbol"] == "AAPL" and params["benchmark"] == "SPY" and params["capital"] == 123456
+            assert params["strategy"] == PROPOSAL[("first", "second")[i]]
+            assert params["cost_mode"] == "us_zero" and params["slippage_bps"] == 5
+            assert f"{abs(metrics['max_drawdown_pct']):.2f}%" in record["explanation"]
+            assert f"{metrics['net_return_pct']:.2f}%" in record["explanation"]
+            assert f"{metrics[mode + '_return_pct']:.2f}%" in explorer.locator("p").nth(i).inner_text()
+            assert explorer.locator("meter").nth(i).evaluate("el => el.value") == metrics["final_equity_" + mode]
+        assert_no_page_overflow(page)
+        explorer.locator("button").press("Enter")
+    assert len(requests) == 2 and page.evaluate("[{...localStorage}, {...sessionStorage}]") == storage
+
+
+def test_indian_draft_requires_run_and_keeps_price_guard(page: Any, market_feed: dict[str, Any]) -> None:
+    setup_planner(page)
+    market_feed["placeholder"] = True
+    proposal = PROPOSAL | {
+        "symbol": "RELIANCE.NS", "first": "bollinger_breakout", "second": "mtf_regime_momentum",
+        "range": "1y", "benchmark": "NONE", "cost_mode": "india_delivery", "slippage_bps": 12.5,
+    }
+    page.evaluate("value => window.reply = value", json.dumps(proposal))
+    page.locator("#research-goal").fill(
+        "Compare Bollinger vs MTF on RELIANCE.NS over 1 year, no benchmark, delivery with 12.5 bps slippage",
+    )
+    page.locator("#research-draft").click()
+    playwright.expect(page.locator("#research-feedback")).to_contain_text("Draft applied")
+    playwright.expect(page.locator("#research-preview")).to_contain_text("No benchmark")
+    assert not page.locator("#lab-offline").is_checked() and not market_feed["calls"]
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("zero-volume")
+    assert market_feed["calls"] == ["RELIANCE.NS"]
+    playwright.expect(page.locator("#research-report")).to_be_hidden()
+
+
+def test_planner_rejects_unsupported_or_unverified_input(page: Any) -> None:
+    setup_planner(page)
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    draft = page.locator("#research-draft")
+    feedback = page.locator("#research-feedback")
+    page.evaluate("window.availability = 'downloadable'")
+    draft.click()
+    playwright.expect(feedback).to_contain_text("No download")
+    assert page.evaluate("stats.created") == 0
+    page.evaluate("window.availability = 'available'")
+    for reply in ["not JSON", *[json.dumps(PROPOSAL | patch) for patch in (
+        {"clear": False}, {"symbol": "MSFT"}, {"offline": True}, {"slippage_bps": 25},
+        {"range": "5y"}, {"benchmark": "NONE"}, {"second": "dual_ema"}, {"cost_mode": "india_delivery"},
+    )]]:
+        page.evaluate("reply => window.reply = reply", reply)
+        draft.click()
+        playwright.expect(feedback).to_contain_text("manual")
+        playwright.expect(page.locator("#lab-symbol")).to_have_value("RELIANCE.NS")
+    page.evaluate("reply => window.reply = reply", json.dumps(PROPOSAL))
+    page.locator("#research-goal").fill(GOAL + " Or MSFT instead?")
+    draft.click()
+    playwright.expect(feedback).to_contain_text("Could not verify")
+    assert not requests and page.evaluate("stats.prompts === stats.destroyed")
+    page.evaluate("delete window.LanguageModel")
+    draft.click()
+    playwright.expect(feedback).to_contain_text("No download")
+    page.locator("#lab-offline").check()
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_be_visible()
+
+
+@pytest.mark.parametrize("client", ["configured_planner"], indirect=True)
+def test_explicit_configured_ai_fallback(page: Any) -> None:
+    page.locator("#research-open").click()
+    page.locator("#lab-offline").check()
+    page.evaluate("Object.defineProperty(window, 'LanguageModel', {value: undefined, configurable: true})")
+    page.locator("#research-goal").fill(GOAL)
+    drafts = []
+    runs = []
+    proposal = PROPOSAL | {"slippage_bps": 50}
+
+    def draft(route: Any) -> None:
+        drafts.append(route.request.post_data_json)
+        route.fulfill(json={"ok": True, "proposal": proposal})
+
+    page.route("**/api/lab/ai/draft", draft)
+    page.on("request", lambda r: runs.append(r.url) if "/api/lab/run?" in r.url else None)
+    page.locator("#research-draft").click()
+    playwright.expect(page.locator("#research-feedback")).to_contain_text("On-device model unavailable")
+    assert not drafts and not runs
+    server_draft = page.locator("#research-server-draft")
+    playwright.expect(server_draft).to_be_visible()
+    playwright.expect(page.locator("#research-server-notice")).to_contain_text("No holdings are sent.")
+    playwright.expect(server_draft).to_have_attribute("aria-describedby", "research-server-notice")
+    server_draft.press("Enter")
+    playwright.expect(page.locator("#research-feedback")).to_contain_text("Could not verify")
+    assert page.locator("#lab-symbol").input_value() == "RELIANCE.NS"
+    proposal = PROPOSAL
+    server_draft.press("Enter")
+    playwright.expect(page.locator("#research-feedback")).to_contain_text("Draft applied")
+    assert drafts == [{"goal": GOAL}] * 2 and not runs
+    assert page.locator("#lab-offline").is_checked() and page.locator("#lab-symbol").input_value() == "AAPL"
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_be_visible()
+    assert len(runs) == 2 and all("offline=1" in url and "goal" not in url for url in runs)
+
+
+def test_planner_requires_exact_slippage_before_applying_any_settings(page: Any) -> None:
+    setup_planner(page)
+    page.locator("#lab-offline").check()
+    page.locator("#lab-capital").fill("123456")
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    def settings() -> Any:
+        return page.evaluate("""() => [
+            ...Array.from(document.querySelectorAll('#lab-form [name], #research-second'),
+                field => [field.id, field.value, field.checked]),
+            document.querySelector('#research-preview').textContent
+        ]""")
+
+    original = settings()
+    for clause in (
+        "over 5 bps slippage", "5 bps fees", "5 bps", "under 5 bps slippage",
+        "slippage over 5 basis points", "5 bps fees and slippage", "5 bps slippage and 10 bps slippage",
+        "5 bps slippage and no slippage", "5 bps slippage or more",
+    ):
+        page.locator("#research-goal").fill(GOAL.replace("5 bps slippage", clause))
+        page.locator("#research-draft").click()
+        playwright.expect(page.locator("#research-feedback")).to_contain_text("Could not verify", timeout=1500)
+        assert settings() == original, clause
+    for clause in ("5 bps slippage", "slippage of 5 basis points"):
+        goal = GOAL.replace("for 2 years", "over 2 years").replace("5 bps slippage", clause)
+        page.locator("#research-goal").fill(goal)
+        page.locator("#research-draft").click()
+        playwright.expect(page.locator("#research-feedback")).to_contain_text("Draft applied")
+        playwright.expect(page.locator("#lab-slippage")).to_have_value("5")
+    assert not requests
+
+
+def test_browser_setup_is_opt_in_and_separate_from_draft(page: Any) -> None:
+    page.set_viewport_size({"width": 320, "height": 900})
+    setup_planner(page)
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    page.evaluate("""() => {
+        const create = LanguageModel.create;
+        LanguageModel.create = async options => {
+            if (!options.monitor) return create(options);
+            window.setupOptions = Object.keys(options).sort();
+            window.setupSignal = options.signal;
+            const monitor = new EventTarget();
+            options.monitor(monitor);
+            monitor.dispatchEvent(Object.assign(new Event('downloadprogress'), {loaded: 0.42}));
+            await new Promise((resolve, reject) => {
+                window.done = resolve;
+                window.fail = () => reject(new DOMException('interrupted', 'AbortError'));
+            });
+            return create(options);
+        };
+    }""")
+    draft, setup = page.locator("#research-draft"), page.locator("#research-setup")
+    feedback, status = page.locator("#research-feedback"), page.locator("#research-setup-status")
+    for state, message in [("downloading", "already downloading"), ("unavailable", "unavailable"),
+                           ("downloadable", "No download")]:
+        page.evaluate("state => window.availability = state", state)
+        draft.click()
+        playwright.expect(feedback).to_contain_text(message)
+        assert setup.is_visible() == (state == "downloadable")
+        assert page.evaluate("!window.setupSignal && !stats.created")
+    playwright.expect(page.locator("#research-setup-notice")).to_contain_text("several GB")
+    assert_no_page_overflow(page)
+    setup.press("Enter")
+    playwright.expect(status).to_contain_text("42%")
+    assert page.evaluate("setupOptions") == ["monitor", "signal"]
+    page.locator("#research-setup-cancel").click()
+    assert page.evaluate("setupSignal.aborted")
+    page.evaluate("done()")
+    page.wait_for_function("stats.destroyed === 1")
+    playwright.expect(status).to_contain_text("cancelled")
+    draft.click()
+    setup.click()
+    playwright.expect(status).to_contain_text("42%")
+    page.evaluate("fail()")
+    playwright.expect(status).to_contain_text("interrupted")
+    draft.click()
+    setup.click()
+    playwright.expect(status).to_contain_text("42%")
+    page.evaluate("window.availability = 'available'; done()")
+    playwright.expect(status).to_contain_text("Model ready")
+    assert page.evaluate("stats") == {"created": 2, "destroyed": 2, "prompts": 0}
+    playwright.expect(page.locator("#lab-symbol")).to_have_value("RELIANCE.NS")
+    draft.click()
+    playwright.expect(feedback).to_contain_text("Draft applied")
+    assert page.evaluate("stats") == {"created": 3, "destroyed": 3, "prompts": 1}
+    assert not requests
+
+
+def test_planner_cancellation_timeout_and_stale_settings(page: Any) -> None:
+    setup_planner(page)
+    draft = page.locator("#research-draft")
+    feedback = page.locator("#research-feedback")
+    page.evaluate("window.delayCreate = true")
+    draft.click()
+    page.wait_for_function("!!window.finishCreate")
+    page.locator("#research-stop").click()
+    page.evaluate("finishCreate()")
+    page.wait_for_function("stats.destroyed === 1 && stats.prompts === 0")
+    page.evaluate("window.delayCreate = false; window.delayPrompt = true")
+    draft.click()
+    page.wait_for_function("stats.prompts === 1")
+    page.locator("#lab-capital").fill("99000")
+    page.evaluate("finishPrompt()")
+    playwright.expect(feedback).to_contain_text("discarded")
+    draft.click()
+    page.wait_for_function("stats.prompts === 2")
+    page.locator("#lab-offline").evaluate("el => el.checked = true")
+    page.evaluate("finishPrompt()")
+    playwright.expect(feedback).to_contain_text("discarded")
+    page.evaluate("""() => {
+        const timer = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) => timer(fn, ms === 15000 ? 80 : ms, ...args);
+    }""")
+    draft.click()
+    playwright.expect(feedback).to_contain_text("timed out")
+    assert page.evaluate("stats.destroyed") == 4
+    playwright.expect(page.locator("#lab-symbol")).to_have_value("RELIANCE.NS")
+    playwright.expect(page.locator("#research-run")).to_be_enabled()
 
 
 def run_and_save(page: Any, strategy: str) -> dict[str, Any]:
@@ -236,34 +513,403 @@ def test_policy_download_and_visible_copy_download_failures(page: Any) -> None:
 
 
 @pytest.fixture
-def market_feed(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
+def market_feed(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Controlled Yahoo transport; runs still exercise decoding, simulation and HTTP error handling."""
-    state = {"available": True}
+    state: dict[str, Any] = {"available": True, "calls": [], "overrides": {}}
     original = lab.fetch_daily_bars
     isolated_cache = lab.MarketDataCache(ttl_s=0)
+    reusable_cache = lab.MarketDataCache()
 
     def fetch(*args: Any, **kwargs: Any) -> lab.SeriesResult:
-        kwargs["cache"] = isolated_cache
+        kwargs["cache"] = reusable_cache if state.get("reuse_cache") else isolated_cache
         return original(*args, **kwargs)
 
     class Response:
         status_code = 200
 
+        def __init__(self, symbol: str, period: str):
+            self.symbol = symbol
+            self.period = period
+
         def json(self) -> dict[str, Any]:
-            frame = lab.generate_offline_series("RELIANCE.NS", "2y", end_day=date(2026, 12, 15))
+            frame = lab.generate_offline_series(self.symbol, self.period, end_day=date(2026, 12, 15))
+            if state.get("rising") == self.symbol:
+                for column in ("open", "high", "low", "close"):
+                    frame[column] = [100 + i / 100 for i in range(len(frame))]
+            if state.get("gap") == self.symbol:
+                frame = frame.drop(frame.index[61 if state.get("placeholder") else 10])
+            if self.symbol == "RELIANCE.NS" and state.get("placeholder"):
+                for column in ("open", "high", "low", "close"):
+                    frame[column] = [*range(100, 161), 160, *([176] * (len(frame) - 62))]
+                frame["volume"] = 100
+                frame.loc[frame.index[61], "volume"] = 0
+            if self.symbol == "^NSEI":
+                frame["volume"] = 0  # An index can lack volume without repeating stale OHLC.
+            exchange, currency = {
+                "SHOP.TO": ("TOR", "CAD"), "AAPL": ("NMS", "USD"), "SPY": ("PCX", "USD"),
+            }.get(self.symbol, ("NSI", "INR"))
+            meta = {"symbol": self.symbol, "exchangeName": exchange, "currency": currency}
+            meta.update(state["overrides"].get(self.symbol, {}))
+            if state.get("intraday"):
+                start = int(frame.index[-1].timestamp())
+                meta.update(currentTradingPeriod={"regular": {"start": start, "end": start + 3600}},
+                            regularMarketTime=start + 60)
             return {"chart": {"result": [{
+                "meta": meta,
                 "timestamp": [int(day.timestamp()) for day in frame.index],
                 "indicators": {"quote": [frame.to_dict(orient="list")]},
             }]}}
 
-    def get(*args: Any, **kwargs: Any) -> Response:
+    def get(url: str, **kwargs: Any) -> Response:
+        symbol = unquote(urlsplit(url).path.split("/")[-1])
+        state["calls"].append(symbol)
         if not state["available"]:
             raise lab.requests.ConnectionError("controlled feed outage")
-        return Response()
+        return Response(symbol, kwargs["params"]["range"])
 
     monkeypatch.setattr(lab, "fetch_daily_bars", fetch)
     monkeypatch.setattr(lab.requests, "get", get)
     return state
+
+
+@pytest.mark.parametrize("offline", [True, False])
+def test_research_restore_and_review_before_requests(page: Any, market_feed: dict[str, Any], offline: bool) -> None:
+    page.locator("#lab-offline").set_checked(offline)
+    page.locator("#lab-symbol").fill("TCS.NS")
+    page.locator("#lab-capital").fill("75000")
+    page.locator("#lab-submit-btn").click()
+    page.locator("#lab-save-btn").click()
+    page.locator("#lab-offline").set_checked(not offline)
+    page.locator("#lab-symbol").fill("INFY.NS")
+    page.locator("#lab-capital").fill("80000")
+    queries = []
+    page.on("request", lambda r: queries.append(parse_qs(urlsplit(r.url).query)) if "/api/lab/run?" in r.url else None)
+    market_feed["calls"].clear()
+    page.locator("#lab-saved-list button").first.click()
+    page.locator("#research-open").click()
+    preview = page.locator("#research-preview")
+    for text in ("Synthetic" if offline else "Yahoo", "TCS.NS", "75000"):
+        playwright.expect(preview).to_contain_text(text, timeout=1000)
+    page.locator("#lab-capital").evaluate("el => el.value = '90000'")
+    page.locator("#research-run").click()
+    playwright.expect(preview).to_contain_text("90000")
+    assert not queries and not market_feed["calls"]
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("2 of 2 complete")
+    assert len(queries) == 2
+    assert all(("offline" in q) == offline and q["capital"] == ["90000"] and q["symbol"] == ["TCS.NS"]
+               for q in queries)
+    assert sorted(market_feed["calls"]) == ([] if offline else sorted(["TCS.NS", "^NSEI"] * 2))
+
+
+def test_research_warmup_and_single_result_separation(page: Any) -> None:
+    saved = run_and_save(page, "rsi_reversion")["result"]
+    page.locator("#lab-symbol").fill("TCS.NS")
+    page.locator("#lab-range").select_option("1y")
+    page.locator("#lab-adv-details summary").click()
+    page.locator("#lab-slow").fill("300")
+    page.locator("#research-open").click()
+    for strategy in ("mtf_regime_momentum", "rsi_reversion"):
+        page.locator("#lab-strategy").select_option(strategy)
+        page.locator("#research-run").click()
+        playwright.expect(page.locator("#research-status")).to_contain_text("302 sessions", timeout=2000)
+        playwright.expect(page.locator("#research-report")).to_be_hidden()
+    page.locator("#lab-strategy").select_option("mtf_regime_momentum")
+    page.locator("#lab-slow").fill("250")
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("2 of 2 complete")
+    with page.expect_download() as download:
+        page.locator("#research-download").click()
+    runs = json.loads(download.value.path().read_text(encoding="utf-8"))["runs"]
+    assert runs[0]["params"]["symbol"] == "TCS.NS"
+    assert "SMA(84)" in runs[0]["strategy"]["rule"] and "200-DMA" not in download.value.path().read_text("utf-8")
+    page.locator("#lab-save-btn").click()
+    assert page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs[0].result") == saved
+    with page.expect_download() as policy:
+        page.locator("#tg-download-btn").click()
+    assert policy.value.path().read_text("utf-8") == saved["tradegate_policy"]["yaml"]
+
+
+def test_research_no_signal_after_valid_warmup(page: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = lab.generate_offline_series
+
+    def flat(symbol: str, period: str) -> Any:
+        frame = original(symbol, period)
+        frame[["open", "high", "low", "close"]] = 100.0
+        return frame
+
+    monkeypatch.setattr(lab, "generate_offline_series", flat)
+    page.locator("#lab-offline").check()
+    page.locator("#lab-range").select_option("1y")
+    page.locator("#lab-adv-details summary").click()
+    page.locator("#lab-slow").fill("300")
+    page.locator("#lab-strategy").select_option("rsi_reversion")
+    page.locator("#research-open").click()
+    page.locator("#research-second").select_option("bollinger_breakout")
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_contain_text("Net returns tied")
+    record = json.loads(page.locator("#research-output pre").text_content())
+    assert [run["metrics"]["trade_count"] for run in record["runs"]] == [0, 0]
+    assert record["summary"].count("no eligible next-open buy signals") == 2
+
+
+def test_research_unaffordable_buys_are_not_a_tie(page: Any, market_feed: dict[str, Any]) -> None:
+    market_feed["rising"] = "AAPL"
+    page.locator("#lab-symbol").fill("AAPL")
+    page.locator("#lab-cost-mode").select_option("us_zero")
+    page.locator("#lab-capital").fill("100000")
+    page.locator("#lab-slippage").fill("200")
+    page.locator("#lab-adv-details summary").click()
+    page.locator("#lab-pos-size").fill("100")
+    page.locator("#research-open").click()
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_contain_text("no buys could execute")
+    with page.expect_download() as download:
+        page.locator("#research-download").click()
+    record = json.loads(download.value.path().read_text("utf-8"))
+    assert "Not ranked" in record["summary"] and "tied" not in record["summary"]
+    for run in record["runs"]:
+        entries = run["entries"]
+        assert entries["unaffordable"] == entries["attempted"] > 0
+        assert entries["filled"] == 0 and run["metrics"]["final_equity_net"] == 100000
+    page.locator("#lab-pos-size").fill("90")
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-report")).to_contain_text("1 of 1 buys filled")
+    for run in json.loads(page.locator("#research-output pre").text_content())["runs"]:
+        assert run["entries"]["filled"] == 1 and run["metrics"]["trade_count"] == 0
+
+
+def test_research_rejects_corrupt_results(page: Any) -> None:
+    page.locator("#lab-offline").check()
+    page.locator("#research-open").click()
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            const data = await (await original(...args)).json();
+            if (data.strategy.id === 'dual_ema') {
+                for (const [key, value] of Object.entries(window.patch)) {
+                    if (value === null) delete data[window.section][key];
+                    else data[window.section][key] = value;
+                }
+            }
+            return Response.json(data);
+        };
+    }""")
+    for section, patch in [
+        ("metrics", {"statutory_fees_total": None}), ("cost_model", {"id": "none"}),
+        ("metrics", {"excess_return_pct": 999}), ("cost_model", {"slippage_bps": 199}),
+        ("metrics", {"path_effect_amount": 999}), ("metrics", {"sharpe": None}),
+        ("metrics", {"max_drawdown_pct": -99}), ("params", {"market": "US"}),
+    ]:
+        page.evaluate("([section, patch]) => Object.assign(window, {section, patch})", [section, patch])
+        page.locator("#research-run").click()
+        playwright.expect(page.locator("#research-status")).to_contain_text("1 of 2 verified", timeout=2000)
+        playwright.expect(page.locator("#research-download")).to_be_hidden()
+
+
+def test_research_market_evidence(page: Any, market_feed: dict[str, Any]) -> None:
+    page.locator("#research-open").click()
+    page.locator("#lab-cost-mode").select_option("us_zero")
+    for ticker, overrides, gap in [
+        ("SHOP.TO", {}, None), ("AAPL", {"AAPL": {"symbol": "MSFT"}}, None),
+        ("AAPL", {"SPY": {"currency": "CAD"}}, None), ("AAPL", {"SPY": {"symbol": "QQQ"}}, None),
+        ("AAPL", {"AAPL": {"exchangeName": None}}, None), ("AAPL", {"SPY": {"exchangeName": "TOR"}}, None),
+        ("AAPL", {}, "SPY"),
+    ]:
+        market_feed.update(overrides=overrides, gap=gap)
+        page.locator("#lab-symbol").fill(ticker)
+        page.locator("#research-run").click()
+        playwright.expect(page.locator("#research-status")).to_contain_text("0 of 2 verified", timeout=2000)
+        playwright.expect(page.locator("#research-report")).to_be_hidden()
+    market_feed.update(gap=None)
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("2 of 2 complete")
+
+
+@pytest.mark.parametrize("width,offline", [(320, True), (1440, False)])
+def test_research_plan_report_and_download(
+    page: Any, market_feed: dict[str, Any], env: dict[str, Any], width: int, offline: bool,
+) -> None:
+    before = _snapshot(env["root"])
+    market_feed["reuse_cache"] = True
+    page.set_viewport_size({"width": width, "height": 900})
+    page.locator("#research-open").click()
+    playwright.expect(page.locator("#research-server-panel")).to_have_count(0)
+    page.locator("#lab-capital").fill("250000")
+    page.locator("#lab-offline").set_checked(offline)
+    page.locator("#research-second").select_option("rsi_reversion")
+    playwright.expect(page.locator("#research-preview")).to_contain_text("250000")
+    assert_no_page_overflow(page)
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("2 of 2 complete")
+    report = page.locator("#research-report")
+    playwright.expect(report).to_contain_text("Synthetic sample" if offline else "Yahoo daily prices")
+    playwright.expect(report).to_contain_text("Max drawdown")
+    benchmark_labels = (
+        "Synthetic Preview / Synthetic Preview" if offline else "Live Market Data / Live Market Data · 15m Cache"
+    )
+    playwright.expect(report.get_by_text("Benchmark sources:", exact=False)).to_contain_text(
+        f"Benchmark sources: {benchmark_labels}.",
+    )
+    report.locator("summary").click()
+    assert_no_page_overflow(page)
+    with page.expect_download() as download:
+        page.locator("#research-download").click()
+    a, b = json.loads(download.value.path().read_text(encoding="utf-8"))["runs"]
+    assert a["params"]["strategy"] != b["params"]["strategy"] == "rsi_reversion"
+    assert a["params"] | {"strategy": "rsi_reversion"} == b["params"]
+    assert a["params"]["capital"] == 250000 and a["params"]["benchmark"] == "^NSEI"
+    for key in ("data_fingerprint", "benchmark_fingerprint", "start_date", "end_date"):
+        assert a[key] and a[key] == b[key]
+    assert a["metrics"]["benchmark_return_pct"] == b["metrics"]["benchmark_return_pct"]
+    assert a["data_fingerprint"] != a["benchmark_fingerprint"]
+    assert a["cost_model"]["id"] == "india_delivery" and a["cost_model"]["slippage_bps"] == 15
+    assert a["benchmark_covers_sessions"] is True and a["market"] == "IN"
+    assert (a["benchmark_source"], b["benchmark_source"]) == (
+        ("offline_fallback", "offline_fallback") if offline else ("live_yahoo", "cached_yahoo")
+    )
+    if not offline:
+        assert a["instrument"]["exchange"] == "NSI" and a["benchmark_instrument"]["symbol"] == "^NSEI"
+    assert page.evaluate("localStorage.getItem('trading-desk.lab.runs.v1')") is None
+    assert _snapshot(env["root"]) == before
+
+
+def test_research_cancel_partial_failure_and_retry(page: Any) -> None:
+    page.locator("#research-open").click()
+    page.locator("#lab-offline").check()
+    run, status = page.locator("#research-run"), page.locator("#research-status")
+    page.locator("#research-second").select_option("mtf_regime_momentum")
+    run.click()
+    playwright.expect(status).to_contain_text("two different")
+    page.locator("#research-second").select_option("dual_ema")
+    page.route("**/api/lab/run?*", lambda route: None)
+    run.click()
+    playwright.expect(status).to_contain_text("Running 1 of 2")
+    page.locator("#research-cancel").click()
+    playwright.expect(status).to_contain_text("Cancelled")
+    page.unroute("**/api/lab/run?*")
+    pattern = "**/api/lab/run?*strategy=dual_ema*"
+    page.route(pattern, lambda route: route.fulfill(status=503, json={"error": "Feed unavailable"}))
+    run.click()
+    playwright.expect(status).to_contain_text("Feed unavailable 1 of 2 verified")
+    playwright.expect(page.locator("#research-report")).to_be_hidden()
+    page.unroute(pattern)
+    run.click()
+    playwright.expect(status).to_contain_text("2 of 2 complete")
+    page.evaluate("""() => {
+        const fetchRun = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await fetchRun(...args);
+            const result = await response.json();
+            if (result.strategy.id === 'dual_ema') result.benchmark_fingerprint = 'a'.repeat(64);
+            return Response.json(result);
+        };
+    }""")
+    run.click()
+    playwright.expect(status).to_contain_text("Not like-for-like: benchmark_fingerprint")
+    playwright.expect(page.locator("#research-report")).to_be_hidden()
+
+
+@pytest.mark.parametrize("benchmark,gap", [("AUTO", False), ("AUTO", True), ("NONE", False)])
+def test_research_rejects_post_warmup_placeholder_before_simulation(
+    page: Any, client: Any, market_feed: dict[str, Any], monkeypatch: pytest.MonkeyPatch, benchmark: str, gap: bool,
+) -> None:
+    market_feed.update(placeholder=True, gap="^NSEI" if gap else None)
+    day = lab.generate_offline_series("RELIANCE.NS", "2y", end_day=date(2026, 12, 15)).index[61].date()
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("A bad ticker must not reach strategy simulation")
+
+    monkeypatch.setattr(lab, "compute_target_weights", forbidden)
+    response = client.get("/api/lab/run", params={
+        "symbol": "RELIANCE.NS", "strategy": "dual_ema", "fast_window": 20, "slow_window": 60,
+        "stop_loss_pct": 0, "take_profit_pct": 0, "position_size_pct": 95,
+        "cost_mode": "india_delivery", "benchmark": benchmark,
+    })
+    assert response.status_code == 400
+    error = response.json()
+    assert not error["ok"] and set(error) == {"ok", "error"} and day.isoformat() in error["error"]
+
+    page.locator("#lab-adv-details summary").click()
+    page.locator("#lab-bench").select_option(benchmark)
+    page.locator("#lab-strategy").select_option("dual_ema")
+    page.locator("[name=stop_loss_pct]").fill("0")
+    page.locator("[name=take_profit_pct]").fill("0")
+    page.locator("#research-open").click()
+    page.locator("#research-second").select_option("rsi_reversion")
+    page.locator("#research-run").click()
+    status = page.locator("#research-status")
+    playwright.expect(status).to_contain_text(day.isoformat())
+    playwright.expect(status).to_contain_text("0 of 2 verified")
+    for selector in ("#research-report", "#research-download", "#research-no-benchmark"):
+        playwright.expect(page.locator(selector)).to_be_hidden()
+
+
+def test_research_explicit_recovery_preserves_all_rows(page: Any, market_feed: dict[str, Any]) -> None:
+    market_feed["gap"] = "^NSEI"
+    day = lab.generate_offline_series("^NSEI", "2y", end_day=date(2026, 12, 15)).index[10].date()
+    page.locator("#research-open").click()
+    run = page.locator("#research-run")
+    run.click()
+    playwright.expect(page.locator("#research-no-benchmark")).to_be_visible()
+    playwright.expect(page.locator("#research-status")).to_contain_text(day.isoformat())
+    playwright.expect(page.locator("#research-report")).to_be_hidden()
+    assert sorted(market_feed["calls"]) == ["RELIANCE.NS", "^NSEI"]
+    market_feed["calls"].clear()
+    page.locator("#research-no-benchmark").click()
+    playwright.expect(page.locator("#research-preview")).to_contain_text("No benchmark")
+    page.locator("#lab-bench").evaluate("el => el.value = 'AUTO'")
+    run.click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("Settings changed")
+    assert not market_feed["calls"]
+    page.locator("#lab-bench").select_option("NONE", force=True)
+    run.click()
+    playwright.expect(page.locator("#research-report")).to_contain_text("No benchmark")
+    assert market_feed["calls"] == ["RELIANCE.NS"] * 2
+    assert "Net minus benchmark" not in page.locator("#research-output table").inner_text()
+    with page.expect_download() as dl:
+        page.locator("#research-download").click()
+    report = json.loads(dl.value.path().read_text("utf-8"))
+    assert "No benchmark" in report["summary"] and "^NSEI" not in str(report)
+    for result in report["runs"]:
+        assert result["params"]["benchmark"] == "NONE" and result["sessions"] == 504
+        assert result["flat_zero_volume_dates"] == []
+        for key in ("benchmark", "benchmark_source", "benchmark_instrument", "benchmark_fingerprint",
+                    "benchmark_covers_sessions", "benchmark_missing_dates"):
+            assert result[key] is None
+        assert result["metrics"]["benchmark_return_pct"] is result["metrics"]["excess_return_pct"] is None
+    market_feed.update(gap=None, intraday=True)
+    page.locator("#lab-bench").select_option("AUTO", force=True)
+    run.click()
+    playwright.expect(page.locator("#research-report")).to_contain_text("Provisional benchmark prices")
+    for result in json.loads(page.locator("#research-output pre").text_content())["runs"]:
+        assert result["benchmark_covers_sessions"] and result["benchmark_missing_dates"] == []
+        assert result["provisional_date"] == result["benchmark_provisional_date"] == result["end_date"]
+    market_feed["calls"].clear()
+    page.locator("#lab-capital").evaluate("el => el.value = '0'")
+    run.click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("Correct the highlighted settings")
+    for selector in ("#research-report", "#research-download", "#research-no-benchmark"):
+        playwright.expect(page.locator(selector)).to_be_hidden()
+    playwright.expect(page.locator("#research-output")).to_be_empty()
+    assert not market_feed["calls"]
+
+
+def test_research_rejects_incomplete_benchmark(page: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = lab.fetch_daily_bars
+
+    def fetch(symbol: str, *args: Any, **kwargs: Any) -> lab.SeriesResult:
+        result = original(symbol, *args, **kwargs)
+        if symbol == "^NSEI":
+            return lab.SeriesResult(symbol, result.frame.iloc[1:], result.source, result.badge)
+        return result
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", fetch)
+    page.locator("#research-open").click()
+    page.locator("#lab-offline").check()
+    page.locator("#research-run").click()
+    playwright.expect(page.locator("#research-status")).to_contain_text("benchmark covering every session")
+    playwright.expect(page.locator("#research-report")).to_be_hidden()
 
 
 @pytest.mark.parametrize("viewport", [

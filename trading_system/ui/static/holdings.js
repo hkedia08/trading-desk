@@ -16,6 +16,8 @@
     el("results").hidden = true; el("empty").hidden = false; el("export").disabled = true;
     el("rows").replaceChildren();
     el("allocation").replaceChildren();
+    el("ticker").replaceChildren();
+    el("research").disabled = true;
     el("scroll-hint").hidden = true;
     ["invested", "value", "pnl", "pnl-percent", "largest", "provenance", "export-guidance", "allocation-note"].forEach(function (id) { el(id).textContent = ""; });
     error("");
@@ -122,7 +124,14 @@
         item.append(label, meter); el("allocation").appendChild(item);
       });
       var fragment = document.createDocumentFragment();
+      var choices = new Set();
+      el("ticker").add(new Option("Choose a public listing", ""));
       snapshot.holdings.forEach(function (h) {
+        var tickers = cur === "INR" && !/\.(NS|BO)$/.test(h.symbol) ? [h.symbol + ".NS", h.symbol + ".BO"] : [h.symbol];
+        tickers.forEach(function (ticker) {
+          if (/^[A-Z0-9][A-Z0-9-]*(\.(NS|BO))?$/.test(ticker) && ticker.length <= 20 &&
+              (cur === "INR") === /\.(NS|BO)$/.test(ticker)) choices.add(ticker);
+        });
         var row = document.createElement("tr");
         [h.symbol, h.quantity, h.average_price, h.last_price, csv.money(h.invested, cur), csv.money(h.value, cur),
           csv.money(h.pnl, cur), h.weight.toFixed(2) + "%"].forEach(function (text, i) {
@@ -131,6 +140,7 @@
         });
         fragment.appendChild(row);
       });
+      choices.forEach(function (ticker) { el("ticker").add(new Option(ticker, ticker)); });
       el("rows").appendChild(fragment);
       el("empty").hidden = true; el("results").hidden = false; el("export").disabled = false;
       updateTableHint();
@@ -139,6 +149,10 @@
       el("results").scrollIntoView({ behavior: "auto", block: "start" });
     } catch (e) { snapshot = null; error(e.message); }
   });
+  el("ticker").onchange = function () { el("research").disabled = !el("ticker").value; };
+  el("research").onclick = function () {
+    if (snapshot && el("ticker").value) window.open("/lab#research=" + encodeURIComponent(el("ticker").value), "_blank", "noopener,noreferrer");
+  };
   el("export").addEventListener("click", function () {
     if (!snapshot) return;
     try {

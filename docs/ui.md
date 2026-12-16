@@ -19,8 +19,9 @@ not available is shown as "—". P&L direction is never shown by colour alone: v
 
 > **It cannot trade.** The dashboard only reads files. SQLite databases are opened with
 > `file:…?mode=ro` URIs plus `PRAGMA query_only = ON` and a short busy timeout (a WAL database with no
-> active writer is opened `immutable=1`, so no `-wal`/`-shm` files are ever created); there are no write
-> routes (anything but GET/HEAD returns 405); it binds `127.0.0.1` only (with a Host-header check and
+> active writer is opened `immutable=1`, so no `-wal`/`-shm` files are ever created). Only the optional,
+> stateless `POST /api/lab/ai/draft` route accepts a method other than GET/HEAD.
+> The dashboard binds `127.0.0.1` only (with a Host-header check and
 > a strict Content-Security-Policy). It never places, cancels or modifies orders and never changes the
 > kill switch — use the CLI for that (`python -m trading_system kill-switch on|off --reason "…"`).
 > Tests enforce all of this (`tests/ui/test_ui_dashboard.py`).
@@ -205,6 +206,87 @@ the gap to buying and holding the benchmark in percentage points, and the larges
 earlier peak. The source and covered dates are explicit; the buy-and-hold benchmark excludes
 transaction costs. Results are hypothetical, not forecasts or future loss limits.
 
+**Compare two strategies** opens an editable research plan. Edit the Lab form for the first strategy and shared inputs, then choose a second
+strategy and **Run comparison**. Auto uses ^NSEI or SPY. Choose a cost model and benchmark
+in the ticker's market. Both read-only requests must return matching price fingerprints,
+dates, engine, rates and assumptions. A selected benchmark must cover every ticker date.
+Live ticker rows that repeat the prior close with flat OHLC and zero volume block
+simulation. The Lab lists the exact dates; choose a lookback or ticker with valid prices,
+or explicitly use synthetic Offline mode. No prices are filled in or rows dropped.
+If the ticker is clean but benchmark prices are missing, the assistant lists the dates
+and withholds the comparison. **Review
+plan without benchmark** sets the existing Benchmark control to None without making a
+request. Review **No benchmark**, then explicitly run both strategies again. This retains
+all ticker rows and makes no benchmark or excess-return claim. The report and JSON flag
+provisional last rows when Yahoo reports a quote during the regular session.
+For Yahoo data, both symbols must match the response metadata and have a recognized
+Indian exchange with INR or US exchange with USD. Missing or unsupported evidence stops
+the run; no currency conversion is assumed. Opening a saved run restores the preview.
+If inputs change without refreshing it, review the updated plan before retrying.
+
+**Draft on device** is optional. Example: “Compare Dual EMA and RSI on AAPL for 2 years
+against SPY with US zero commission and 5 bps slippage.” Use two names (Dual EMA, RSI,
+MTF, Bollinger or Vol-Target), `on TICKER`, a 1, 2 or 5 year period, `against` a listed
+benchmark or `no benchmark`, delivery, intraday or US zero commission, and exact slippage
+from 0–200 bps (for example, `5 bps slippage`). A fee amount or inequality is not a slippage setting.
+Use `.NS` or `.BO` for Indian listings. Verify the editable settings, especially capital,
+risk controls and source, which drafting never changes. Only **Run comparison** starts the pair.
+
+Drafting requires an already available browser `LanguageModel` Prompt API. Each click
+allows one local structured prompt (360 characters of English input, 15-second timeout).
+Draft on device never initiates a download or uses a remote model. If the browser reports
+`downloadable`, **Set up on-device AI** is a separate opt-in. This may use several GB
+of data and disk space; skip it to keep working manually. Only this button requests
+browser setup, with progress when provided. Cancel aborts the app's request, not
+necessarily a shared browser download. For an existing download, check again later.
+Setup never prompts the model or runs a simulation. Once ready, choose Draft separately.
+Cancel a draft or edit inputs to discard a pending proposal.
+Ambiguous, unsupported or unverified settings leave the manual controls intact. On-device
+goals are not sent to the server, price provider or export. The model never
+receives the portfolio or computes performance. Toggle gross/net in the report to compare
+ending equity on a common scale without fetching prices again. Drawdown describes past
+loss from a peak, not a bound on future risk.
+
+**Configured AI** is a separate, optional cross-browser action. To enable it, set
+`TRADING_DESK_AI_BASE_URL` to an OpenAI-compatible API base (for example
+`http://127.0.0.1:8000/v1`), `TRADING_DESK_AI_MODEL` to its model identifier, and
+`TRADING_DESK_AI_API_KEY` in the server environment, then restart the Lab. Keep the key
+out of source and browser configuration. Plain HTTP is allowed only on loopback; HTTPS
+providers must resolve to public addresses or be loopback. Redirects are not followed.
+`GET /api/lab/ai/status` reports whether it is configured without contacting the provider.
+Only clicking **Draft with configured AI** posts the goal to `POST /api/lab/ai/draft`.
+The Lab neither stores nor logs the goal. It rejects ambiguous goals before sending only
+the grounded plan fields, including the public ticker, to the provider. The model must
+return exactly those fields; it cannot change the source, risk settings or numbers or run
+a simulation. This path has a 15-second deadline, bounded responses and five attempts
+per minute per client IP per server process. Use manual controls if unavailable.
+Enable only on a trusted or access-controlled deployment: access to the page grants
+access to this endpoint's provider requests, which may incur provider costs.
+
+After CSV review, select one public ticker beside concentration insights and **Review in
+Backtest Lab**. Check the exchange yourself; suggested `.NS` and `.BO` listings are not
+verified. A new tab receives only the selected symbol via a URL fragment, removed on
+load. No CSV rows, weights, dates, prices or account values are passed. Market-mode Run
+uses the displayed public symbol and optional benchmark for the usual Yahoo lookup.
+
+Each strategy needs enough sessions for its first eligible close and the next open:
+slow window + 2 for Dual EMA and volatility targeting, max(60, slow window) + 2 for
+multi-timeframe momentum, RSI period + 2 for reversion and fast window + 2 for Bollinger.
+The multi-timeframe SMA spans one third of the available sessions, rounded down and
+bounded to 60–200. The report and JSON count next-open buy attempts while flat, including
+retries, fills, orders exceeding cash after costs and quantities rounded to zero. No attempts
+means no eligible entry; a filled buy can still be open with no completed trades. If every
+attempt fails for either strategy, the report warns instead of ranking. The assistant checks return,
+cost and risk figures and won't rank partial or incompatible results. Cancel stops waiting and prevents
+the next request; an in-flight server simulation may finish. Retry runs both again.
+
+The report is separate from single-run saves and disappears on reload. **Download research
+JSON** retains the resolved parameters, rules, applied cost model, metrics, benchmark
+coverage, instrument metadata (null for synthetic data) and source fingerprints locally, not
+raw price history or imported holdings. Reuse the parameters with the same source mode
+(`offline=1` for synthetic samples); rolling dates or revised prices may change results.
+Compare fingerprints before treating a rerun as a reproduction.
+
 Market-data requests **never silently fall back to generated prices**, including when only the
 benchmark is unavailable. The API returns HTTP 503 with `code: market_data_unavailable`; no
 completed run is counted. Use **Retry market data**, check the ticker, or explicitly choose
@@ -238,7 +320,8 @@ preserves snapshots; clearing site data or ending a private-browsing session may
 The limit is 20 snapshots with no automatic eviction; actual capacity depends on browser quota.
 Quota/permission errors are shown without claiming success. Corrupt or unsupported saved data
 is left untouched and reported, not silently reset. Remove deletes only the selected browser
-snapshot after confirmation. The server remains GET/HEAD-only and the paper ledger stays read-only.
+snapshot after confirmation. The paper ledger stays read-only. The optional stateless
+planner is the only POST route and does not receive holdings.
 Snapshots contain aggregate metrics over the full period; the displayed simulated trade log
 retains the engine's existing last-100-completed-trades limit. They are result archives, not raw
 market-data archives or a guarantee of reproducing a later market-data fetch.
@@ -301,6 +384,6 @@ display constants), `market_data.py` (market-data, coverage, review-queue and se
 `broker_views.py` (OMS, broker, risk and account KPI builders), `production.py` (`Production` façade
 and system/calendar/ops accessors), `research.py` (research-repository view models), `pages.py` (per-page data), `cache.py`
 (in-memory fingerprint/TTL cache), `app.py` (FastAPI,
-GET-only, security headers), `server.py` (loopback-only launcher), `templates/` (Jinja2),
+read-only pages and optional planner, security headers), `server.py` (loopback-only launcher), `templates/` (Jinja2),
 `static/` (CSS, JS, vendored ECharts). The older static `report` dashboard and the optional Streamlit
 view remain available ([ops.md](ops.md#dashboard)).

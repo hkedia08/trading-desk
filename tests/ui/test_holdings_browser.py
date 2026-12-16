@@ -88,6 +88,43 @@ def test_customer_workspace_layout_keyboard_focus_and_progressive_disclosure(hol
     playwright.expect(page.locator("#holdings-pnl-percent")).to_have_text("")
 
 
+def test_public_research_handoff_requires_run(holdings_page: Any, client: Any) -> None:
+    page, requests = holdings_page
+    load_file(page, CANONICAL)
+    page.locator("#holdings-review").click()
+    before = list(requests)
+    page.locator("#holdings-ticker").select_option("TCS.NS")
+    assert requests == before
+    lab_requests = []
+
+    def serve(route: Any) -> None:
+        request = route.request
+        assert request.method == "GET" and not request.post_data
+        url = urlsplit(request.url)
+        assert url.netloc == "127.0.0.1"
+        lab_requests.append(request.url)
+        response = client.get(url.path + ("?" + url.query if url.query else ""))
+        route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
+
+    page.context.route("**/*", serve)
+    with page.context.expect_page() as popup:
+        page.locator("#holdings-research").press("Enter")
+    lab = popup.value
+    playwright.expect(lab.locator("#research-feedback")).to_contain_text("Public ticker: TCS.NS")
+    assert lab.url == "http://127.0.0.1/lab"
+    assert all("TCS" not in url and "/api/lab/run" not in url for url in lab_requests)
+    assert lab.evaluate("window.opener === null && sessionStorage.length === 0")
+    assert lab.evaluate("({...localStorage})") == {"ts-paused": "0"}
+    lab.locator("#lab-offline").check()
+    lab.locator("#research-run").click()
+    playwright.expect(lab.locator("#research-report")).to_be_visible()
+    assert sum("symbol=TCS.NS" in url for url in lab_requests) == 2
+    for private in ("RELIANCE", "110.2", "100.1", "2026-01-02", "private-generated"):
+        assert private not in str(lab_requests)
+    page.locator("#holdings-clear").click()
+    playwright.expect(page.locator("#holdings-ticker option")).to_have_count(0)
+
+
 def test_local_drop_has_same_validation_and_no_network_or_persistence(holdings_page: Any) -> None:
     page, requests = holdings_page
     initial_requests = list(requests)
