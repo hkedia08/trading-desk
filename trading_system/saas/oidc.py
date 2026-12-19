@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from authlib.integrations.httpx_client import OAuth2Client
@@ -21,10 +21,13 @@ from joserfc.jwk import KeySet
 
 from .config import SaasConfig, _is_loopback
 
-try:  # the same HTTP client library Authlib's integration uses (httpx2, falling back to httpx)
-    import httpx2 as http
-except ImportError:  # pragma: no cover - depends on the installed client library
-    import httpx as http  # type: ignore[no-redef]
+if TYPE_CHECKING:  # type-check against httpx so mypy agrees whether or not httpx2 is installed
+    import httpx as http
+else:  # the same HTTP client library Authlib's integration uses (httpx2, falling back to httpx)
+    try:
+        import httpx2 as http
+    except ImportError:  # pragma: no cover - depends on the installed client library
+        import httpx as http
 
 CACHE_S = 3600
 ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"]
