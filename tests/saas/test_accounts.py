@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from starlette.testclient import TestClient
 
 from trading_system.saas import research
-from trading_system.saas.store import Store
+from trading_system.saas.store import SCHEMA_VERSION, Store
 from trading_system.ui import backtest_lab as lab
 from trading_system.ui.app import create_app
 
@@ -228,7 +228,7 @@ def test_concurrent_startups_migrate_once(tmp_path: Path) -> None:
         t.start()
     for t in threads:
         t.join(timeout=60)
-    assert results == [2, 2, 2, 2]
+    assert results == [SCHEMA_VERSION] * 4
 
 
 def test_tampered_signature_and_unknown_state_are_rejected(desk: Desk) -> None:
