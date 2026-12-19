@@ -7,9 +7,19 @@
 [![Live App](https://img.shields.io/badge/live%20app-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io)
 [![Watch 54s Launch Demo](https://img.shields.io/badge/YouTube-54s%20Launch%20Demo-ff0000.svg)](https://youtu.be/iwLtKjIcMr8)
 
-**Trading Desk** (`trading_system`) helps you review **your actual cash-equity holdings**, read-only. The home page reads a broker holdings CSV entirely in your browser: invested cost, snapshot value, unrealized P&L, weights and largest exposure, with a local canonical CSV download for TradeGate. No upload, credentials, holdings persistence, live-price claims or orders.
+**Trading Desk** (`trading_system`) combines a **zero-login, 100% browser-local holdings CSV analyzer** (`/`), an **interactive Backtest Lab** (`/lab`), and an optional standalone **Research Workspace** (`/workspace`). The home page reads a broker holdings CSV entirely in your browser: invested cost, snapshot value, unrealized P&L, weights and largest exposure, with a local canonical CSV download for TradeGate. No upload, credentials, holdings persistence, live-price claims or orders.
 
-Optional tools stay separate: `/lab` runs hypothetical backtests, `/research` reads research ledgers, and `/paper` shows the server's simulated portfolio, **not your imported holdings**. The execution engine remains strictly paper-only; no live broker is wired (`LIVE` is disabled at configuration, risk and factory layers). Nothing here is investment, tax or legal advice — see [Disclaimer](#disclaimer).
+### Optional Research Workspace (`/workspace`)
+
+Alongside anonymous local use, hosted deployments can enable Trading Desk's standalone SaaS Research Workspace (see [`docs/accounts.md`](docs/accounts.md)):
+
+* **Standalone OIDC sign-in & dedicated PostgreSQL 16 storage:** Authorization Code + PKCE with host-only server-side sessions, HSTS, strict CSP, full JSON export and confirmed account deletion in Trading Desk's own database (off by default unless `SAAS_ENABLED=1`).
+* **Server-verified saved plans, reruns & comparisons:** Explicitly saved public Lab plans are rerun with verified inputs and stored with full provenance, costs, drawdown and data quality so you can resume across devices and run comparability-guarded historical strategy comparisons.
+* **Opt-in scheduled refresh & digests:** Daily or weekly background refreshes feed an in-app results inbox with automatic failure pause, plus opt-in transactional email digests via **Azure Communication Services (ACS)**, **Resend**, or **SMTP**.
+* **Billing-ready Free vs Pro tiers:** Pluggable **Stripe**, **Razorpay**, and **Paddle** checkout, portal, cancellation and HMAC-verified idempotent webhooks with server-enforced limits — **billing stays off unless configured** (`BILLING_ENABLED=1`), leaving the Free tier active by default.
+* **Live pages:** **[Workspace (`/workspace`)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/workspace)** · **[Pricing (`/pricing`)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/pricing)** · **[Privacy (`/privacy`)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/privacy)** · **[Terms (`/terms`)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/terms)**
+
+**Strict boundaries:** Holdings CSVs and browser-local Lab snapshots stay 100% on your device and are never uploaded or linked to an account. `/lab` runs hypothetical backtests, `/research` reads research ledgers, and `/paper` shows the server's simulated portfolio — **not your imported holdings**. The execution engine is strictly paper-only with zero live broker connections, orders, or investment, tax or legal advice (`LIVE` is disabled at configuration, risk and factory layers) — see [Disclaimer](#disclaimer).
 
 ### Research tools for MCP clients
 
