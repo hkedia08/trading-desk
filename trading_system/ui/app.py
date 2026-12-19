@@ -10,7 +10,7 @@ import os
 import threading
 import time
 import traceback
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -149,9 +149,26 @@ def build_templates() -> Jinja2Templates:
     return Jinja2Templates(env=env)
 
 
+def _saas_config(environ: Mapping[str, str]) -> Any:
+    """Account settings, or ``None`` (anonymous app) unless explicitly and completely configured."""
+    if environ.get("SAAS_ENABLED", "").strip() != "1":
+        return None
+    try:
+        from ..saas.config import SaasConfig
+        from ..saas.routes import install  # noqa: F401 - verifies the optional [saas] extra is importable
+    except ImportError:
+        log.warning("Accounts stay disabled: install the optional extra with pip install -e \".[ui,saas]\"")
+        return None
+    return SaasConfig.from_env(environ)
+
+
 def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
-               allowed_hosts: list[str] | None = None, warm: bool = False) -> FastAPI:
-    """``warm``: load the exchange calendar and pre-build the slow pages in a background thread at startup."""
+               allowed_hosts: list[str] | None = None, warm: bool = False,
+               saas_options: Mapping[str, Any] | None = None) -> FastAPI:
+    """``warm``: load the exchange calendar and pre-build the slow pages in a background thread at startup.
+
+    ``saas_options`` (tests only) may inject ``transport``, ``runner`` or ``store`` into the opt-in account layer.
+    """
     prod = Production(cfg, clock=clock)
     pages = Pages(prod, Research(cfg.research_dir))
     page_cache = SnapshotCache()
@@ -163,11 +180,21 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     ai_config = planner.Config.from_env(os.environ)
     ai_rate = planner.RateLimit()
     ai_jobs: set[asyncio.Task[dict[str, Any]]] = set()
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts or ALLOWED_HOSTS)
+    saas_cfg = _saas_config(os.environ)
+    hosts = list(allowed_hosts or ALLOWED_HOSTS)
+    if saas_cfg is not None and allowed_hosts is None:
+        # The configured public origin's host (e.g. desk.localhost for local sign-in) must be reachable.
+        public_host = urlsplit(saas_cfg.public_origin).hostname or ""
+        if public_host and public_host not in hosts:
+            hosts.append(public_host)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    saas_writes: Callable[[str, str], bool] = lambda method, path: False
+    templates.env.globals["saas_enabled"] = saas_cfg is not None
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        if request.method not in SAFE_METHODS and (request.method, request.url.path) != ("POST", AI_DRAFT_PATH):
+        if (request.method not in SAFE_METHODS and (request.method, request.url.path) != ("POST", AI_DRAFT_PATH)
+                and not saas_writes(request.method, request.url.path)):
             return JSONResponse({"error": "read-only dashboard: only GET is allowed"}, status_code=405,
                                 headers={"Allow": "GET, HEAD"})
         response = await call_next(request)
@@ -182,6 +209,16 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         return response
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+
+    if saas_cfg is None:
+        @app.get("/api/account")
+        def api_account_disabled() -> dict[str, bool]:
+            return {"enabled": False, "authenticated": False}
+    else:
+        from ..saas.routes import install, is_allowed_write
+
+        app.state.saas = install(app, templates, saas_cfg, **dict(saas_options or {}))
+        saas_writes = is_allowed_write
 
     @app.get("/robots.txt")
     def robots() -> Response:

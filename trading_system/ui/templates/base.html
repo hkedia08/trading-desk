@@ -34,12 +34,14 @@
   <div class="tb-main holdings-header">
     <a class="brand" href="/">◆ <b>TRADING</b>DESK</a>
     <span class="ro-flag">READ-ONLY · YOUR HOLDINGS</span>
+    {% if saas_enabled %}<div class="account-slot" id="account-slot" aria-live="polite"></div>{% endif %}
   </div>
   <nav class="tabs" aria-label="views">
     <a class="tab active" href="/" aria-current="page">My holdings</a>
     <a class="tab" href="/lab">Backtest Lab</a>
     <a class="tab" href="/paper">Paper desk</a>
     <a class="tab" href="/research">Research</a>
+    {% if saas_enabled %}<a class="tab" href="/workspace">Workspace</a>{% endif %}
   </nav>
   {% else %}
   <div class="tb-main">
@@ -59,6 +61,7 @@
     {% endfor %}
     <div class="status-cells" id="status">{{ ui.status_pills(chrome) }}</div>
     <div class="tools">
+      {% if saas_enabled %}<div class="account-slot" id="account-slot" aria-live="polite"></div>{% endif %}
       <span class="refresh-state" id="refresh-state" title="auto-refresh (GET only)"><span class="dot"></span><span id="refresh-label">Updated {{ chrome.now|ist("%H:%M:%S") }} IST</span></span>
       <a class="ext-chip" href="https://github.com/hkedia08/trading-desk" target="_blank" rel="noopener noreferrer" title="Open-source MIT repository">GitHub</a>
       <a class="ext-chip" href="https://tradegate.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/" target="_blank" rel="noopener noreferrer" title="TradeGate: AI Trading Agent Execution Firewall">TradeGate</a>
@@ -76,6 +79,7 @@
     <a class="tab active" href="/lab" aria-current="page">Backtest Lab</a>
     <a class="tab" href="/paper">Paper desk</a>
     <a class="tab" href="/research">Research</a>
+    {% if saas_enabled %}<a class="tab" href="/workspace">Workspace</a>{% endif %}
     {% else %}
     {% for key, href, label, hotkey in NAV %}
     <a class="tab {{ 'active' if key == page }} {{ 'tab-lab' if key == 'lab' }}" href="{{ href }}" data-hotkey="{{ hotkey }}"{% if key == page %} aria-current="page"{% endif %}><kbd>{{ hotkey }}</kbd>{{ label }}</a>
@@ -115,6 +119,7 @@
 </div>
 {% if page != "holdings" %}<script src="/static/vendor/echarts.min.js"></script>
 <script src="/static/app.js"></script>{% endif %}
+{% if saas_enabled %}<script src="/static/account.js"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

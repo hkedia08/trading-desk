@@ -265,6 +265,13 @@
   }
 
   // ------------------------------------------------------------------ Render entire tearsheet
+  // Public plan settings only (ticker + Lab settings) for the optional account workspace; never holdings.
+  function announceResult(data) {
+    document.dispatchEvent(new CustomEvent("lab:result", { detail: data ? {
+      params: Object.assign({}, data.params), offline: data.data_source === "offline_fallback",
+      symbol: data.symbol, strategy: (data.strategy || {}).short || data.params.strategy
+    } : null }));
+  }
   function renderResult(data) {
     root.classList.add("has-result");
     if (currentResult !== data) {
@@ -575,6 +582,7 @@
           syncForm(run.result.params, run.result.data_source === "offline_fallback");
           renderResult(run.result);
           saveable = true;
+          announceResult(run.result);
           resultContext("Viewing saved snapshot: " + runLabel(run) + ". No market data was fetched.");
           byId("lab-save-next").textContent = "Saved snapshot opened. Compare saved runs, or change settings to run another simulation.";
           showError("");
@@ -670,12 +678,14 @@
       .then(function (data) {
         renderResult(data);
         saveable = true;
+        announceResult(data);
         resultContext("Completed user run: " + data.symbol + " / " + data.data_badge +
           " / " + new Date().toLocaleString() + ". Save to revisit after reload; form edits do not change this result.");
         focusResult();
       })
       .catch(function (err) {
         showError(err.message || "Backtest failed");
+        announceResult(null);
         byId("lab-recovery").hidden = !(err.code === "market_data_unavailable" || err.name === "TypeError");
         saveable = false;
         resultContext(currentResult ?
@@ -1532,7 +1542,56 @@
         if (!urlParams.get("slippage_bps") && byId("lab-slippage")) byId("lab-slippage").value = isIn ? "15" : "5";
         runBacktest();
       }
+    } else if (!window.location.search && !window.location.hash) {
+      applyAccountDefaults();
     }
+  }
+
+  // Signed-in customers: start a fresh Lab plan from their usual market and lookback. Never applied over a shared
+  // link, handoff, opened snapshot, completed run or any manual edit, and never starts a simulation.
+  function applyAccountDefaults() {
+    var acct = window.TDAccount, form = byId("lab-form");
+    if (!acct || !acct.ready || !form || isStaticDemo()) return;
+    var touched = false;
+    function mark() { touched = true; }
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
+    acct.ready.then(function (state) {
+      form.removeEventListener("input", mark);
+      form.removeEventListener("change", mark);
+      var prefs = state && state.authenticated && state.preferences;
+      if (!prefs || touched || busy || currentResult || window.location.search) return;
+      var applied = [], symbol = byId("lab-symbol").value.trim().toUpperCase();
+      var markets = { IN: { symbol: "RELIANCE.NS", cost_mode: "india_delivery", capital: 1000000, slippage_bps: 15, label: "India (NSE)" },
+        US: { symbol: "SPY", cost_mode: "us_zero", capital: 100000, slippage_bps: 5, label: "United States" } };
+      var market = markets[prefs.default_market];
+      var params = {};
+      if (market && indiaTicker(symbol) !== (prefs.default_market === "IN")) {
+        params = { symbol: market.symbol, cost_mode: market.cost_mode, capital: market.capital,
+          slippage_bps: market.slippage_bps, benchmark: "AUTO" };
+        applied.push(market.label + " (" + market.symbol + ")");
+      } else if (market) {
+        applied.push(market.label);
+      }
+      var range = byId("lab-range");
+      if (range && Array.from(range.options).some(function (o) { return o.value === prefs.default_range; })) {
+        if (range.value !== prefs.default_range) params.range = prefs.default_range;
+        applied.push(prefs.default_range + " lookback");
+      }
+      if (!applied.length || (!Object.keys(params).length && !prefs.onboarded)) return;
+      syncForm(params, byId("lab-offline").checked);
+      previewPlan();
+      var note = byId("lab-pref-note");
+      if (!note) {
+        note = document.createElement("p");
+        note.id = "lab-pref-note";
+        note.className = "small lab-pref-note";
+        note.setAttribute("role", "status");
+        byId("lab-submit-btn").insertAdjacentElement("beforebegin", note);
+      }
+      note.textContent = "Started from your workspace preferences: " + applied.join(", ") +
+        ". Nothing has run yet. Change any setting, then choose Run Simulation.";
+    });
   }
 
   if (document.readyState === "loading") {

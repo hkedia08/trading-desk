@@ -157,7 +157,7 @@ Eight keyboard-driven views (`1`–`8`, dark/light `T`, compact/expanded `D`, fi
 
 * **[Product & System Design Document (`docs/DESIGN.md`)](docs/DESIGN.md)** — full design narrative, 330-trial research takeaways, engineering trade-offs, and 5 Mermaid architecture diagrams.
 * **[System Architecture & Safety Model (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — package ownership, trust boundaries, safety invariants, and production-readiness checklist.
-* **Subsystem guides:** [Web Dashboard](docs/ui.md) · [Operations & Runbook](docs/ops.md) · [Data & Calendars](docs/data.md) · [Strategies](docs/strategies.md) · [Orders & Paper Broker](docs/broker.md) · [Risk & Kill Switch](docs/risk.md) · [Fee/Tax Registry](docs/reference-rates.md) · [Deployment](deploy/README.md) · [Launch Kit](docs/LAUNCH.md).
+* **Subsystem guides:** [Web Dashboard](docs/ui.md) · [Optional Accounts & Research Workspace](docs/accounts.md) · [Operations & Runbook](docs/ops.md) · [Data & Calendars](docs/data.md) · [Strategies](docs/strategies.md) · [Orders & Paper Broker](docs/broker.md) · [Risk & Kill Switch](docs/risk.md) · [Fee/Tax Registry](docs/reference-rates.md) · [Deployment](deploy/README.md) · [Launch Kit](docs/LAUNCH.md).
 
 ---
 
@@ -214,7 +214,7 @@ Everything runs out of the box with zero accounts or API keys. Optional keyed so
 ## Development & verification
 
 ```bash
-python -m pip install -c requirements.lock -e ".[dev,ui]"
+python -m pip install -c requirements.lock -e ".[dev,ui,saas]"
 python scripts/ci.py                   # dependency lock check + ruff + mypy + full pytest suite
 python -m pytest -m "not slow" -q      # fast inner loop (skips tests/e2e)
 ```
