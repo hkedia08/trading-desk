@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ seo_title }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+</head>
+<body data-page="workspace">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="tb">
+  <div class="tb-main holdings-header">
+    <a class="brand" href="/">◆ <b>TRADING</b>DESK</a>
+    <span class="ro-flag">RESEARCH WORKSPACE · NO TRADING</span>
+    <div class="account-slot" id="account-slot" aria-live="polite"></div>
+  </div>
+  <nav class="tabs" aria-label="views">
+    <a class="tab" href="/">My holdings</a>
+    <a class="tab" href="/lab">Backtest Lab</a>
+    <a class="tab active" href="/workspace" aria-current="page">Workspace</a>
+  </nav>
+</header>
+<main id="content" class="content ws" tabindex="-1">
+{% if auth_message %}
+  <section class="panel ws-card" aria-labelledby="ws-auth-title">
+    <h1 class="ws-h1" id="ws-auth-title">Sign-in did not complete</h1>
+    <p role="alert">{{ auth_message }}</p>
+    <p class="ws-actions"><a class="btn" href="/auth/login?next=/workspace">Start sign-in again</a>
+      <a class="btn btn-ghost" href="/lab">Continue without an account</a></p>
+  </section>
+{% else %}
+  <p class="ws-status" id="ws-status" role="status" aria-live="polite">Loading your workspace…</p>
+
+  <section class="panel ws-card" id="ws-signed-out" aria-labelledby="ws-intro-title" hidden>
+    <span class="eyebrow">OPTIONAL ACCOUNT</span>
+    <h1 class="ws-h1" id="ws-intro-title">Keep research you can rerun and compare.</h1>
+    <ul class="ws-points">
+      <li>Save a verified Backtest Lab plan with its results and data provenance.</li>
+      <li>Resume on any device, rerun it, and compare outcomes over time with costs, drawdown and data quality side by side.</li>
+      <li>Optional daily or weekly refresh with an in-app inbox. Failures are reported, never filled in.</li>
+    </ul>
+    <p class="small muted">Backtest Lab simulations send the ticker and settings you enter to this server to compute the result. A run is not linked to an account or kept unless you choose <b>Save to workspace</b>. Your holdings CSV and saved Lab snapshots stay in this browser and are never sent. Paper research only: no broker connection, orders or advice.</p>
+    <p class="ws-actions"><a class="btn" id="ws-signin" href="/auth/login?next=/workspace">Sign in</a>
+      <a class="btn btn-ghost" href="/lab">Use the Lab without an account</a></p>
+  </section>
+
+  <div id="ws-app" class="ws-app" data-private hidden>
+    <section class="panel ws-card" id="ws-onboarding" aria-labelledby="ws-onboarding-title" hidden>
+      <span class="eyebrow">WELCOME</span>
+      <h1 class="ws-h1" id="ws-onboarding-title" tabindex="-1">Set up your workspace</h1>
+      <ol class="ws-steps">
+        <li>Run a backtest in the <a href="/lab">Backtest Lab</a>.</li>
+        <li>Choose <b>Save to workspace</b>. The server reruns your plan on verified data before saving.</li>
+        <li>Come back here to rerun, compare, or turn on a daily or weekly refresh.</li>
+      </ol>
+      <form id="ws-onboarding-form" class="ws-form">
+        <div class="lab-field"><label for="ws-ob-market">Usual market</label>
+          <select id="ws-ob-market" name="default_market">{% for m in markets %}<option value="{{ m }}">{{ {"AUTO": "Choose per ticker", "IN": "India (NSE)", "US": "United States"}[m] }}</option>{% endfor %}</select></div>
+        <div class="lab-field"><label for="ws-ob-range">Usual lookback</label>
+          <select id="ws-ob-range" name="default_range">{% for r in ranges %}<option value="{{ r }}"{% if r == "2y" %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+        <label class="ws-check"><input type="checkbox" id="ws-ob-metrics" name="metrics_opt_in">
+          <span>Count my use of Trading Desk. Keeps your internal account ID, the day and which action you used (sign in, save, rerun, compare, schedule, export or feedback) so active and returning accounts can be counted. Never tickers, holdings, goals, results, names or emails. Off by default; turning it off deletes these records.</span></label>
+        <p class="ws-actions"><button type="submit" class="btn">Finish setup</button></p>
+      </form>
+    </section>
+
+    <div class="ws-grid">
+      <section class="panel ws-card" aria-labelledby="ws-research-title">
+        <div class="ws-head"><h2 class="ws-h2" id="ws-research-title" tabindex="-1">Saved research</h2>
+          <a class="btn btn-ghost" href="/lab">New plan in Lab</a></div>
+        <div id="ws-records" class="ws-records"></div>
+      </section>
+      <section class="panel ws-card" aria-labelledby="ws-inbox-title">
+        <div class="ws-head"><h2 class="ws-h2" id="ws-inbox-title">Results inbox <span class="ws-count" id="ws-unread"></span></h2>
+          <button type="button" class="btn btn-ghost" id="ws-inbox-read">Mark all read</button></div>
+        <ul id="ws-inbox" class="ws-inbox"></ul>
+      </section>
+    </div>
+
+    <section class="panel ws-card" id="ws-detail" aria-labelledby="ws-detail-title" hidden>
+      <div class="ws-head"><h2 class="ws-h2" id="ws-detail-title" tabindex="-1"></h2>
+        <button type="button" class="btn btn-ghost" id="ws-detail-close">Back to list</button></div>
+      <p class="small" id="ws-detail-plan"></p>
+      <div class="ws-actions ws-wrap">
+        <button type="button" class="btn" id="ws-rerun">Rerun now</button>
+        <a class="btn btn-ghost" id="ws-open-lab" href="/lab">Open plan in Lab</a>
+        <button type="button" class="btn btn-ghost" id="ws-rename">Rename</button>
+        <button type="button" class="btn btn-ghost ws-danger" id="ws-delete">Delete</button>
+      </div>
+      <p class="small" id="ws-detail-status" role="status" aria-live="polite"></p>
+      <fieldset class="ws-fieldset">
+        <legend>Automatic refresh</legend>
+        <div class="ws-actions ws-wrap">
+          <div class="lab-field"><label for="ws-refresh-every">Refresh</label>
+            <select id="ws-refresh-every"><option value="">Off</option><option value="24">Daily</option><option value="168">Weekly</option></select></div>
+          <button type="button" class="btn btn-ghost" id="ws-refresh-pause">Pause</button>
+        </div>
+        <p class="small" id="ws-refresh-state"></p>
+      </fieldset>
+      <h3 class="ws-h3">Run history</h3>
+      <p class="small muted">Select two or more successful runs to compare. A ranking is shown only when data, period, costs and engine match.</p>
+      <div class="tbl-wrap" role="region" aria-label="Run history" tabindex="0"><table class="tbl ws-table" id="ws-runs">
+        <thead><tr><th scope="col">Compare</th><th scope="col">When</th><th scope="col">Trigger</th><th scope="col">Period</th><th scope="col">Net after costs</th><th scope="col">Max drawdown</th><th scope="col">Cost drag</th><th scope="col">Data</th></tr></thead>
+        <tbody></tbody></table></div>
+      <p class="ws-actions"><button type="button" class="btn btn-ghost" id="ws-compare">Compare selected</button></p>
+      <div id="ws-comparison" aria-live="polite"></div>
+    </section>
+
+    <div class="ws-grid">
+      <section class="panel ws-card" aria-labelledby="ws-settings-title">
+        <h2 class="ws-h2" id="ws-settings-title">Preferences &amp; privacy</h2>
+        <form id="ws-prefs-form" class="ws-form">
+          <div class="lab-field"><label for="ws-pref-market">Usual market</label>
+            <select id="ws-pref-market" name="default_market">{% for m in markets %}<option value="{{ m }}">{{ {"AUTO": "Choose per ticker", "IN": "India (NSE)", "US": "United States"}[m] }}</option>{% endfor %}</select></div>
+          <div class="lab-field"><label for="ws-pref-range">Usual lookback</label>
+            <select id="ws-pref-range" name="default_range">{% for r in ranges %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></div>
+          <label class="ws-check"><input type="checkbox" id="ws-pref-metrics" name="metrics_opt_in">
+            <span>Count my use of Trading Desk (internal account ID, day and action only; never tickers, holdings, goals or results). Turning this off deletes the records already kept for you.</span></label>
+          <p class="ws-actions"><button type="submit" class="btn btn-ghost">Save preferences</button></p>
+        </form>
+        <p class="small" id="ws-prefs-status" role="status" aria-live="polite"></p>
+        <h3 class="ws-h3">Your data</h3>
+        <p class="ws-actions ws-wrap"><a class="btn btn-ghost" id="ws-export" href="/api/account/export" download>Export all data (JSON)</a></p>
+        <details class="ws-danger-zone">
+          <summary>Delete all Trading Desk data</summary>
+          <p class="small">Permanently deletes saved research, run history, inbox, preferences, usage counts and feedback for this product, and signs you out. Your sign-in provider account is not affected.</p>
+          <div class="lab-field"><label for="ws-delete-confirm">Type DELETE to confirm</label>
+            <input id="ws-delete-confirm" autocomplete="off" spellcheck="false"></div>
+          <p class="ws-actions"><button type="button" class="btn ws-danger" id="ws-delete-all">Delete everything</button></p>
+          <p class="small" id="ws-delete-status" role="status" aria-live="polite"></p>
+        </details>
+      </section>
+      <section class="panel ws-card" aria-labelledby="ws-feedback-title">
+        <h2 class="ws-h2" id="ws-feedback-title">Send feedback</h2>
+        <form id="ws-feedback-form" class="ws-form">
+          <div class="lab-field"><label for="ws-feedback-category">Type</label>
+            <select id="ws-feedback-category">{% for c in feedback_categories %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}</select></div>
+          <div class="lab-field"><label for="ws-feedback-message">Message</label>
+            <textarea id="ws-feedback-message" rows="4" maxlength="1000" aria-describedby="ws-feedback-help"></textarea></div>
+          <p class="small muted" id="ws-feedback-help">Please don't include holdings, account numbers or personal details. Included in your export; removed when you delete your data.</p>
+          <p class="ws-actions"><button type="submit" class="btn btn-ghost">Send feedback</button></p>
+        </form>
+        <p class="small" id="ws-feedback-status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+{% endif %}
+</main>
+<footer class="foot">
+  <span>Hypothetical paper research only · no broker connection, orders or investment advice</span>
+  <span>Holdings CSV and saved Lab snapshots stay on your device</span>
+</footer>
+<script id="ws-strategy-labels" type="application/json">{{ (strategy_labels or {})|tojson }}</script>
+<script src="/static/account.js"></script>
+{% if not auth_message %}<script src="/static/workspace.js"></script>{% endif %}
+</body>
+</html>

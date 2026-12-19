@@ -4,7 +4,7 @@
 ``pyproject.toml`` keeps ``>=`` ranges (the supported range); ``requirements.lock`` pins the exact
 versions that were tested, used as a pip *constraints* file::
 
-    pip install -c requirements.lock -e ".[dev,research,ui]"
+    pip install -c requirements.lock -e ".[dev,research,ui,saas]"
 
 Generate (from the interpreter whose packages were tested, e.g. the production ``.venv``)::
 
@@ -45,8 +45,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = ROOT / "pyproject.toml"
 LOCK = ROOT / "requirements.lock"
 # Optional groups pinned by the lock. "dashboard" (streamlit) is optional and not part of CI; "ui" (the read-only
-# FastAPI dashboard) is pinned and tested.
-LOCKED_EXTRAS = ("yaml", "keyring", "dev", "research", "ui")
+# FastAPI dashboard) and "saas" (optional customer accounts) are pinned and tested. "postgres" is a hosted-only driver.
+LOCKED_EXTRAS = ("yaml", "keyring", "dev", "research", "ui", "saas")
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;#]+)")
 
 
@@ -110,7 +110,7 @@ def write_lock(path: Path = LOCK) -> int:
         f"# Python {env['python_full_version']} on {env['sys_platform']}/{env['platform_machine']}; "
         f"groups: runtime + {', '.join(LOCKED_EXTRAS)}; generated {datetime.now(UTC):%Y-%m-%d}.",
         "# pyproject.toml keeps the supported >= ranges. Install with:",
-        '#   pip install -c requirements.lock -e ".[dev,research,ui]"',
+        '#   pip install -c requirements.lock -e ".[dev,research,ui,saas]"',
         "# Platform-specific transitive packages for other OSes are not pinned (constraints only apply to",
         "# packages that get installed, so pins for this OS are harmless elsewhere).",
         "",

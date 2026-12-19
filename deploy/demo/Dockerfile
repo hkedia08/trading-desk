@@ -9,11 +9,18 @@
 # Serves strictly read-only synthetic paper-trading data (zero real money,
 # zero external network calls, zero write endpoints). Honors $PORT for Render,
 # Railway, Fly.io, and similar container platforms.
+#
+# The image also contains the optional customer-account layer (OIDC sign-in +
+# PostgreSQL driver). It stays OFF unless SAAS_ENABLED=1 and every SAAS_* setting
+# is configured (docs/accounts.md); the default guest demo is unchanged. For a
+# slimmer guest-only image: --build-arg EXTRAS=ui
 
 ARG PYTHON_VERSION=3.12
+ARG EXTRAS=ui,saas,postgres
 
 # --------------------------------------------------------------------------- builder
 FROM python:${PYTHON_VERSION}-slim AS builder
+ARG EXTRAS
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -28,7 +35,7 @@ COPY pyproject.toml README.md LICENSE requirements.lock ./
 COPY trading_system ./trading_system
 
 RUN python -m pip install --upgrade pip \
- && python -m pip install -c requirements.lock ".[ui]"
+ && python -m pip install -c requirements.lock ".[${EXTRAS}]"
 
 # --------------------------------------------------------------------------- runtime
 FROM python:${PYTHON_VERSION}-slim AS runtime

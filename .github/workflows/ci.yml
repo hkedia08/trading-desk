@@ -48,3 +48,51 @@ jobs:
         run: docker build -f deploy/docker/Dockerfile -t trading-system:ci .
       - name: Smoke test
         run: docker run --rm -e TS__SECRETS__USE_KEYRING=false trading-system:ci python -m trading_system config validate
+
+  saas-postgres:
+    name: accounts contract tests (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        # Throwaway service container that exists only for this job; not a credential for any real database.
+        env:
+          POSTGRES_USER: desk_test
+          POSTGRES_PASSWORD: desk_test
+          POSTGRES_DB: desk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U desk_test" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -c requirements.lock -e ".[dev,ui,saas,postgres]"
+      - name: Account tests against PostgreSQL
+        run: python -m pytest tests/saas/test_accounts.py -q -rs
+        env:
+          SAAS_TEST_DATABASE_URL: postgresql+psycopg://desk_test:desk_test@localhost:5432/desk_test
+          TS__SECRETS__USE_KEYRING: "false"
+
+  demo-image:
+    name: demo image (accounts dependencies present, disabled by default)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f deploy/demo/Dockerfile -t trading-desk-demo:ci .
+      - name: Smoke test
+        run: docker run --rm trading-desk-demo:ci python -c "import psycopg, authlib, sqlalchemy, trading_system.saas.routes"
+      - name: Accounts stay off without configuration
+        run: |
+          docker run -d --name demo -p 127.0.0.1:8787:8787 trading-desk-demo:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/healthz && break; sleep 1; done
+          test "$(curl -fsS http://127.0.0.1:8787/api/account)" = '{"enabled":false,"authenticated":false}'
+          docker rm -f demo
