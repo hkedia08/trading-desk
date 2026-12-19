@@ -3,7 +3,7 @@
    account exists; they reach the account only when the customer chooses Save to workspace.) */
 (function () {
   "use strict";
-  var RETURN = ["/", "/lab", "/workspace", "/paper", "/research"];
+  var RETURN = ["/", "/lab", "/workspace", "/paper", "/research", "/pricing"];
   var state = { enabled: false, authenticated: false };
   var listeners = [];
 

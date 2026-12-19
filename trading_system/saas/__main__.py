@@ -37,9 +37,18 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     if args.command == "migrate":
         out.write(f"schema version {version}\n")
     elif args.command == "refresh-due":
-        from .research import refresh_due
+        from . import billing, email, research
 
-        out.write(f"processed {refresh_due(store, limit=max(1, args.limit))} due refresh(es)\n")
+        email_cfg = email.EmailConfig.from_env(os.environ)
+        billing_cfg = billing.BillingConfig.from_env(os.environ)
+        notifier = (
+            research.make_digest_notifier(
+                store, email.EmailSender(email_cfg), cfg.public_origin, billing_enabled=billing_cfg is not None,
+            )
+            if email_cfg is not None else None
+        )
+        processed = research.refresh_due(store, limit=max(1, args.limit), notifier=notifier)
+        out.write(f"processed {processed} due refresh(es)\n")
     else:
         out.write(json.dumps(store.metrics_summary(max(1, min(args.days, 365))), indent=2) + "\n")
     return 0

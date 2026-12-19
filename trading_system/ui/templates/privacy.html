@@ -1,0 +1,37 @@
+{% extends "_public.html" %}
+{% block content %}
+<section class="pub-hero">
+  <span class="eyebrow">PRIVACY POLICY</span>
+  <h1 class="pub-h1">Trading Desk Privacy Policy</h1>
+  <p class="pub-lead">Trading Desk is a standalone research product. Your holdings CSV stays in your browser, anonymous use requires no account, and optional account data lives in Trading Desk's dedicated database.</p>
+</section>
+
+<article class="panel pub-card pub-prose">
+  <h2 class="pub-h2">1. What stays strictly on your device</h2>
+  <p>Your broker holdings CSV uploads, parsed portfolio summaries, concentration metrics and browser-local Backtest Lab snapshots stay in your browser memory or local browser storage. They are never uploaded to Trading Desk servers, whether you are signed in or anonymous.</p>
+
+  <h2 class="pub-h2">2. Stateless Backtest Lab simulations</h2>
+  <p>When you run a simulation in the Backtest Lab, your browser sends only the public ticker symbol and Lab settings you chose to <code>GET /api/lab/run</code> so the server can compute the historical or synthetic backtest. Those runs are not linked to an account or saved unless you explicitly sign in and click <b>Save to workspace</b>.</p>
+
+  <h2 class="pub-h2">3. What Trading Desk stores when you sign in</h2>
+  <p>Accounts are optional and off unless enabled on a deployment. When you sign in, Trading Desk stores your data in its own dedicated PostgreSQL database (isolated per product and never shared with any other product):</p>
+  <ul class="pub-list">
+    <li><strong>Identity:</strong> your verified OpenID Connect <code>issuer</code> and <code>subject</code> identifier scoped to <code>trading-desk</code>. Trading Desk stores no passwords. Your display name is held only on active server-side sessions and discarded when the session expires or you sign out.</li>
+    <li><strong>Saved research:</strong> only public Backtest Lab plans you explicitly save, their verified run history (provenance, costs, drawdown, data quality), refresh schedules and in-app inbox items. Holdings fields are rejected by the server.</li>
+    <li><strong>Preferences &amp; email digests:</strong> your chosen usual market, lookback range, onboarding state, opt-in usage counting flag, and — only if you enter one — your notification email address and opt-in refresh digest setting.</li>
+    <li><strong>Billing status (when Pro billing is enabled):</strong> your plan tier, subscription status, billing period end and payment provider customer/subscription IDs. Card numbers and bank credentials are handled exclusively by the configured payment processor (Stripe, Razorpay or Paddle) and never touch Trading Desk servers.</li>
+    <li><strong>Feedback:</strong> messages you choose to submit via the Workspace feedback form.</li>
+  </ul>
+
+  <h2 class="pub-h2">4. Cookies &amp; sessions</h2>
+  <p>Signed-in sessions use a single host-only, <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code> cookie (<code>__Host-td_session</code>) backed by a SHA-256 hashed server-side session token, plus a 10-minute browser-bound login cookie (<code>__Host-td_auth_flow</code>) cleared as soon as sign-in completes. Trading Desk sets no advertising or cross-site tracking cookies.</p>
+
+  <h2 class="pub-h2">5. Opt-in usage counts &amp; transactional email</h2>
+  <p>Usage counting is <strong>off by default</strong>. If you turn it on, Trading Desk records your internal account ID, UTC date and action name (sign in, save, rerun, compare, schedule, export or feedback) to count distinct active and returning accounts — never tickers, holdings, goals, results, names or emails. Turning it off immediately deletes your recorded activity rows.</p>
+  <p>Scheduled refresh email digests are <strong>off by default</strong>. When enabled with a valid notification email, Trading Desk sends digest summaries through the deployment's configured email provider (Azure Communication Services, Resend or SMTP). You can turn digests off or clear your notification email anytime in Workspace.</p>
+
+  <h2 class="pub-h2">6. Export, deletion &amp; contact</h2>
+  <p>From Workspace, you can download a full JSON export of all Trading Desk data stored for your account (<code>GET /api/account/export</code>) or permanently delete all Trading Desk records — including saved plans, run history, inbox, preferences, usage counts, feedback and subscription records — by typing <code>DELETE</code>. Deleting your Trading Desk data signs you out immediately and does not alter your external sign-in provider account.</p>
+  <p>Privacy questions or data requests: <a class="pub-link" href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+</article>
+{% endblock %}

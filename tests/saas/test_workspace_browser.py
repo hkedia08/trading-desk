@@ -273,3 +273,21 @@ def test_unconfirmed_sign_out_is_reported_and_can_be_retried(browser: Any, live:
     page.locator("#account-signout").click()
     expect(page.locator("#ws-signed-out")).to_be_visible()
     context.close()
+
+
+def test_public_pricing_privacy_terms_themes_and_viewports(browser: Any, live: Desk) -> None:
+    for viewport in ({"width": 390, "height": 844}, {"width": 1366, "height": 900}):
+        context = browser.new_context(viewport=viewport)
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda err, bag=errors: bag.append(str(err)))
+        for path in ("/pricing", "/privacy", "/terms"):
+            page.goto(f"{live.origin}{path}")
+            for theme in ("dark", "light"):
+                page.evaluate("(t) => document.documentElement.setAttribute('data-theme', t)", theme)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (path, viewport, theme)
+            if path == "/pricing":
+                expect(page.locator("#pricing-coming-soon")).to_be_visible()
+        assert not errors
+        context.close()
+

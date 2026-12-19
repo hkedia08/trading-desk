@@ -15,6 +15,17 @@ REQUIRED = ("SAAS_OIDC_ISSUER", "SAAS_OIDC_CLIENT_ID", "SAAS_OIDC_CLIENT_SECRET"
 LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
+DEFAULT_SUPPORT_EMAIL = "harshkedia600@gmail.com"
+
+
+def support_email(env: Mapping[str, str]) -> str:
+    """Public support contact email (``SAAS_SUPPORT_EMAIL``, defaulting to ``harshkedia600@gmail.com``)."""
+    raw = env.get("SAAS_SUPPORT_EMAIL", "").strip()
+    if raw and len(raw) <= 254 and "@" in raw and not any(c.isspace() or c in '<>"\'\\' for c in raw):
+        return raw
+    return DEFAULT_SUPPORT_EMAIL
+
+
 def _is_loopback(host: str) -> bool:
     if host in LOOPBACK_NAMES or host.endswith(".localhost"):  # RFC 6761: *.localhost is always loopback
         return True

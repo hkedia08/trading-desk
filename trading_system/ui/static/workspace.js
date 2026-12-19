@@ -305,7 +305,55 @@
     byId("ws-pref-market").value = p.default_market;
     byId("ws-pref-range").value = p.default_range;
     byId("ws-pref-metrics").checked = !!p.metrics_opt_in;
+    if (byId("ws-pref-email")) byId("ws-pref-email").value = p.notification_email || "";
+    if (byId("ws-pref-digest")) byId("ws-pref-digest").checked = !!p.email_digest_enabled;
     byId("ws-onboarding").hidden = !!p.onboarded;
+  }
+  function renderBilling(state) {
+    var b = (state && state.billing) || {};
+    var e = (state && state.email) || {};
+    var limits = b.limits || {};
+    var isPro = b.enabled && b.plan === "pro";
+    var badge = byId("ws-billing-plan");
+    if (badge) {
+      badge.textContent = isPro ? "Pro" : "Free";
+      badge.className = "ws-pill" + (isPro ? "" : "");
+    }
+    var summary = byId("ws-billing-summary");
+    if (summary) {
+      if (!b.enabled) {
+        summary.textContent = "Pro billing coming soon — Free tier is active.";
+      } else if (isPro) {
+        var period = b.current_period_end ? " Current period ends " + when(b.current_period_end) + "." : "";
+        var cancelNote = b.cancel_at_period_end ? " Set to cancel at period end." : "";
+        summary.textContent = "Pro active (" + b.status + " via " + b.provider + ")." + period + cancelNote;
+      } else {
+        summary.textContent = "Free plan active. Upgrade to Pro for higher limits and scheduled refresh email digests.";
+      }
+    }
+    var lim = byId("ws-billing-limits");
+    if (lim && limits.max_records) {
+      lim.textContent = "Active limits: " + limits.max_records + " saved plans · " + limits.max_schedules +
+        " active scheduled refresh" + (limits.max_schedules === 1 ? "" : "es") + " · " + limits.runs_per_hour +
+        " simulations/hr" + (limits.email_digest ? " · refresh email digests" : "") + ".";
+    }
+    var up = byId("ws-billing-upgrade"), portal = byId("ws-billing-portal"), cancel = byId("ws-billing-cancel");
+    if (up) up.hidden = !b.enabled || isPro;
+    if (portal) portal.hidden = !b.enabled || !isPro || !b.portal_supported;
+    if (cancel) {
+      cancel.hidden = !b.enabled || !isPro;
+      cancel.disabled = !!b.cancel_at_period_end;
+      cancel.textContent = b.cancel_at_period_end ? "Cancels at period end" : "Cancel at period end";
+    }
+    var testBtn = byId("ws-email-test"), testStatus = byId("ws-email-test-status");
+    if (testBtn) {
+      var canEmail = !!e.enabled && (!b.enabled || !!limits.email_digest);
+      testBtn.disabled = !canEmail;
+      if (testStatus && !testStatus.textContent) {
+        if (!e.enabled) testStatus.textContent = "Outbound email delivery is not configured on this server yet.";
+        else if (b.enabled && !limits.email_digest) testStatus.textContent = "Scheduled refresh email digests are included with Pro.";
+      }
+    }
   }
   byId("ws-onboarding-form").addEventListener("submit", function (event) {
     event.preventDefault();
@@ -321,12 +369,46 @@
   byId("ws-prefs-form").addEventListener("submit", function (event) {
     event.preventDefault();
     act(async function () {
-      var data = await acct.post("/api/account/preferences", {
+      var payload = {
         default_market: byId("ws-pref-market").value, default_range: byId("ws-pref-range").value,
-        metrics_opt_in: byId("ws-pref-metrics").checked });
+        metrics_opt_in: byId("ws-pref-metrics").checked,
+        notification_email: byId("ws-pref-email") ? byId("ws-pref-email").value.trim() : "",
+        email_digest_enabled: byId("ws-pref-digest") ? byId("ws-pref-digest").checked : false };
+      var data = await acct.post("/api/account/preferences", payload);
       applyPrefs(data.preferences);
       status("ws-prefs-status", "Preferences saved.");
     }, "ws-prefs-status");
+  });
+  if (byId("ws-email-test")) {
+    byId("ws-email-test").addEventListener("click", function () {
+      var btn = byId("ws-email-test");
+      btn.disabled = true;
+      status("ws-email-test-status", "Sending test email…");
+      acct.post("/api/email/test", {}).then(function (data) {
+        status("ws-email-test-status", "Test email sent to " + data.sent_to + ".");
+      }).catch(function (e) { status("ws-email-test-status", e.message); })
+        .finally(function () { btn.disabled = false; });
+    });
+  }
+  function billingAction(btn, url, redirectKey, doneText) {
+    if (btn) btn.disabled = true;
+    status("ws-billing-status", "Contacting payment provider…");
+    acct.post(url, {}).then(function (data) {
+      if (redirectKey && data && data[redirectKey]) { window.location.assign(data[redirectKey]); return; }
+      status("ws-billing-status", doneText || "Updated.");
+      return acct.refresh().then(renderBilling);
+    }).catch(function (e) { status("ws-billing-status", e.message); })
+      .finally(function () { if (btn) btn.disabled = false; });
+  }
+  if (byId("ws-billing-upgrade")) byId("ws-billing-upgrade").addEventListener("click", function () {
+    billingAction(byId("ws-billing-upgrade"), "/api/billing/checkout", "checkout_url");
+  });
+  if (byId("ws-billing-portal")) byId("ws-billing-portal").addEventListener("click", function () {
+    billingAction(byId("ws-billing-portal"), "/api/billing/portal", "portal_url");
+  });
+  if (byId("ws-billing-cancel")) byId("ws-billing-cancel").addEventListener("click", function () {
+    if (!window.confirm("Cancel Pro at the end of the current billing period?")) return;
+    billingAction(byId("ws-billing-cancel"), "/api/billing/cancel", null, "Cancellation scheduled for the end of your current period.");
   });
   byId("ws-delete-all").addEventListener("click", function () {
     var typed = byId("ws-delete-confirm").value;
@@ -361,6 +443,7 @@
     byId("ws-app").hidden = false;
     status("ws-status", "");
     applyPrefs(state.preferences);
+    renderBilling(state);
     await Promise.all([loadRecords(), loadInbox()]);
     if (!state.preferences.onboarded) byId("ws-onboarding-title").focus();
   }

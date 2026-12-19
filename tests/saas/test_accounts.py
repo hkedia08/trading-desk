@@ -110,7 +110,9 @@ def test_login_uses_pkce_state_nonce_and_sets_host_only_secure_session(desk: Des
     assert account.headers["cache-control"] == "no-store"
     body = account.json()
     assert body["enabled"] and body["authenticated"] and body["display_name"] == "Alice Example"
-    assert set(body) == {"enabled", "authenticated", "display_name", "csrf", "preferences", "unread"}
+    assert set(body) == {
+        "enabled", "authenticated", "display_name", "csrf", "preferences", "unread", "billing", "email",
+    }
     # The state is single use: replaying the callback cannot create another session.
     replay = desk.client().get(f"{back.path}?{back.query}", follow_redirects=False)
     assert replay.status_code == 400 and "already used" in replay.text
@@ -582,22 +584,32 @@ def test_v1_database_upgrades_to_current_schema(tmp_path: Path) -> None:
     from trading_system.saas import store as store_module
 
     store = Store(db_url(tmp_path, "upgrade"))
-    with store.tx() as conn:  # build a version-1 database: original tables without the v2 columns
+    with store.tx() as conn:  # build a version-1 database: original tables without the v2/v3 columns or v3 tables
         store_module.schema_version.create(conn)
         conn.execute(store_module.schema_version.insert().values(version=1))
         legacy = sa.MetaData()
+        v3_tables = {"td_schema_version", "saas_subscriptions", "saas_billing_events"}
+        drop_cols = {
+            "td_research": {"refresh_lease"},
+            "td_auth_flows": {"browser_hash"},
+            "td_preferences": {"notification_email", "email_digest_enabled"},
+        }
         for table in store_module.metadata.sorted_tables:
-            if table.name == "td_schema_version":
+            if table.name in v3_tables:
                 continue
-            drop = {"td_research": "refresh_lease", "td_auth_flows": "browser_hash"}.get(table.name)
-            columns = [c._copy() for c in table.columns if c.name != drop]
+            drop = drop_cols.get(table.name, set())
+            columns = [c._copy() for c in table.columns if c.name not in drop]
             sa.Table(table.name, legacy, *columns)
         legacy.create_all(conn)
-    assert store.migrate() == store_module.SCHEMA_VERSION == 2
+    assert store.migrate() == store_module.SCHEMA_VERSION == 3
     with store.tx() as conn:
-        assert "refresh_lease" in {c["name"] for c in sa.inspect(conn).get_columns("td_research")}
-        assert "browser_hash" in {c["name"] for c in sa.inspect(conn).get_columns("td_auth_flows")}
-    assert store.migrate() == 2  # idempotent
+        insp = sa.inspect(conn)
+        assert "refresh_lease" in {c["name"] for c in insp.get_columns("td_research")}
+        assert "browser_hash" in {c["name"] for c in insp.get_columns("td_auth_flows")}
+        pref_cols = {c["name"] for c in insp.get_columns("td_preferences")}
+        assert {"notification_email", "email_digest_enabled"} <= pref_cols
+        assert {"saas_subscriptions", "saas_billing_events"} <= set(insp.get_table_names())
+    assert store.migrate() == 3  # idempotent
 
 
 # ---------------------------------------------------------------------- scheduled refresh + inbox

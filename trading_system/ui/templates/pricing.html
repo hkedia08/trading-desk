@@ -1,0 +1,116 @@
+{% extends "_public.html" %}
+{% block content %}
+<section class="pub-hero">
+  <span class="eyebrow">PRICING</span>
+  <h1 class="pub-h1">Free for local holdings &amp; research. Pro for heavier saved workflows.</h1>
+  <p class="pub-lead">Browser-local Holdings CSV analysis and the Backtest Lab work without an account. Optional accounts add saved plans with provenance, cross-device reruns, scheduled refreshes and email digests.</p>
+</section>
+
+{% if not billing_enabled %}
+<section class="panel pub-banner" id="pricing-banner" role="status">
+  <strong>Pro billing coming soon — Free tier is active.</strong>
+  <p class="small">Every Free-tier feature is open today with no payment card required. Questions or self-hosted inquiries: <a class="pub-link" href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+</section>
+{% else %}
+<section class="panel pub-banner" id="pricing-banner" data-billing-enabled="1" data-billing-provider="{{ billing_provider }}" role="status" aria-live="polite">
+  <strong>Live Pro billing is active via {{ billing_provider|capitalize }}.</strong>
+  <p class="small" id="pricing-live-note">Cancel anytime before renewal. Full 14-day refund policy.</p>
+  <p class="small" id="pricing-action-status" role="status" aria-live="polite"></p>
+</section>
+{% endif %}
+
+<div class="pub-plans">
+  <article class="panel pub-plan" aria-labelledby="plan-free-title">
+    <div class="pub-plan-head">
+      <span class="eyebrow">FREE TIER</span>
+      <h2 class="pub-h2" id="plan-free-title">Free</h2>
+      <p class="pub-price"><strong>₹0</strong> <span>/ $0 forever</span></p>
+      <p class="small muted">Full browser-local portfolio review and interactive Backtest Lab, plus a starter research workspace when accounts are enabled.</p>
+    </div>
+    <ul class="pub-list">
+      <li>Browser-local Holdings CSV analyzer (files never leave your device)</li>
+      <li>Backtest Lab with NSE 2026 statutory costs &amp; Monte Carlo cones</li>
+      <li><strong>5 saved research plans</strong> with verified reruns &amp; provenance</li>
+      <li><strong>1 active scheduled refresh</strong> (daily or weekly)</li>
+      <li><strong>30 server-side simulations / hour</strong></li>
+      <li>In-app results inbox &amp; side-by-side comparison</li>
+      <li>Full JSON export &amp; confirmed account deletion</li>
+    </ul>
+    <div class="pub-plan-actions">
+      <a class="btn btn-ghost" href="/lab">Open Backtest Lab</a>
+      {% if saas_enabled %}<a class="btn btn-ghost" href="/workspace">Open Workspace</a>{% endif %}
+    </div>
+  </article>
+
+  <article class="panel pub-plan pub-plan-pro" aria-labelledby="plan-pro-title">
+    <div class="pub-plan-head">
+      <span class="eyebrow">PRO TIER</span>
+      <h2 class="pub-h2" id="plan-pro-title">Pro</h2>
+      <p class="pub-price"><strong>₹799</strong> <span>/ mo · $9 / mo</span></p>
+      <p class="small muted">For systematic researchers running multiple saved plans, automated refreshes and email digests. Monthly · cancel anytime · 14-day refund.</p>
+    </div>
+    <ul class="pub-list">
+      <li>Everything in Free, plus:</li>
+      <li><strong>50 saved research plans</strong> with full run history &amp; provenance</li>
+      <li><strong>25 active scheduled refreshes</strong> (daily or weekly)</li>
+      <li><strong>120 server-side simulations / hour</strong></li>
+      <li><strong>Opt-in scheduled refresh email digests</strong> (completion &amp; failure auto-pause)</li>
+      <li>In-app results inbox &amp; like-for-like historical comparison</li>
+      <li>Full JSON export &amp; confirmed account deletion</li>
+    </ul>
+    <div class="pub-plan-actions" id="pricing-pro-actions">
+      {% if billing_enabled %}
+      <a class="btn" id="pricing-signin-upgrade" href="/auth/login?next=/pricing">Sign in to upgrade</a>
+      <button type="button" class="btn" id="pricing-upgrade-btn" hidden>Upgrade to Pro</button>
+      <button type="button" class="btn btn-ghost" id="pricing-portal-btn" hidden>Manage billing</button>
+      <button type="button" class="btn btn-ghost" id="pricing-cancel-btn" hidden>Cancel at period end</button>
+      {% else %}
+      <span class="ws-pill warn" id="pricing-coming-soon">Pro billing coming soon — Free tier is active</span>
+      {% endif %}
+    </div>
+  </article>
+</div>
+
+<section class="panel pub-card" aria-labelledby="pricing-compare-title">
+  <h2 class="pub-h2" id="pricing-compare-title">Free vs Pro limits</h2>
+  <div class="tbl-wrap" role="region" aria-label="Plan comparison" tabindex="0">
+    <table class="tbl ws-table">
+      <thead>
+        <tr><th scope="col">Capability</th><th scope="col">Free</th><th scope="col">Pro</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Browser-local Holdings CSV analyzer</td><td>Included</td><td>Included</td></tr>
+        <tr><td>Backtest Lab (NSE &amp; U.S., statutory costs, Monte Carlo)</td><td>Included</td><td>Included</td></tr>
+        <tr><td>Saved research plans (with provenance)</td><td>5</td><td>50</td></tr>
+        <tr><td>Active scheduled refreshes (daily / weekly)</td><td>1</td><td>25</td></tr>
+        <tr><td>Server-side saved-plan simulations / hour</td><td>30</td><td>120</td></tr>
+        <tr><td>In-app results inbox &amp; historical comparison</td><td>Included</td><td>Included</td></tr>
+        <tr><td>Opt-in scheduled refresh email digests</td><td>—</td><td>Included</td></tr>
+        <tr><td>Full JSON export &amp; confirmed deletion</td><td>Included</td><td>Included</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel pub-card" aria-labelledby="pricing-faq-title">
+  <h2 class="pub-h2" id="pricing-faq-title">Frequently asked questions</h2>
+  <div class="pub-faq">
+    <details>
+      <summary>Does Pro connect to my broker or give investment advice?</summary>
+      <p class="small">No. Trading Desk is strictly paper research software for historical and explicitly selected synthetic simulations. Neither Free nor Pro connects to a broker, places orders, or provides investment, tax or legal advice.</p>
+    </details>
+    <details>
+      <summary>Are my holdings CSV files ever uploaded when I sign in or upgrade?</summary>
+      <p class="small">Never. Your holdings CSV and browser-local Lab snapshots stay strictly on your device. Only public Lab plans you explicitly save with <b>Save to workspace</b> are stored in Trading Desk's dedicated database.</p>
+    </details>
+    <details>
+      <summary>How do cancellation and the 14-day refund policy work?</summary>
+      <p class="small">Cancel anytime from your Workspace or the billing portal before the next renewal date; Pro access remains active through the end of the paid period. Need a refund within 14 days of purchase or renewal? Email <a class="pub-link" href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+    </details>
+    <details>
+      <summary>What happens to my saved research if I cancel Pro?</summary>
+      <p class="small">Your existing saved plans and run history stay readable and exportable as JSON. Saving new plans above the Free limit (5) or keeping more than 1 active scheduled refresh requires Pro or reducing active items to Free limits.</p>
+    </details>
+  </div>
+</section>
+{% endblock %}

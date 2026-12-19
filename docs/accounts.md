@@ -86,6 +86,7 @@ Private data stays hidden meanwhile.
 | `SAAS_DATABASE_URL` | yes | `postgresql://...` (psycopg 3 from the `postgres` extra; options such as `?sslmode=require` pass through) for hosted use, in a separate database for this product, or a `sqlite:///path/file.sqlite` file for single-node or local use. In-memory databases are rejected. |
 | `SAAS_SESSION_HOURS` | no | Session lifetime, 1–168 (default 12). |
 | `SAAS_REFRESH_WORKER` | no | `0` disables the in-process refresh loop. Then run `refresh-due` from a scheduler instead. |
+| `SAAS_SUPPORT_EMAIL` | no | Support contact shown on `/pricing`, `/privacy` and `/terms` (default `harshkedia600@gmail.com`). |
 
 Install the optional extras, then create or upgrade the schema (versioned migrations; the app also migrates at
 startup):
@@ -123,9 +124,70 @@ written. Saving a plan writes the record and its first verified result in one tr
 | `GET /api/inbox`, `POST /api/inbox/read` | Results inbox. |
 | `POST /api/account/preferences`, `GET /api/account/export`, `POST /api/account/delete` (`{"confirm": "DELETE"}`) | Preferences, export, confirmed deletion of all Trading Desk data for this account. |
 | `POST /api/feedback` | Category plus message (at most 1,000 characters). |
+| `GET /pricing`, `GET /privacy`, `GET /terms` | Public pricing, privacy policy and terms of service (charcoal/amber, dark & light, listed in `/sitemap.xml`). |
+| `POST /api/billing/checkout`, `POST /api/billing/portal`, `POST /api/billing/cancel` | Authenticated + Origin + CSRF billing checkout, self-serve portal and cancel-at-period-end actions (when `BILLING_ENABLED=1`). |
+| `POST /api/billing/webhook/{provider}` | Provider-to-server webhook (`stripe`, `razorpay` or `paddle`). Exempt from Origin/CSRF; verifies HMAC-SHA256 over raw bytes before JSON parsing and deduplicates by `(provider, event_id)` transactionally. |
+| `POST /api/email/test` | Authenticated + Origin + CSRF rate-limited (3/hr) test email to the account's saved notification email. |
 
-Limits: 50 saved plans per account, the latest 20 runs per plan, 200 inbox items, and 30 server-side simulations per
-account per hour.
+Limits:
+
+* When `BILLING_ENABLED=0` (default): 50 saved plans, the latest 20 runs per plan, 200 inbox items and 30 server-side
+  simulations per account per hour.
+* When `BILLING_ENABLED=1`:
+  * **Free:** 5 saved plans, 1 active scheduled refresh, 30 simulations/hr, in-app inbox.
+  * **Pro:** 50 saved plans, 25 active scheduled refreshes, 120 simulations/hr, opt-in scheduled refresh email digests.
+
+## Pluggable commercial billing (`BILLING_ENABLED=1`)
+
+Billing is off by default and fails closed unless `BILLING_ENABLED=1` *and* every required variable for
+`BILLING_PROVIDER` (`stripe`, `razorpay` or `paddle`) is present. Partial config logs variable names only (never
+secrets), keeps billing off and shows *"Pro billing coming soon — Free tier is active"* on `/pricing`. No extra pip
+packages are required (uses stdlib `hmac`/`hashlib` + `httpx`).
+
+| Provider | Required variables | Webhook endpoint & signature |
+|---|---|---|
+| `stripe` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | `POST /api/billing/webhook/stripe` · `Stripe-Signature` HMAC-SHA256 (±300 s window). Supports Checkout, Billing Portal and cancel-at-period-end. |
+| `razorpay` | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID` | `POST /api/billing/webhook/razorpay` · `X-Razorpay-Signature` HMAC-SHA256. Supports Subscription creation and cancel-at-cycle-end. |
+| `paddle` | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_PRICE_ID` (optional `PADDLE_ENV=live\|sandbox`) | `POST /api/billing/webhook/paddle` · `Paddle-Signature` (`ts=...;h1=...`) HMAC-SHA256 (±300 s window). Supports Checkout, Customer Portal and cancel-at-period-end. |
+
+Schema migration v3 creates `saas_subscriptions` and `saas_billing_events` (`PRIMARY KEY (provider, event_id)`) and
+adds `notification_email` and `email_digest_enabled` to `td_preferences`. Subscription summaries are included in
+`GET /api/account/export` and removed on `POST /api/account/delete`.
+
+## Outbound transactional email (`EMAIL_PROVIDER`)
+
+Email delivery is off unless `EMAIL_PROVIDER` (`acs`, `resend` or `smtp`), a valid `EMAIL_FROM` and provider
+credentials are set (partial config fails closed and logs variable names only):
+
+| Provider | Required variables | Notes |
+|---|---|---|
+| `acs` | `EMAIL_FROM`, `ACS_EMAIL_CONNECTION_STRING` (`endpoint=https://...;accesskey=...`) | Signed with Azure Communication Services HMAC-SHA256 (`x-ms-date`, `host`, `x-ms-content-sha256`, `POST /emails:send?api-version=2023-03-31`). |
+| `resend` | `EMAIL_FROM`, `RESEND_API_KEY` | `POST https://api.resend.com/emails`. |
+| `smtp` | `EMAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` (optional `SMTP_PORT=587`, `SMTP_TLS=1`) | Standard `smtplib` STARTTLS / SSL (`465`). |
+
+Customers opt in from Workspace (*Preferences & privacy*) by saving a notification email and checking *Email me a
+digest*. When a scheduled refresh completes or pauses after repeated failures, one digest email is sent **outside**
+the database transaction on a best-effort basis so delivery failures never disrupt refresh recording. When
+`BILLING_ENABLED=1`, refresh email digests and `POST /api/email/test` require Pro.
+
+## Custom domain & branded Entra External ID setup
+
+For a standalone production deployment on your own HTTPS domain (e.g. `https://desk.example.com`):
+
+1. **Custom domain & TLS:** Point your DNS record (`CNAME`/`A` + `asuid` TXT verification on Azure Container Apps)
+   to the container ingress with a managed TLS certificate. Set `PUBLIC_BASE_URL=https://desk.example.com` and
+   `SAAS_PUBLIC_ORIGIN=https://desk.example.com`. Trading Desk automatically sends
+   `Strict-Transport-Security: max-age=31536000; includeSubDomains` whenever the request or configured origin is HTTPS.
+2. **Branded Entra External ID (CIAM):**
+   * Create a dedicated Entra External ID tenant and register one Web application for Trading Desk only.
+   * Set the exact redirect URI to `https://desk.example.com/auth/callback` (no wildcards).
+   * Configure Company Branding (charcoal/amber Trading Desk logo, colours and links to `/privacy` and `/terms`) and a
+     sign-up/sign-in user flow collecting email + display name.
+   * Set `SAAS_OIDC_ISSUER` to the exact `issuer` from your tenant's `/.well-known/openid-configuration` (preserving
+     any trailing slash), and store `SAAS_OIDC_CLIENT_ID` and `SAAS_OIDC_CLIENT_SECRET` in your platform's secret
+     store (never in git).
+3. **Dedicated database:** Provision a standalone PostgreSQL 16 database solely for Trading Desk, pass
+   `SAAS_DATABASE_URL=postgresql+psycopg://.../?sslmode=require`, and run `python -m trading_system.saas migrate`.
 
 ## Usage metrics (opt-in)
 
@@ -193,7 +255,12 @@ them against a throwaway `postgres:16` service container. They cover:
 * honest failures;
 * scheduled refresh, pause and recovery; lease guards against pause, off, reschedule and delete during a run;
   atomic, idempotent completion; atomic first save;
-* v1 to v2 schema upgrade, and (PostgreSQL only) concurrent startup migrations;
+* v1/v2 to v3 schema upgrade (subscriptions, webhook idempotency log, email digest preferences), and (PostgreSQL only)
+  concurrent startup migrations;
+* HSTS header, `/pricing`, `/privacy`, `/terms` pages and `/sitemap.xml`;
+* Stripe, Razorpay and Paddle HMAC webhook verification (valid, tampered, expired replay, duplicate idempotency),
+  checkout/portal/cancel flows, and Free vs Pro server-enforced caps;
+* ACS HMAC-SHA256, Resend and SMTP email delivery, scheduled refresh digests and failure resilience;
 * session expiry, logout and confirmed deletion;
 * opt-in metrics.
 
