@@ -122,12 +122,16 @@ fail startup without printing the supplied value. Restart after changing it.
 Optionally set `GOOGLE_SITE_VERIFICATION` to the Search Console HTML-tag token;
 it is HTML-escaped into the page head and omitted when unset.
 
-`/robots.txt` advertises `/sitemap.xml`, which lists `/` and `/lab` with UTC dates
+`/robots.txt` advertises `/sitemap.xml`, which lists `/`, `/lab`, `/pricing`, `/privacy` and `/terms` with UTC dates
 from their template modification timestamps. `/paper` remains secondary with
 `noindex, follow`. Page canonical, Open Graph, Twitter and WebApplication JSON-LD
 metadata use the configured origin, not request hosts or query parameters.
+When served over HTTPS (or configured with an `https://` origin), responses also carry
+`Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 The self-hosted social image is `/og-image.svg` (also available at its existing
-`/static/og-image.svg` path). No analytics, external assets or holdings requests
+`/static/og-image.svg` path). Optional standalone customer accounts, pluggable billing
+(Stripe, Razorpay, Paddle) and transactional refresh-digest email (ACS, Resend, SMTP) are off
+by default and documented in [`docs/accounts.md`](docs/accounts.md). No analytics, external assets or holdings requests
 are added. Crawling directives are not access controls and cannot guarantee indexing.
 The static-site exporter is separate; these dynamic discovery endpoints require ASGI hosting.
 

@@ -191,6 +191,22 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     saas_writes: Callable[[str, str], bool] = lambda method, path: False
     templates.env.globals["saas_enabled"] = saas_cfg is not None
 
+    def _is_https_origin(raw: str) -> bool:
+        raw = raw.strip()
+        if not raw:
+            return False
+        try:
+            parsed = urlsplit(raw)
+        except ValueError:
+            return False
+        return parsed.scheme == "https" and bool(parsed.hostname)
+
+    configured_https = (
+        (saas_cfg is not None and saas_cfg.public_origin.startswith("https://"))
+        or _is_https_origin(os.environ.get("SAAS_PUBLIC_ORIGIN", ""))
+        or _is_https_origin(os.environ.get("PUBLIC_BASE_URL", ""))
+    )
+
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         if (request.method not in SAFE_METHODS and (request.method, request.url.path) != ("POST", AI_DRAFT_PATH)
@@ -204,6 +220,9 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
+        if request.url.scheme == "https" or proto == "https" or configured_https:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -231,18 +250,73 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
     @app.get("/sitemap.xml")
     def sitemap() -> Response:
         root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
-        for path, template, priority in (("/", "holdings.html", "1.0"), ("/lab", "lab.html", "0.9")):
+        entries = (
+            ("/", ("holdings.html", "base.html"), "1.0"),
+            ("/lab", ("lab.html", "base.html"), "0.9"),
+            ("/pricing", ("pricing.html", "_public.html"), "0.7"),
+            ("/privacy", ("privacy.html", "_public.html"), "0.5"),
+            ("/terms", ("terms.html", "_public.html"), "0.5"),
+        )
+        for path, files, priority in entries:
             url = ET.SubElement(root, "url")
             ET.SubElement(url, "loc").text = public_base_url + path
-            modified = max(
-                (HERE / "templates" / name).stat().st_mtime for name in (template, "base.html")
-            )
+            modified = max((HERE / "templates" / name).stat().st_mtime for name in files)
             ET.SubElement(url, "lastmod").text = datetime.fromtimestamp(modified, UTC).date().isoformat()
             ET.SubElement(url, "changefreq").text = "weekly"
             ET.SubElement(url, "priority").text = priority
         return Response(
             ET.tostring(root, encoding="utf-8", xml_declaration=True),
             headers={"Content-Type": "application/xml; charset=utf-8"},
+        )
+
+    def _public_support_email() -> str:
+        raw = os.environ.get("SAAS_SUPPORT_EMAIL", "").strip()
+        if raw and len(raw) <= 254 and "@" in raw and not any(c.isspace() or c in '<>"\'\\' for c in raw):
+            return raw
+        return "harshkedia600@gmail.com"
+
+    def _public_page(slug: str, seo_title: str, og_description: str) -> Callable[[Request], Response]:
+        def handler(request: Request) -> Response:
+            saas_rt = getattr(app.state, "saas", None)
+            billing_rt = getattr(saas_rt, "billing", None) if saas_rt is not None else None
+            return templates.TemplateResponse(request, f"{slug}.html", {
+                "page": slug,
+                "seo_title": seo_title,
+                "og_description": og_description,
+                "og_image": f"{public_base_url}/og-image.svg",
+                "og_url": f"{public_base_url}/{slug}",
+                "site_verification": site_verification,
+                "support_email": _public_support_email(),
+                "billing_enabled": billing_rt is not None,
+                "billing_provider": billing_rt.cfg.provider if billing_rt is not None else None,
+            })
+
+        handler.__name__ = f"public_{slug}"
+        return handler
+
+    for slug, seo_title, og_desc in (
+        (
+            "pricing",
+            "Pricing · Trading Desk — Free & Pro Research Plans",
+            "Compare Trading Desk Free and Pro plans: browser-local holdings CSV analysis, saved Backtest Lab "
+            "research plans, scheduled refreshes, and opt-in email digests.",
+        ),
+        (
+            "privacy",
+            "Privacy Policy · Trading Desk",
+            "Trading Desk privacy policy: holdings CSVs stay in your browser, stateless Lab runs, standalone "
+            "dedicated account database, opt-in usage counts, JSON export and deletion.",
+        ),
+        (
+            "terms",
+            "Terms of Service · Trading Desk",
+            "Trading Desk terms of service: hypothetical paper research only, no broker connections or orders, "
+            "not investment advice, cancellation and 14-day refund policy.",
+        ),
+    ):
+        app.add_api_route(
+            f"/{slug}", _public_page(slug, seo_title, og_desc),
+            methods=["GET"], response_class=HTMLResponse, include_in_schema=False,
         )
 
     @app.get("/og-image.svg")

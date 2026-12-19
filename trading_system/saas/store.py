@@ -22,7 +22,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from . import PRODUCT
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_RECORDS = 50
 MAX_RUNS_PER_RECORD = 20
 MAX_INBOX = 200
@@ -76,6 +76,8 @@ preferences = sa.Table(
     sa.Column("default_market", sa.String(8), nullable=False, default="AUTO"),
     sa.Column("default_range", sa.String(8), nullable=False, default="2y"),
     sa.Column("metrics_opt_in", sa.Boolean, nullable=False, default=False),
+    sa.Column("notification_email", sa.String(254)),
+    sa.Column("email_digest_enabled", sa.Boolean, nullable=False, default=False, server_default=sa.false()),
     sa.Column("updated_at", sa.BigInteger, nullable=False),
 )
 
@@ -145,7 +147,29 @@ feedback = sa.Table(
     sa.Column("created_at", sa.BigInteger, nullable=False),
 )
 
-PRODUCT_TABLES = (feedback, activity, inbox, runs, research, preferences, sessions)
+subscriptions = sa.Table(
+    "saas_subscriptions", metadata,
+    sa.Column("account_id", sa.String(36), sa.ForeignKey("td_accounts.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("provider", sa.String(16), nullable=False),
+    sa.Column("plan", sa.String(16), nullable=False, default="free"),
+    sa.Column("status", sa.String(32), nullable=False, default="inactive"),
+    sa.Column("provider_customer_id", sa.String(128), index=True),
+    sa.Column("provider_subscription_id", sa.String(128), index=True),
+    sa.Column("current_period_end", sa.BigInteger),
+    sa.Column("cancel_at_period_end", sa.Boolean, nullable=False, default=False, server_default=sa.false()),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)
+
+billing_events = sa.Table(
+    "saas_billing_events", metadata,
+    sa.Column("provider", sa.String(16), nullable=False),
+    sa.Column("event_id", sa.String(128), nullable=False),
+    sa.Column("event_type", sa.String(80), nullable=False),
+    sa.Column("received_at", sa.BigInteger, nullable=False),
+    sa.PrimaryKeyConstraint("provider", "event_id", name="pk_saas_billing_events"),
+)
+
+PRODUCT_TABLES = (subscriptions, feedback, activity, inbox, runs, research, preferences, sessions)
 
 
 def _v1(conn: Connection) -> None:
@@ -163,7 +187,20 @@ def _v2(conn: Connection) -> None:
         auth_flows.create(conn)
 
 
-MIGRATIONS: tuple[tuple[int, Callable[[Connection], None]], ...] = ((1, _v1), (2, _v2))
+def _v3(conn: Connection) -> None:
+    """Commercial billing subscriptions, idempotent webhook log and opt-in refresh email digests."""
+    subscriptions.create(conn, checkfirst=True)
+    billing_events.create(conn, checkfirst=True)
+    pref_columns = {c["name"] for c in sa.inspect(conn).get_columns("td_preferences")}
+    if "notification_email" not in pref_columns:
+        conn.execute(sa.text("ALTER TABLE td_preferences ADD COLUMN notification_email VARCHAR(254)"))
+    if "email_digest_enabled" not in pref_columns:
+        conn.execute(sa.text(
+            "ALTER TABLE td_preferences ADD COLUMN email_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE"
+        ))
+
+
+MIGRATIONS: tuple[tuple[int, Callable[[Connection], None]], ...] = ((1, _v1), (2, _v2), (3, _v3))
 MIGRATION_LOCK_KEY = 0x7464_7361_6173  # pg_advisory_xact_lock key: serializes concurrent startups
 
 
@@ -320,22 +357,31 @@ class Store:
                          .values(revoked_at=self.clock()))
 
     # ------------------------------------------------------------------ preferences
+    @staticmethod
+    def _pref_dict(row: Any | None) -> dict[str, Any]:
+        if row is None:
+            return {
+                "onboarded": False, "default_market": "AUTO", "default_range": "2y",
+                "metrics_opt_in": False, "notification_email": None, "email_digest_enabled": False,
+            }
+        return {
+            "onboarded": bool(row.onboarded), "default_market": row.default_market,
+            "default_range": row.default_range, "metrics_opt_in": bool(row.metrics_opt_in),
+            "notification_email": row.notification_email, "email_digest_enabled": bool(row.email_digest_enabled),
+        }
+
     def get_preferences(self, account_id: str) -> dict[str, Any]:
         with self.tx() as conn:
             row = conn.execute(sa.select(preferences).where(preferences.c.account_id == account_id)).first()
-        if row is None:
-            return {"onboarded": False, "default_market": "AUTO", "default_range": "2y", "metrics_opt_in": False}
-        return {"onboarded": bool(row.onboarded), "default_market": row.default_market,
-                "default_range": row.default_range, "metrics_opt_in": bool(row.metrics_opt_in)}
+        return self._pref_dict(row)
 
     def set_preferences(self, account_id: str, values: dict[str, Any]) -> dict[str, Any]:
         with self.tx() as conn:
             # Locking the row serializes with record_activity, so an opt-out deletes every row it could miss.
             row = conn.execute(sa.select(preferences).where(preferences.c.account_id == account_id)
                                .with_for_update()).first()
-            current = ({"onboarded": bool(row.onboarded), "default_market": row.default_market,
-                        "default_range": row.default_range, "metrics_opt_in": bool(row.metrics_opt_in)}
-                       if row is not None else self.get_preferences(account_id))
+            current = self._pref_dict(row) if row is not None else {**self._pref_dict(None),
+                                                                    **self.get_preferences(account_id)}
             merged = {**current, **values}
             stmt = (preferences.update().where(preferences.c.account_id == account_id) if row is not None
                     else preferences.insert().values(account_id=account_id))
@@ -344,14 +390,149 @@ class Store:
                 conn.execute(activity.delete().where(activity.c.account_id == account_id))
         return merged
 
+    # ------------------------------------------------------------------ billing & subscriptions
+    @staticmethod
+    def _sub_dict(row: Any | None) -> dict[str, Any]:
+        if row is None:
+            return {
+                "provider": None, "plan": "free", "status": "inactive",
+                "provider_customer_id": None, "provider_subscription_id": None,
+                "current_period_end": None, "cancel_at_period_end": False,
+            }
+        return {
+            "provider": row.provider, "plan": row.plan, "status": row.status,
+            "provider_customer_id": row.provider_customer_id,
+            "provider_subscription_id": row.provider_subscription_id,
+            "current_period_end": iso(row.current_period_end),
+            "cancel_at_period_end": bool(row.cancel_at_period_end),
+        }
+
+    def get_subscription(self, account_id: str) -> dict[str, Any]:
+        with self.tx() as conn:
+            row = conn.execute(sa.select(subscriptions).where(subscriptions.c.account_id == account_id)).first()
+        return self._sub_dict(row)
+
+    def save_pending_subscription(
+        self,
+        account_id: str,
+        provider: str,
+        *,
+        provider_customer_id: str | None = None,
+        provider_subscription_id: str | None = None,
+    ) -> None:
+        """Record provider IDs created during checkout without elevating plan until a signed webhook confirms."""
+        now = self.clock()
+        with self.tx() as conn:
+            row = conn.execute(sa.select(subscriptions).where(subscriptions.c.account_id == account_id)
+                               .with_for_update()).first()
+            if row is None:
+                conn.execute(subscriptions.insert().values(
+                    account_id=account_id, provider=provider, plan="free", status="incomplete",
+                    provider_customer_id=provider_customer_id, provider_subscription_id=provider_subscription_id,
+                    current_period_end=None, cancel_at_period_end=False, updated_at=now,
+                ))
+            else:
+                updates: dict[str, Any] = {"updated_at": now}
+                if provider_customer_id and not row.provider_customer_id:
+                    updates["provider_customer_id"] = provider_customer_id
+                if provider_subscription_id and row.plan != "pro":
+                    updates["provider_subscription_id"] = provider_subscription_id
+                    updates["provider"] = provider
+                conn.execute(subscriptions.update().where(subscriptions.c.account_id == account_id).values(**updates))
+
+    def mark_cancel_at_period_end(self, account_id: str) -> dict[str, Any]:
+        with self.tx() as conn:
+            row = conn.execute(sa.select(subscriptions).where(subscriptions.c.account_id == account_id)
+                               .with_for_update()).first()
+            if row is None:
+                return self._sub_dict(None)
+            conn.execute(subscriptions.update().where(subscriptions.c.account_id == account_id)
+                         .values(cancel_at_period_end=True, updated_at=self.clock()))
+            updated = conn.execute(sa.select(subscriptions).where(subscriptions.c.account_id == account_id)).first()
+        return self._sub_dict(updated)
+
+    def apply_billing_event(self, event: Any) -> dict[str, Any]:
+        """Atomically record a webhook event id and update the matching account's subscription once."""
+        now = self.clock()
+        with self.tx() as conn:
+            try:
+                with conn.begin_nested():
+                    conn.execute(billing_events.insert().values(
+                        provider=event.provider, event_id=event.event_id,
+                        event_type=event.event_type[:80], received_at=now,
+                    ))
+            except sa.exc.IntegrityError:
+                return {"duplicate": True, "applied": False}
+            if not event.apply_update:
+                return {"duplicate": False, "applied": False}
+            account_id = event.account_id
+            existing = None
+            if account_id:
+                exists = conn.execute(sa.select(accounts.c.id).where(accounts.c.id == account_id)).scalar()
+                if exists is None:
+                    account_id = None
+            if account_id is None and event.provider_subscription_id:
+                existing = conn.execute(sa.select(subscriptions).where(
+                    subscriptions.c.provider == event.provider,
+                    subscriptions.c.provider_subscription_id == event.provider_subscription_id,
+                ).with_for_update()).first()
+                if existing is not None:
+                    account_id = existing.account_id
+            if account_id is None and event.provider_customer_id:
+                existing = conn.execute(sa.select(subscriptions).where(
+                    subscriptions.c.provider == event.provider,
+                    subscriptions.c.provider_customer_id == event.provider_customer_id,
+                ).with_for_update()).first()
+                if existing is not None:
+                    account_id = existing.account_id
+            if account_id is None:
+                return {"duplicate": False, "applied": False}
+            if existing is None:
+                existing = conn.execute(sa.select(subscriptions).where(subscriptions.c.account_id == account_id)
+                                        .with_for_update()).first()
+            if existing is None:
+                conn.execute(subscriptions.insert().values(
+                    account_id=account_id, provider=event.provider, plan=event.plan, status=event.status,
+                    provider_customer_id=event.provider_customer_id,
+                    provider_subscription_id=event.provider_subscription_id,
+                    current_period_end=event.current_period_end,
+                    cancel_at_period_end=bool(event.cancel_at_period_end), updated_at=now,
+                ))
+            else:
+                conn.execute(subscriptions.update().where(subscriptions.c.account_id == account_id).values(
+                    provider=event.provider,
+                    plan=event.plan,
+                    status=event.status,
+                    provider_customer_id=event.provider_customer_id or existing.provider_customer_id,
+                    provider_subscription_id=event.provider_subscription_id or existing.provider_subscription_id,
+                    current_period_end=(event.current_period_end if event.current_period_end is not None
+                                        else existing.current_period_end),
+                    cancel_at_period_end=bool(event.cancel_at_period_end),
+                    updated_at=now,
+                ))
+            return {"duplicate": False, "applied": True, "account_id": account_id,
+                    "plan": event.plan, "status": event.status}
+
     # ------------------------------------------------------------------ research records & runs
     def count_records(self, account_id: str) -> int:
         with self.tx() as conn:
             return int(conn.execute(sa.select(sa.func.count()).select_from(research)
                                     .where(research.c.account_id == account_id)).scalar_one())
 
+    def count_active_schedules(self, account_id: str, *, exclude_record_id: str | None = None) -> int:
+        with self.tx() as conn:
+            q = sa.select(sa.func.count()).select_from(research).where(
+                research.c.account_id == account_id,
+                research.c.refresh_every_hours.is_not(None),
+                research.c.refresh_paused.is_(False),
+            )
+            if exclude_record_id is not None:
+                q = q.where(research.c.id != exclude_record_id)
+            return int(conn.execute(q).scalar_one())
+
     def create_record(self, account_id: str, name: str, plan: dict[str, Any], *,
-                      first_result: tuple[dict[str, Any], dict[str, Any]] | None = None) -> str:
+                      first_result: tuple[dict[str, Any], dict[str, Any]] | None = None,
+                      max_records: int = MAX_RECORDS) -> str:
         """Create a record, with its verified first run ``(summary, result)`` in the same transaction."""
         record_id = str(uuid.uuid4())
         now = self.clock()
@@ -360,8 +541,8 @@ class Store:
             conn.execute(sa.select(accounts.c.id).where(accounts.c.id == account_id).with_for_update()).first()
             count = conn.execute(sa.select(sa.func.count()).select_from(research)
                                  .where(research.c.account_id == account_id)).scalar_one()
-            if count >= MAX_RECORDS:
-                raise LimitReached(f"{MAX_RECORDS} research records saved. Delete one before saving another.")
+            if count >= max_records:
+                raise LimitReached(f"{max_records} research records saved. Delete one before saving another.")
             conn.execute(research.insert().values(
                 id=record_id, account_id=account_id, name=name, plan_json=json.dumps(plan, sort_keys=True),
                 refresh_paused=False, refresh_failures=0, created_at=now, updated_at=now))
@@ -478,12 +659,27 @@ class Store:
             conn.execute(research.delete().where(research.c.id == record_id, research.c.account_id == account_id))
 
     # ------------------------------------------------------------------ scheduled refresh
-    def set_schedule(self, account_id: str, record_id: str, every_hours: int | None, paused: bool) -> None:
+    def set_schedule(self, account_id: str, record_id: str, every_hours: int | None, paused: bool, *,
+                     max_schedules: int | None = None) -> None:
         if every_hours is not None and every_hours not in REFRESH_INTERVALS_H:
             raise ValueError("Choose a daily or weekly refresh.")
         now = self.clock()
         with self.tx() as conn:
+            if max_schedules is not None and every_hours is not None and not paused:
+                conn.execute(sa.select(accounts.c.id).where(accounts.c.id == account_id).with_for_update()).first()
             row = self._record_row(conn, account_id, record_id)
+            if max_schedules is not None and every_hours is not None and not paused:
+                active_other = int(conn.execute(sa.select(sa.func.count()).select_from(research).where(
+                    research.c.account_id == account_id,
+                    research.c.id != record_id,
+                    research.c.refresh_every_hours.is_not(None),
+                    research.c.refresh_paused.is_(False),
+                )).scalar_one())
+                if active_other >= max_schedules:
+                    noun = "scheduled refresh" if max_schedules == 1 else "scheduled refreshes"
+                    raise LimitReached(
+                        f"Your plan allows up to {max_schedules} active {noun}. Pause another schedule or upgrade."
+                    )
             # Any schedule edit (including pause and off) invalidates an in-flight scheduled run's lease.
             values: dict[str, Any] = {"refresh_every_hours": every_hours, "refresh_paused": paused,
                                       "updated_at": now, "refresh_lease": None, "lease_until": None}
@@ -556,7 +752,7 @@ class Store:
                                           summary=summary, result=result, error=error)
                 kind, title, body = message(json.loads(previous) if previous else None, state)
                 self._insert_inbox(conn, claim.account_id, claim.record_id, run_id, kind, title, body)
-                return {**state, "run_id": run_id}
+                return {**state, "run_id": run_id, "inbox": {"kind": kind, "title": title, "body": body}}
         except _LeaseLost:
             return None
 
@@ -663,6 +859,10 @@ class Store:
             "exported_at": iso(self.clock()),
             "account": {"created_at": iso(acct.created_at) if acct else None},
             "preferences": self.get_preferences(account_id),
+            "subscription": {
+                k: v for k, v in self.get_subscription(account_id).items()
+                if k in ("provider", "plan", "status", "current_period_end", "cancel_at_period_end")
+            },
             "research": records,
             "inbox": self.list_inbox(account_id),
             "feedback": [{"category": f.category, "message": f.message, "created_at": iso(f.created_at)} for f in fb],

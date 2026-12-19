@@ -74,7 +74,7 @@ jobs:
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install -c requirements.lock -e ".[dev,ui,saas,postgres]"
       - name: Account tests against PostgreSQL
-        run: python -m pytest tests/saas/test_accounts.py -q -rs
+        run: python -m pytest tests/saas/test_accounts.py tests/saas/test_billing_and_email.py -q -rs
         env:
           SAAS_TEST_DATABASE_URL: postgresql+psycopg://desk_test:desk_test@localhost:5432/desk_test
           TS__SECRETS__USE_KEYRING: "false"

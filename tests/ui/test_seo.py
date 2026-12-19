@@ -65,14 +65,19 @@ def test_robots_and_sitemap_are_canonical_utf8_and_indexable_only(client: Any) -
     root = ET.fromstring(sitemap.content)  # noqa: S314 - trusted in-process app output
     ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
     assert root.tag == f"{ns}urlset"
-    assert len(root) == 2
-    for node, (path, template, priority) in zip(
-        root, (("/", "holdings.html", "1.0"), ("/lab", "lab.html", "0.9")), strict=True,
-    ):
+    expected_entries = (
+        ("/", ("holdings.html", "base.html"), "1.0"),
+        ("/lab", ("lab.html", "base.html"), "0.9"),
+        ("/pricing", ("pricing.html", "_public.html"), "0.7"),
+        ("/privacy", ("privacy.html", "_public.html"), "0.5"),
+        ("/terms", ("terms.html", "_public.html"), "0.5"),
+    )
+    assert len(root) == len(expected_entries)
+    for node, (path, files, priority) in zip(root, expected_entries, strict=True):
         assert node.findtext(f"{ns}loc") == PUBLIC_DEMO_ORIGIN + path
         assert node.findtext(f"{ns}changefreq") == "weekly"
         assert node.findtext(f"{ns}priority") == priority
-        modified = max((HERE / "templates" / name).stat().st_mtime for name in (template, "base.html"))
+        modified = max((HERE / "templates" / name).stat().st_mtime for name in files)
         assert node.findtext(f"{ns}lastmod") == datetime.fromtimestamp(modified, UTC).strftime("%Y-%m-%d")
         assert "noindex" not in Head(client.get(path).text).meta.get("robots", "")
     assert Head(client.get("/paper").text).meta["robots"] == "noindex, follow"
@@ -131,7 +136,9 @@ def test_env_override_consolidates_mirrors_and_escapes_verification(
         assert f"Sitemap: {origin}/sitemap.xml\n" in client.get("/robots.txt").text
         ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         sitemap = ET.fromstring(client.get("/sitemap.xml").content)  # noqa: S314 - trusted in-process app output
-        assert [node.findtext(f"{ns}loc") for node in sitemap] == [origin + "/", origin + "/lab"]
+        assert [node.findtext(f"{ns}loc") for node in sitemap] == [
+            origin + "/", origin + "/lab", origin + "/pricing", origin + "/privacy", origin + "/terms",
+        ]
 
 
 @pytest.mark.parametrize("value", [

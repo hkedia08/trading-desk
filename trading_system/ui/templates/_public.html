@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ seo_title }}</title>
+  <link rel="canonical" href="{{ og_url }}">
+  {% if site_verification %}<meta name="google-site-verification" content="{{ site_verification }}">{% endif %}
+  <meta name="description" content="{{ og_description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Trading Desk">
+  <meta property="og:title" content="{{ seo_title }}">
+  <meta property="og:description" content="{{ og_description }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:url" content="{{ og_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ seo_title }}">
+  <meta name="twitter:description" content="{{ og_description }}">
+  <meta name="twitter:image" content="{{ og_image }}">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+</head>
+<body data-page="{{ page }}">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="tb">
+  <div class="tb-main holdings-header">
+    <a class="brand" href="/">◆ <b>TRADING</b>DESK</a>
+    <span class="ro-flag">PAPER RESEARCH · NO BROKER</span>
+    <div class="pub-header-tools">
+      {% if saas_enabled %}<div class="account-slot" id="account-slot" aria-live="polite"></div>{% endif %}
+      <button type="button" class="btn btn-ghost pub-theme-btn" id="pub-theme-toggle" aria-label="Toggle dark or light theme">Theme</button>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="views">
+    <a class="tab" href="/">My holdings</a>
+    <a class="tab" href="/lab">Backtest Lab</a>
+    <a class="tab" href="/paper">Paper desk</a>
+    <a class="tab{% if page == 'pricing' %} active{% endif %}" href="/pricing"{% if page == 'pricing' %} aria-current="page"{% endif %}>Pricing</a>
+    {% if saas_enabled %}<a class="tab" href="/workspace">Workspace</a>{% endif %}
+  </nav>
+</header>
+<main id="content" class="content pub" tabindex="-1">
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  <span>Hypothetical paper research only · no broker connection, orders or investment advice</span>
+  <span>Holdings CSV and saved Lab snapshots stay on your device</span>
+  <nav class="foot-links" aria-label="Pricing and legal">
+    <a href="/pricing"{% if page == 'pricing' %} aria-current="page"{% endif %}>Pricing</a>
+    <a href="/privacy"{% if page == 'privacy' %} aria-current="page"{% endif %}>Privacy</a>
+    <a href="/terms"{% if page == 'terms' %} aria-current="page"{% endif %}>Terms</a>
+  </nav>
+</footer>
+{% if saas_enabled %}<script src="/static/account.js"></script>{% endif %}
+<script src="/static/public.js"></script>
+</body>
+</html>

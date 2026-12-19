@@ -120,14 +120,22 @@
             <select id="ws-pref-range" name="default_range">{% for r in ranges %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></div>
           <label class="ws-check"><input type="checkbox" id="ws-pref-metrics" name="metrics_opt_in">
             <span>Count my use of Trading Desk (internal account ID, day and action only; never tickers, holdings, goals or results). Turning this off deletes the records already kept for you.</span></label>
-          <p class="ws-actions"><button type="submit" class="btn btn-ghost">Save preferences</button></p>
+          <div class="lab-field"><label for="ws-pref-email">Notification email (optional, for refresh digests)</label>
+            <input type="email" id="ws-pref-email" name="notification_email" maxlength="254" placeholder="you@example.com" autocomplete="email"></div>
+          <label class="ws-check"><input type="checkbox" id="ws-pref-digest" name="email_digest_enabled">
+            <span>Email me a digest when a scheduled refresh finishes or pauses after failures. Off by default; never includes holdings.</span></label>
+          <p class="ws-actions ws-wrap">
+            <button type="submit" class="btn btn-ghost">Save preferences</button>
+            <button type="button" class="btn btn-ghost" id="ws-email-test">Send test email</button>
+          </p>
         </form>
         <p class="small" id="ws-prefs-status" role="status" aria-live="polite"></p>
+        <p class="small muted" id="ws-email-test-status" role="status" aria-live="polite"></p>
         <h3 class="ws-h3">Your data</h3>
         <p class="ws-actions ws-wrap"><a class="btn btn-ghost" id="ws-export" href="/api/account/export" download>Export all data (JSON)</a></p>
         <details class="ws-danger-zone">
           <summary>Delete all Trading Desk data</summary>
-          <p class="small">Permanently deletes saved research, run history, inbox, preferences, usage counts and feedback for this product, and signs you out. Your sign-in provider account is not affected.</p>
+          <p class="small">Permanently deletes saved research, run history, inbox, preferences, usage counts, feedback and subscription records for this product, and signs you out. Your sign-in provider account is not affected.</p>
           <div class="lab-field"><label for="ws-delete-confirm">Type DELETE to confirm</label>
             <input id="ws-delete-confirm" autocomplete="off" spellcheck="false"></div>
           <p class="ws-actions"><button type="button" class="btn ws-danger" id="ws-delete-all">Delete everything</button></p>
@@ -147,12 +155,32 @@
         <p class="small" id="ws-feedback-status" role="status" aria-live="polite"></p>
       </section>
     </div>
+
+    <section class="panel ws-card" id="ws-billing" aria-labelledby="ws-billing-title">
+      <div class="ws-head">
+        <h2 class="ws-h2" id="ws-billing-title">Plan &amp; billing <span class="ws-pill" id="ws-billing-plan">Free</span></h2>
+        <a class="btn btn-ghost" href="/pricing">Compare plans</a>
+      </div>
+      <p class="small" id="ws-billing-summary"></p>
+      <p class="small muted" id="ws-billing-limits"></p>
+      <div class="ws-actions ws-wrap" id="ws-billing-actions">
+        <button type="button" class="btn" id="ws-billing-upgrade" hidden>Upgrade to Pro</button>
+        <button type="button" class="btn btn-ghost" id="ws-billing-portal" hidden>Manage billing</button>
+        <button type="button" class="btn btn-ghost" id="ws-billing-cancel" hidden>Cancel at period end</button>
+      </div>
+      <p class="small" id="ws-billing-status" role="status" aria-live="polite"></p>
+    </section>
   </div>
 {% endif %}
 </main>
 <footer class="foot">
   <span>Hypothetical paper research only · no broker connection, orders or investment advice</span>
   <span>Holdings CSV and saved Lab snapshots stay on your device</span>
+  <nav class="foot-links" aria-label="Pricing and legal">
+    <a href="/pricing">Pricing</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+  </nav>
 </footer>
 <script id="ws-strategy-labels" type="application/json">{{ (strategy_labels or {})|tojson }}</script>
 <script src="/static/account.js"></script>

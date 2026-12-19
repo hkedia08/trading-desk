@@ -272,7 +272,42 @@ def inbox_message(name: str, summary: dict[str, Any] | None, error: str | None) 
     return build
 
 
-def refresh_due(store: Store, runner: Runner = default_runner, *, limit: int = 5) -> int:
+DigestNotifier = Callable[[str, str, dict[str, Any]], None]
+
+
+def make_digest_notifier(
+    store: Store,
+    sender: Any,
+    public_origin: str,
+    *,
+    billing_enabled: bool = False,
+) -> DigestNotifier:
+    """Best-effort refresh email digest notifier run outside the DB transaction."""
+    from .billing import entitlements_for
+    from .email import format_refresh_digest, validate_email
+
+    def notify(account_id: str, plan_name: str, outcome: dict[str, Any]) -> None:
+        item = outcome.get("inbox")
+        if not isinstance(item, dict) or item.get("kind") not in ("refresh_ok", "paused"):
+            return
+        prefs = store.get_preferences(account_id)
+        if not prefs.get("email_digest_enabled"):
+            return
+        target = validate_email(prefs.get("notification_email"))
+        if target is None:
+            return
+        if billing_enabled and not entitlements_for(True, store.get_subscription(account_id)).email_digest:
+            return
+        subject, plain, html_body = format_refresh_digest(
+            plan_name, str(item["kind"]), str(item["title"]), str(item["body"]), public_origin,
+        )
+        sender.send(target, subject, plain, html_body)
+
+    return notify
+
+
+def refresh_due(store: Store, runner: Runner = default_runner, *, limit: int = 5,
+                notifier: DigestNotifier | None = None) -> int:
     """Run due opt-in refreshes once. Returns how many leased records were processed."""
     done = 0
     for claim in store.claim_due(limit=limit):
@@ -283,14 +318,20 @@ def refresh_due(store: Store, runner: Runner = default_runner, *, limit: int = 5
                                          message=inbox_message(claim.name, summary, error))
         if outcome is None:
             log.info("scheduled refresh discarded: the record was deleted or its schedule changed during the run")
+        elif notifier is not None:
+            try:
+                notifier(claim.account_id, claim.name, outcome)
+            except Exception:
+                log.warning("refresh digest email not delivered")
     return done
 
 
 class RefreshWorker:
     """Background loop for opt-in refreshes (one per process; leases make several processes safe)."""
 
-    def __init__(self, store: Store, runner: Runner = default_runner, *, interval_s: float = 60.0) -> None:
-        self.store, self.runner, self.interval_s = store, runner, interval_s
+    def __init__(self, store: Store, runner: Runner = default_runner, *, interval_s: float = 60.0,
+                 notifier: DigestNotifier | None = None) -> None:
+        self.store, self.runner, self.interval_s, self.notifier = store, runner, interval_s, notifier
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -305,6 +346,6 @@ class RefreshWorker:
     def _loop(self) -> None:
         while not self._stop.wait(self.interval_s):
             try:
-                refresh_due(self.store, self.runner)
+                refresh_due(self.store, self.runner, notifier=self.notifier)
             except Exception:
                 log.exception("research refresh loop failed; retrying next interval")

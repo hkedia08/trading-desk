@@ -1,0 +1,35 @@
+{% extends "_public.html" %}
+{% block content %}
+<section class="pub-hero">
+  <span class="eyebrow">TERMS OF SERVICE</span>
+  <h1 class="pub-h1">Trading Desk Terms of Service</h1>
+  <p class="pub-lead">Clear boundaries for using Trading Desk: paper-only historical and synthetic research tooling, no live trading or advice, and transparent Pro billing terms.</p>
+</section>
+
+<article class="panel pub-card pub-prose">
+  <h2 class="pub-h2">1. Paper research tooling only — no live broker actions</h2>
+  <p>Trading Desk is software for historical backtesting, explicitly selected synthetic simulations, strategy comparison and browser-local holdings CSV analysis. It does not connect to any brokerage, does not route, place, modify or cancel orders, and never custodies funds or securities.</p>
+
+  <h2 class="pub-h2">2. Not investment, tax or legal advice</h2>
+  <p>All simulation results, Indian and U.S. statutory fee estimates, drawdown calculations, Monte Carlo cones, comparisons and TradeGate policy exports are informational software outputs only. Nothing in Trading Desk is investment, financial, tax or legal advice. Past or simulated performance does not guarantee future results. Public third-party market data may be delayed, incomplete, provisional or temporarily unavailable.</p>
+
+  <h2 class="pub-h2">3. Accounts &amp; fair use</h2>
+  <p>You can use the Holdings CSV analyzer and Backtest Lab without creating an account. If you sign in to an optional Trading Desk account, you agree to stay within your tier's saved-plan, scheduled-refresh and hourly simulation limits, and not to attempt to circumvent authentication, CSRF protections, rate limits or read-only boundaries.</p>
+
+  <h2 class="pub-h2">4. Pro subscriptions, cancellation &amp; 14-day refund policy</h2>
+  <p>Where Pro billing is enabled, Pro subscriptions renew monthly through the configured payment provider (Stripe, Razorpay or Paddle). Prices are shown transparently on <a class="pub-link" href="/pricing">Pricing</a> before checkout.</p>
+  <ul class="pub-list">
+    <li><strong>Cancellation:</strong> You may cancel anytime from Workspace or the provider's billing portal. Cancellation takes effect at the end of the current paid billing cycle; you keep Pro limits until that date and will not be billed again.</li>
+    <li><strong>14-day refund policy:</strong> If Pro does not meet your needs, email <a class="pub-link" href="mailto:{{ support_email }}">{{ support_email }}</a> within <strong>14 days</strong> of your initial purchase or renewal for a full refund.</li>
+  </ul>
+
+  <h2 class="pub-h2">5. Your data &amp; account deletion</h2>
+  <p>You retain full control of your saved research plans. You may export your Trading Desk account data as JSON or permanently delete all Trading Desk account data at any time from Workspace. See our <a class="pub-link" href="/privacy">Privacy Policy</a> for details.</p>
+
+  <h2 class="pub-h2">6. Warranty disclaimer &amp; limitation of liability</h2>
+  <p>Trading Desk is open-source software (MIT License) provided on an "as is" and "as available" basis without warranties of any kind, express or implied. To the fullest extent permitted by law, Trading Desk and its maintainer are not liable for any trading losses, financial decisions, data inaccuracies or service interruptions arising from use of the software.</p>
+
+  <h2 class="pub-h2">7. Support &amp; contact</h2>
+  <p>Questions about these terms, billing or refunds: <a class="pub-link" href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+</article>
+{% endblock %}

@@ -69,6 +69,9 @@ def _split_url(url: str) -> tuple[str, str]:
     return url, ""
 
 
+PUBLIC_EXTRA_ROUTES = ("/pricing", "/privacy", "/terms")
+
+
 def _route_map(nav: list[tuple[str, str, str, str]]) -> dict[str, str]:
     mapping: dict[str, str] = {}
     for _, route_path, _, _ in nav:
@@ -77,6 +80,9 @@ def _route_map(nav: list[tuple[str, str, str, str]]) -> dict[str, str]:
         else:
             slug = route_path.strip("/")
             mapping[f"/{slug}"] = f"{slug}/index.html"
+    for route_path in PUBLIC_EXTRA_ROUTES:
+        slug = route_path.strip("/")
+        mapping[f"/{slug}"] = f"{slug}/index.html"
     return mapping
 
 
@@ -160,7 +166,7 @@ def export_static_demo(
         app = create_app(cfg, clock=lambda: demo.snapshot_at, warm=False)
 
         with TestClient(app, base_url="http://127.0.0.1") as client:
-            for _, route_path, _, _ in NAV:
+            for route_path in [p for _, p, _, _ in NAV] + list(PUBLIC_EXTRA_ROUTES):
                 resp = client.get(route_path)
                 if resp.status_code != 200:
                     raise RuntimeError(f"GET {route_path} failed with HTTP {resp.status_code}")
