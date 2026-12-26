@@ -1470,6 +1470,17 @@
       }
     });
   }
+  // A typed ticker from the other market would otherwise keep a fee model the server rejects; switch it.
+  if (byId("lab-symbol") && byId("lab-cost-mode")) {
+    byId("lab-symbol").addEventListener("change", function (e) {
+      var market = indiaTicker(e.target.value.trim()) ? "IN" : "US";
+      var select = byId("lab-cost-mode");
+      var mode = ((catalog && catalog.cost_modes) || []).find(function (m) { return m.id === select.value; });
+      if (!mode || mode.market === "ANY" || mode.market === market) return;
+      select.value = market === "IN" ? "india_delivery" : "us_zero";
+      select.dispatchEvent(new Event("change"));
+    });
+  }
 
   // Re-render / resize charts cleanly on viewport resize, layout shifts, density, or theme switch
   function resizeLabCharts() {

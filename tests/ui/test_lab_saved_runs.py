@@ -653,6 +653,21 @@ def test_research_no_signal_after_valid_warmup(page: Any, monkeypatch: pytest.Mo
     assert record["summary"].count("no eligible next-open buy signals") == 2
 
 
+def test_typed_ticker_switches_mismatched_cost_model(page: Any) -> None:
+    symbol, cost, slippage = page.locator("#lab-symbol"), page.locator("#lab-cost-mode"), page.locator("#lab-slippage")
+    cost.select_option("india_delivery")
+    symbol.fill("AAPL")
+    symbol.dispatch_event("change")
+    assert cost.input_value() == "us_zero" and slippage.input_value() == "5"
+    symbol.fill("TCS.NS")
+    symbol.dispatch_event("change")
+    assert cost.input_value() == "india_delivery" and slippage.input_value() == "15"
+    cost.select_option("none")
+    symbol.fill("MSFT")
+    symbol.dispatch_event("change")
+    assert cost.input_value() == "none"
+
+
 def test_research_unaffordable_buys_are_not_a_tie(page: Any, market_feed: dict[str, Any]) -> None:
     market_feed["rising"] = "AAPL"
     page.locator("#lab-symbol").fill("AAPL")

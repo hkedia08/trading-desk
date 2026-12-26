@@ -529,7 +529,7 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
                     annual_vol_pct=float(qp.get("annual_vol_pct") or 20.0),
                     max_drawdown_pct=float(qp.get("max_drawdown_pct") or -12.0),
                     mc_p95_drawdown_pct=float(qp.get("mc_p95_drawdown_pct") or -16.0),
-                    cost_mode=qp.get("cost_mode") or "india_delivery",
+                    cost_mode=qp.get("cost_mode") or "AUTO",
                 )
             else:
                 params = parse_lab_params(qp)

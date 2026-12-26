@@ -332,6 +332,12 @@ def _parse_float(raw: Any, default: float, lo: float, hi: float, name: str) -> f
     return val
 
 
+def _check_cost_market(cost_mode: str, market: str) -> None:
+    """Reject a cost model whose market/currency differs from the ticker's (e.g. Indian fees on AAPL)."""
+    if not any(c["id"] == cost_mode and c["market"] in (market, "ANY") for c in COST_MODES):
+        raise LabValidationError("Choose a matching market cost model for the ticker (Indian fees for .NS/.BO only).")
+
+
 def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
     """Parse and strictly validate query parameters for ``/api/lab/run``."""
     symbol = validate_symbol(str(query.get("symbol") or "RELIANCE.NS"))
@@ -350,6 +356,7 @@ def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
         cost_mode = raw_cost
     else:
         raise LabValidationError(f"Unknown cost_mode {raw_cost!r}.")
+    _check_cost_market(cost_mode, market)
 
     default_capital = 1_000_000.0 if market == "IN" else 100_000.0
     capital = _parse_float(query.get("capital"), default_capital, 1_000.0, 1_000_000_000.0, "capital")
@@ -555,9 +562,12 @@ def fetch_daily_bars(
     """Fetch daily bars with a 15-minute cache; generated prices require explicit offline mode."""
     sym = validate_symbol(symbol)
     if offline:
+        # Only pass end_day when set, so the default call stays generate_offline_series(symbol, range_key).
+        frame = (generate_offline_series(sym, range_key) if end_day is None
+                 else generate_offline_series(sym, range_key, end_day=end_day))
         return SeriesResult(
             symbol=sym,
-            frame=generate_offline_series(sym, range_key, end_day=end_day),
+            frame=frame,
             source="offline_fallback",
             badge="Offline Synthetic Preview",
             note="Deterministic offline series used (offline preview mode).",
@@ -930,8 +940,15 @@ def _monte_carlo_cones(
     }
 
 
-# Minimum target-weight change (fraction of equity) that triggers resizing a held position.
+# Minimum target-weight change (fraction of equity) that triggers resizing a held position: 20% of the held
+# weight, capped at 5 points for large weights and floored at 0.5 points so small caps/targets still resize.
 REBALANCE_BAND = 0.05
+REBALANCE_BAND_RELATIVE = 0.2
+REBALANCE_BAND_FLOOR = 0.005
+
+
+def _rebalance_band(held_weight: float) -> float:
+    return min(REBALANCE_BAND, max(REBALANCE_BAND_FLOOR, REBALANCE_BAND_RELATIVE * held_weight))
 
 
 def _simulate_single(
@@ -960,12 +977,10 @@ def _simulate_single(
     entry_price = 0.0
     entry_date = ""
     entry_bar = 0
-    entry_fees = 0.0
     held_w = 0.0
-    # Realized results of partial resizes, folded into the round trip's single trade record.
-    realized_gross = 0.0
-    realized_net = 0.0
-    realized_fees = 0.0
+    # Round-trip totals across every buy/sell leg (entry, resizes, exit). Each round trip is one trade record
+    # with total quantity, average entry/exit fill prices and P&L that reconcile across partial resizes.
+    trip_bought_qty = trip_bought_value = trip_sold_qty = trip_sold_value = trip_fees = 0.0
     pending_target = 0.0
     exposed_days = 0
     entries = {"attempted": 0, "filled": 0, "unaffordable": 0, "rounded_to_zero": 0}
@@ -996,28 +1011,48 @@ def _simulate_single(
         fill_px, items = calc.trade_cost(side, shares, px)
         return fill_px, sum(v for k, v in items.items() if k != "slippage"), items
 
-    def _close_position(i: int, px: float, reason: str) -> None:
-        nonlocal cash, qty, entry_price, entry_fees, held_w, realized_gross, realized_net, realized_fees
-        fill_px, statutory, items = _fill(Side.SELL, qty, px)
+    def _buy(shares: float, fill_px: float, statutory: float, items: Mapping[str, float]) -> None:
+        nonlocal cash, qty, entry_price, trip_bought_qty, trip_bought_value, trip_fees
         _add_fees(items)
-        cash += qty * fill_px - statutory
+        cash -= shares * fill_px + statutory
+        entry_price = (entry_price * qty + fill_px * shares) / (qty + shares)
+        qty += shares
+        trip_bought_qty += shares
+        trip_bought_value += shares * fill_px
+        trip_fees += statutory
+
+    def _sell(shares: float, px: float) -> None:
+        nonlocal cash, qty, trip_sold_qty, trip_sold_value, trip_fees
+        fill_px, statutory, items = _fill(Side.SELL, shares, px)
+        _add_fees(items)
+        cash += shares * fill_px - statutory
+        qty -= shares
+        trip_sold_qty += shares
+        trip_sold_value += shares * fill_px
+        trip_fees += statutory
+
+    def _close_position(i: int, px: float, reason: str) -> None:
+        nonlocal qty, entry_price, held_w, trip_bought_qty, trip_bought_value, trip_sold_qty, trip_sold_value
+        nonlocal trip_fees
+        _sell(qty, px)
+        gross = trip_sold_value - trip_bought_value
         trades.append(
             {
                 "entry_date": entry_date,
                 "exit_date": dates[i],
                 "hold_days": max(1, i - entry_bar),
-                "qty": round(qty, 4) if not whole_shares else int(qty),
-                "entry_price": round(entry_price, 2),
-                "exit_price": round(fill_px, 2),
-                "gross_pnl": round((fill_px - entry_price) * qty + realized_gross, 2),
-                "fees": round(entry_fees + statutory + realized_fees, 2),
-                "net_pnl": round((fill_px - entry_price) * qty - entry_fees - statutory + realized_net, 2),
-                "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
+                "qty": round(trip_bought_qty, 4) if not whole_shares else int(trip_bought_qty),
+                "entry_price": round(trip_bought_value / trip_bought_qty, 2),
+                "exit_price": round(trip_sold_value / trip_sold_qty, 2),
+                "gross_pnl": round(gross, 2),
+                "fees": round(trip_fees, 2),
+                "net_pnl": round(gross - trip_fees, 2),
+                "return_pct": round(gross / max(trip_bought_value, 1e-9) * 100.0, 2),
                 "reason": reason,
             }
         )
-        qty = entry_price = entry_fees = held_w = 0.0
-        realized_gross = realized_net = realized_fees = 0.0
+        qty = entry_price = held_w = 0.0
+        trip_bought_qty = trip_bought_value = trip_sold_qty = trip_sold_value = trip_fees = 0.0
 
     for i in range(n):
         op, hi, lo, cl = opens[i], highs[i], lows[i], closes[i]
@@ -1031,13 +1066,9 @@ def _simulate_single(
                 notional = buy_qty * fill_px
                 if notional + statutory <= cash:
                     entries["filled"] += 1
-                    _add_fees(items)
-                    cash -= notional + statutory
-                    qty = buy_qty
-                    entry_price = fill_px
+                    _buy(buy_qty, fill_px, statutory, items)
                     entry_date = dates[i]
                     entry_bar = i
-                    entry_fees = statutory
                     held_w = pending_target
                 else:
                     entries["unaffordable"] += 1
@@ -1045,23 +1076,18 @@ def _simulate_single(
                 entries["rounded_to_zero"] += 1
         elif qty > 0.0 and pending_target <= 0.0 and op > 0:
             _close_position(i, op, "signal")
-        elif qty > 0.0 and op > 0 and abs(pending_target - held_w) > REBALANCE_BAND:
+        elif qty > 0.0 and op > 0 and abs(pending_target - held_w) > _rebalance_band(held_w):
             # Resize a held position to a changed target weight (e.g. volatility targeting).
             equity_open = cash + qty * op
             if pending_target < held_w:
                 target_qty = _floor_qty(equity_open * pending_target / op)
-                sell_qty = qty - target_qty
-                if target_qty > 0 and sell_qty > 0:
-                    fill_px, statutory, items = _fill(Side.SELL, sell_qty, op)
-                    _add_fees(items)
-                    fee_share = entry_fees * sell_qty / qty
-                    cash += sell_qty * fill_px - statutory
-                    realized_gross += (fill_px - entry_price) * sell_qty
-                    realized_net += (fill_px - entry_price) * sell_qty - fee_share - statutory
-                    realized_fees += fee_share + statutory
-                    entry_fees -= fee_share
-                    qty = target_qty
-                held_w = pending_target
+                if target_qty <= 0:
+                    # A reduction that floors to zero shares exits rather than silently keeping the old size.
+                    _close_position(i, op, "signal")
+                else:
+                    if target_qty < qty:
+                        _sell(qty - target_qty, op)
+                    held_w = pending_target
             else:
                 add_qty = _floor_qty(equity_open * pending_target * buffer_mult / op) - qty
                 if add_qty <= 0:
@@ -1069,11 +1095,7 @@ def _simulate_single(
                 else:
                     fill_px, statutory, items = _fill(Side.BUY, add_qty, op)
                     if add_qty * fill_px + statutory <= cash:
-                        _add_fees(items)
-                        cash -= add_qty * fill_px + statutory
-                        entry_price = (entry_price * qty + fill_px * add_qty) / (qty + add_qty)
-                        entry_fees += statutory
-                        qty += add_qty
+                        _buy(add_qty, fill_px, statutory, items)
                         held_w = pending_target
 
         # 2) Stop-loss / take-profit. An opening gap through either level fills at the open first;
@@ -1207,12 +1229,16 @@ def build_tradegate_policy(
     annual_vol_pct: float,
     max_drawdown_pct: float,
     mc_p95_drawdown_pct: float,
-    cost_mode: str = "india_delivery",
+    cost_mode: str = "AUTO",
 ) -> dict[str, Any]:
     """Derive a paper-only TradeGate v1 policy calibrated from backtest risk."""
     sym = validate_symbol(symbol)
     mkt = infer_market(sym, market)
     is_in = mkt == "IN"
+    cost_mode = cost_mode.strip().lower()
+    if cost_mode in ("", "auto"):
+        cost_mode = "india_delivery" if is_in else "us_zero"
+    _check_cost_market(cost_mode, mkt)
     currency = "INR" if is_in else "USD"
     profile = "india-research" if is_in else "us-research"
     clean_sym = _strip_exchange_suffix(sym)
@@ -1320,6 +1346,7 @@ def run_backtest(
         if params.cost_mode in ("", "AUTO", "auto")
         else params.cost_mode
     )
+    _check_cost_market(cost_mode, market)
     slippage_bps = (
         (15.0 if cost_mode.startswith("india") else (5.0 if cost_mode == "us_zero" else 0.0))
         if params.slippage_bps is None
@@ -1381,8 +1408,6 @@ def run_backtest(
         instrument = _instrument(frame, sym, market)
         if bench_series:
             benchmark_instrument = _instrument(bench_series.frame, resolved.benchmark, market)
-        if not any(c["id"] == cost_mode and c["market"] in (market, "ANY") for c in COST_MODES):
-            raise LabValidationError("Choose a cost model matching the ticker's market.")
     dates = [d.strftime("%Y-%m-%d") for d in frame.index]
 
     bench_aligned: np.ndarray | None = None
@@ -1492,7 +1517,7 @@ def run_backtest(
         "benchmark_instrument": benchmark_instrument,
         "data_badge": series.badge,
         "data_note": series.note,
-        "engine_version": "lab-v3.3",
+        "engine_version": "lab-v3.4",
         "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
         "benchmark_fingerprint": (
             hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()
