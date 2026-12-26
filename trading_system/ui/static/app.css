@@ -732,16 +732,20 @@ body[data-page="lab"] .tbl td, body[data-page="lab"] .tbl th { padding: 12px 16p
   body:is([data-page="holdings"], [data-page="lab"], [data-page="workspace"], [data-page="pricing"], [data-page="privacy"], [data-page="terms"]) .tabs { padding: 0 20px; justify-content: space-between; gap: 4px; }
   body:is([data-page="holdings"], [data-page="lab"], [data-page="workspace"], [data-page="pricing"], [data-page="privacy"], [data-page="terms"]) .tab { font-size: 12px; padding: 12px 0; }
   body:is([data-page="holdings"], [data-page="lab"], [data-page="workspace"], [data-page="pricing"], [data-page="privacy"], [data-page="terms"]) .content { padding: 20px 16px; }
-  .holdings-shell { gap: 16px; }
+  /* Keep the CSV chooser above the fold on phones (bottom <= 400px at 390x844). */
+  body[data-page="holdings"] .tb-main { padding-block: 12px; }
+  body[data-page="holdings"] .content { padding-top: 14px; }
+  .holdings-shell { gap: 12px; }
   .holdings-intro .eyebrow { display: none; }
-  .holdings-intro h1 { margin: 0 0 10px; font-size: 32px; line-height: 1.08; }
-  .holdings-intro p { font-size: 14px; margin-bottom: 10px; line-height: 1.5; }
-  .privacy-signal { font-size: 11px; gap: 6px; }
-  .holdings-import { padding: 12px; }
-  .import-heading { gap: 8px; margin-bottom: 10px; }
+  .holdings-intro h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.08; letter-spacing: -.03em; }
+  .holdings-intro p { font-size: 13px; margin-bottom: 6px; line-height: 1.45; }
+  .privacy-signal { font-size: 11px; gap: 6px; line-height: 1.4; }
+  .privacy-signal > span { font-size: 14px; }
+  .holdings-import { padding: 10px 12px 12px; }
+  .import-heading { gap: 8px; margin-bottom: 8px; }
   .import-heading h2 { font-size: 15px; }
   .import-heading > .small { display: none; }
-  .holdings-drop { padding: 12px; gap: 10px; flex-wrap: wrap; }
+  .holdings-drop { padding: 10px 12px 12px; gap: 10px; flex-wrap: wrap; }
   .drop-icon, .holdings-drop strong { display: none; }
   .holdings-drop > div { order: 2; width: 100%; text-align: center; }
   .holdings-drop > div > span { font-size: 11px; margin: 0; }

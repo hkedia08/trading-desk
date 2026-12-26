@@ -60,7 +60,8 @@ def test_customer_workspace_layout_keyboard_focus_and_progressive_disclosure(hol
     playwright.expect(page.locator("#holdings-review")).to_be_hidden()
     if width == 390:
         chooser = page.locator("#holdings-file").bounding_box()
-        assert chooser["y"] + chooser["height"] <= 400
+        bottom = chooser["y"] + chooser["height"]
+        assert bottom <= 400, f"CSV chooser bottom {bottom:.1f}px is below the 400px fold (box {chooser})"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     for tab in page.locator(".tabs a").all():
         bounds = tab.bounding_box()
