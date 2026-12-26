@@ -79,7 +79,7 @@ class CostModel(Protocol):
     currency: str
 
     def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
-             first_sell_today: bool = True) -> CostBreakdown: ...
+             first_sell_today: bool = True, first_fill_of_order: bool = True) -> CostBreakdown: ...
 
     def slippage_bps(self, instrument: Instrument, side: Side) -> Decimal: ...
 
@@ -139,7 +139,7 @@ class IndiaCostModel:
         return self.security_kinds.get(instrument.symbol, self.default_kind)
 
     def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
-             first_sell_today: bool = True) -> CostBreakdown:
+             first_sell_today: bool = True, first_fill_of_order: bool = True) -> CostBreakdown:
         if instrument.market is not Market.IN:
             raise ValueError(f"IndiaCostModel cannot price {instrument.market.value} instrument")
         if quantity < 0 or price < 0:
@@ -159,7 +159,8 @@ class IndiaCostModel:
         exchange = notional * txn_rate
         sebi = notional * r.sebi_fee
         ipft = notional * r.ipft if instrument.exchange.upper() == "NSE" else Decimal("0")
-        brokerage = r.brokerage
+        # Brokerage is charged once per order: later partial fills of the same order pay none.
+        brokerage = r.brokerage if first_fill_of_order else Decimal("0")
         dp = Decimal("0")
         if side is Side.SELL and first_sell_today:
             dp = r.dp_overrides.get(instrument.symbol, r.dp_charge)
@@ -211,7 +212,7 @@ class USCostModel:
         self.slippage_overrides = dict(slippage_overrides or {})
 
     def fees(self, instrument: Instrument, side: Side, quantity: Quantity, price: Decimal, *,
-             first_sell_today: bool = True) -> CostBreakdown:
+             first_sell_today: bool = True, first_fill_of_order: bool = True) -> CostBreakdown:
         if instrument.market is not Market.US:
             raise ValueError(f"USCostModel cannot price {instrument.market.value} instrument")
         if quantity < 0 or price < 0:
@@ -219,7 +220,9 @@ class USCostModel:
         r = self.rates
         if quantity == 0:
             return CostBreakdown(self.currency, {})
-        items = {"commission": r.commission_per_order, "sec_fee": Decimal("0"),
+        # The per-order commission is charged once per order, not again on each partial fill.
+        commission = r.commission_per_order if first_fill_of_order else Decimal("0")
+        items = {"commission": commission, "sec_fee": Decimal("0"),
                  "finra_taf": Decimal("0")}
         if side is Side.SELL:
             notional = Decimal(quantity) * price

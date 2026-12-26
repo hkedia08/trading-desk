@@ -586,13 +586,17 @@ class CorporateActionProcessor:
 
 def guard_prices(prices: Mapping[str, Decimal], instruments: Iterable[Instrument], guard: HoldingsGuard | None,
                  used: dict[str, Decimal] | None = None) -> dict[str, Decimal]:
-    """Add last marks for frozen holdings that have no current close (documented valuation choice)."""
+    """Value frozen holdings at their last good mark (documented valuation choice).
+
+    A frozen symbol's current close is not trusted (e.g. an unapplied split under unknown corporate actions),
+    so the last mark replaces it; the current price is kept only when no mark is known.
+    """
     out = dict(prices)
     if guard is None:
         return out
     frozen = guard.frozen()
     for inst in instruments:
-        if inst.symbol in frozen and inst.symbol not in out:
+        if inst.symbol in frozen:
             mark = guard.mark(inst.symbol)
             if mark is not None:
                 out[inst.symbol] = mark

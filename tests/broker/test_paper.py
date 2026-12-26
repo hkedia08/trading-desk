@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from trading_system.broker.audit import AuditLog
+from trading_system.broker.costs import USCostModel, USRates
 from trading_system.broker.errors import (
     DuplicateOrderError,
     LiveTradingNotAuthorizedError,
@@ -148,6 +149,38 @@ def test_partial_fills_carry_over(tmp_path):
     assert second[0].quantity == 25
     assert broker.get_order("p").filled_quantity == 50
     assert broker.get_order_status("p") is OrderStatus.FILLED
+
+
+def test_partial_fills_charge_the_per_order_commission_once(tmp_path):
+    rates = USRates(commission_per_order=Decimal("1"))
+    broker = PaperBroker(tmp_path / "us.sqlite", market=Market.US, initial_cash=Decimal("21"),
+                         cost_model=USCostModel(rates, slippage_bps_default=Decimal("0")),
+                         max_participation=Decimal("0.5"), clock=lambda: datetime(2026, 11, 9, 17, tzinfo=NY))
+    broker.submit(Order("p", "etf", SPY, Side.BUY, 2, OrderType.LIMIT, Decimal("10"),
+                        datetime(2026, 11, 9, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    first = broker.process_session(datetime(2026, 11, 10, 9, 30, tzinfo=NY), {"SPY": bar("10", volume=2)})
+    second = broker.process_session(datetime(2026, 11, 11, 9, 30, tzinfo=NY), {"SPY": bar("10", volume=2)})
+    fills = first + second
+    assert [f.quantity for f in fills] == [1, 1]
+    assert sum(f.fees for f in fills) == Decimal("1")
+    assert broker.get_order("p").filled_quantity == 2
+    assert broker.get_order_status("p") is OrderStatus.FILLED
+    assert broker.get_account().cash == Decimal("0")
+
+
+def test_penny_sell_slippage_never_fills_at_zero(tmp_path):
+    penny = Instrument("X", Market.US, "NASDAQ", "USD", tick_size=Decimal("0.01"))
+    broker = PaperBroker(tmp_path / "us.sqlite", market=Market.US, initial_cash=Decimal("100000"),
+                         cost_model=USCostModel(slippage_bps_default=Decimal("5")),
+                         clock=lambda: datetime(2026, 11, 9, 17, tzinfo=NY))
+    broker.submit(Order("b", "etf", penny, Side.BUY, 10000, OrderType.MOO, None,
+                        datetime(2026, 11, 9, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    broker.process_session(datetime(2026, 11, 10, 9, 30, tzinfo=NY), {"X": bar("0.01")})
+    broker.submit(Order("s", "etf", penny, Side.SELL, 10000, OrderType.MOO, None,
+                        datetime(2026, 11, 10, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    fills = broker.process_session(datetime(2026, 11, 11, 9, 30, tzinfo=NY), {"X": bar("0.01")})
+    assert len(fills) == 1 and fills[0].quantity == 10000
+    assert fills[0].price == Decimal("0.01")  # raw 0.009995 floors to 0.00; clamped to one tick
 
 
 def test_insufficient_cash_rejected_at_fill(tmp_path):

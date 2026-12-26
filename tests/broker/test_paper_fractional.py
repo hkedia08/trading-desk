@@ -94,3 +94,16 @@ def test_us_regulatory_fees_on_fractional_sells() -> None:
     assert sell.items["finra_taf"] == Decimal("0.01")  # per-share TAF rounds up to the cent
     assert sell.items["sec_fee"] == Decimal("0.01")     # tiny notional still rounds up to a cent
     assert sell.total == Decimal("0.02")
+
+
+def test_fractional_realized_pnl_is_not_rounded_per_fill(tmp_path: Path) -> None:
+    broker = PaperBroker(tmp_path / "paper.sqlite", market=Market.US, initial_cash=Decimal("100000"),
+                         cost_model=USCostModel(slippage_bps_default=Decimal("0")), clock=lambda: SIGNAL)
+    broker.submit(mk("b1", AMD, Side.BUY, Decimal("1")))
+    broker.process_session(OPEN1, {"AMD": PriceBar(Decimal("100"))})
+    broker.submit(mk("s1", AMD, Side.SELL, Decimal("0.5"), at=OPEN1 + timedelta(hours=7)))
+    broker.submit(mk("s2", AMD, Side.SELL, Decimal("0.5"), at=OPEN1 + timedelta(hours=7)))
+    fills = broker.process_session(OPEN2, {"AMD": PriceBar(Decimal("100.01"))})
+    assert [f.price for f in fills] == [Decimal("100.01")] * 2
+    # 2 x 0.005 must total 0.01 (as the OMS ledger books it), not 2 x money(0.005) = 0.02
+    assert broker.realized_pnl()["AMD"] == Decimal("0.01")
