@@ -151,6 +151,50 @@ def test_read_only_store(tmp_path: Path) -> None:
         ro.record_event("info", "INFO", "y")
 
 
+def test_latest_positions_reads_old_schema_read_only(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute("CREATE TABLE positions (market TEXT NOT NULL, as_of TEXT NOT NULL, symbol TEXT NOT NULL, "
+                     "quantity REAL NOT NULL, avg_cost REAL, last_price REAL, market_value REAL, currency TEXT, "
+                     "PRIMARY KEY (market, as_of, symbol))")
+        conn.executemany("INSERT INTO positions(market, as_of, symbol, quantity) VALUES (?, ?, ?, ?)",
+                         [("IN", "2026-11-05", "OLD", 1), ("IN", "2026-11-06", "B", 2), ("IN", "2026-11-06", "A", 1)])
+    conn.close()
+
+    as_of, rows = StateStore(path, read_only=True).latest_positions("IN")
+    assert as_of == D and [r["symbol"] for r in rows] == ["A", "B"]
+
+
+def test_latest_positions_does_not_swallow_operational_errors(tmp_path: Path, monkeypatch) -> None:
+    import sqlite3
+    from contextlib import contextmanager
+
+    store = StateStore(tmp_path / "s.sqlite")
+    store.record_positions("IN", D, [{"symbol": "A", "quantity": 1}])
+    real_connect = store._connect
+
+    class LockedConn:
+        def __init__(self, conn: sqlite3.Connection) -> None:
+            self._conn = conn
+
+        def execute(self, sql: str, *args):
+            if "position_snapshots WHERE market" in sql:
+                raise sqlite3.OperationalError("database is locked")
+            return self._conn.execute(sql, *args)
+
+    @contextmanager
+    def locked_connect():
+        with real_connect() as conn:
+            yield LockedConn(conn)
+
+    monkeypatch.setattr(store, "_connect", locked_connect)
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        store.latest_positions("IN")
+
+
 def test_streamlit_app_imports_without_streamlit() -> None:
     import importlib
 

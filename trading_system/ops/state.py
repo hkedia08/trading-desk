@@ -494,12 +494,14 @@ class StateStore:
 
     def latest_positions(self, market: str) -> tuple[date | None, list[dict[str, Any]]]:
         with self._connect() as conn:
-            try:
+            has_snapshots = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'position_snapshots'").fetchone()
+            if has_snapshots:
                 row = conn.execute(
                     "SELECT MAX(d) AS d FROM (SELECT MAX(as_of) AS d FROM positions WHERE market = ? "
                     "UNION ALL SELECT MAX(as_of) FROM position_snapshots WHERE market = ?)",
                     (market, market)).fetchone()
-            except sqlite3.OperationalError:  # read-only database predating position_snapshots
+            else:  # read-only database predating position_snapshots
                 row = conn.execute("SELECT MAX(as_of) AS d FROM positions WHERE market = ?", (market,)).fetchone()
             if not row or not row["d"]:
                 return None, []
