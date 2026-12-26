@@ -102,4 +102,15 @@ jobs:
           docker run -d --name demo -p 127.0.0.1:8787:8787 trading-desk-demo:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/healthz && break; sleep 1; done
           test "$(curl -fsS http://127.0.0.1:8787/api/account)" = '{"enabled":false,"authenticated":false}'
-          docker rm -f demo
+      - name: Guest demo smoke (every page, chart data, assets, read-only) in the running container
+        run: docker exec -i demo python - < scripts/demo_smoke.py
+      - name: Container health check passes
+        run: |
+          for i in $(seq 1 60); do
+            s="$(docker inspect -f '{{.State.Health.Status}}' demo)"; [ "$s" = healthy ] && break; sleep 2
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' demo)" = healthy
+          docker image inspect trading-desk-demo:ci --format 'image {{.Id}}'
+      - name: Stop demo
+        if: always()
+        run: docker rm -f demo || true
