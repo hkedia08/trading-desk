@@ -63,10 +63,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -c requirements.lock -e ".[dev,ui,saas]" playwright==1.66.1
           python -m playwright install --with-deps chromium
-      - name: Browser and holdings CSV journeys
+      - name: Browser, Lab saved-run and holdings CSV journeys (synthetic data, external feeds stubbed)
         run: >-
           python -m pytest -q tests/ui/test_holdings_browser.py tests/ui/test_holdings_csv.py
-          tests/saas/test_workspace_browser.py --junitxml=var/ci/browser-junit.xml
+          tests/ui/test_lab_saved_runs.py tests/saas/test_workspace_browser.py --junitxml=var/ci/browser-junit.xml
         env:
           TS__SECRETS__USE_KEYRING: "false"
       - name: Verify every journey ran (no skips)

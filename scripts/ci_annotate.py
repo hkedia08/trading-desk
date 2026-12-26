@@ -13,6 +13,7 @@ skipped, failed or errored.
 
 from __future__ import annotations
 
+import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -27,9 +28,14 @@ def _clean(text: str) -> str:
 
 
 def _exception_type(message: str) -> str:
-    """Only the exception class name (e.g. ``AssertionError``): never messages, data or tracebacks."""
-    head = message.strip().split(":", 1)[0].split("\n", 1)[0].strip()
-    return head if head.replace(".", "").replace("_", "").isalnum() and len(head) <= 80 else "failure"
+    """Only the phase and exception class name (e.g. ``teardown: AssertionError``): never messages or data."""
+    message = message.strip()
+    phase = ""
+    match = re.match(r'failed on (setup|teardown) with "', message)
+    if match:
+        phase, message = f"{match.group(1)}: ", message[match.end():]
+    head = message.split(":", 1)[0].split("\n", 1)[0].strip()
+    return phase + (head if head.replace(".", "").replace("_", "").isalnum() and len(head) <= 80 else "failure")
 
 
 @dataclass

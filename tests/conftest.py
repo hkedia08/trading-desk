@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-
 _PROGRESS = Path(os.environ["TS_CI_PROGRESS_FILE"]).resolve() if os.environ.get("TS_CI_PROGRESS_FILE") else None
 
 
