@@ -550,13 +550,14 @@ def fetch_daily_bars(
     cache: MarketDataCache = LAB_CACHE,
     offline: bool = False,
     timeout: float = 5.0,
+    end_day: date | None = None,
 ) -> SeriesResult:
     """Fetch daily bars with a 15-minute cache; generated prices require explicit offline mode."""
     sym = validate_symbol(symbol)
     if offline:
         return SeriesResult(
             symbol=sym,
-            frame=generate_offline_series(sym, range_key),
+            frame=generate_offline_series(sym, range_key, end_day=end_day),
             source="offline_fallback",
             badge="Offline Synthetic Preview",
             note="Deterministic offline series used (offline preview mode).",
@@ -698,15 +699,38 @@ class LabCostCalculator:
 
 
 def _wilder_rsi(close: pd.Series, period: int) -> pd.Series:
-    delta = close.diff()
-    gain = delta.clip(lower=0.0)
-    loss = (-delta).clip(lower=0.0)
-    avg_gain = gain.ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
-    avg_loss = loss.ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
-    rs = avg_gain / avg_loss.replace(0.0, np.nan)
-    rsi = 100.0 - (100.0 / (1.0 + rs))
-    rsi = rsi.mask((avg_loss == 0.0) & (avg_gain > 0.0), 100.0)
-    return rsi.fillna(50.0)
+    """Wilder RSI: seed with the simple average of the first ``period`` moves, then Wilder-smooth."""
+    values = close.to_numpy(dtype=np.float64)
+    rsi = np.full(len(values), 50.0)
+    if len(values) <= period:
+        return pd.Series(rsi, index=close.index)
+    delta = np.diff(values)
+    gain = np.clip(delta, 0.0, None)
+    loss = np.clip(-delta, 0.0, None)
+    avg_gain = float(gain[:period].mean())
+    avg_loss = float(loss[:period].mean())
+    for i in range(period, len(values)):
+        if i > period:
+            avg_gain = (avg_gain * (period - 1) + gain[i - 1]) / period
+            avg_loss = (avg_loss * (period - 1) + loss[i - 1]) / period
+        if avg_loss > 0.0:
+            rsi[i] = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+        elif avg_gain > 0.0:
+            rsi[i] = 100.0
+    return pd.Series(rsi, index=close.index)
+
+
+def _causal_regime_sma(close: pd.Series) -> np.ndarray:
+    """Per-bar SMA whose window depends only on bars seen so far, so appending data never rewrites history."""
+    values = close.to_numpy(dtype=np.float64)
+    csum = np.concatenate(([0.0], np.cumsum(values)))
+    out = np.full(len(values), np.nan)
+    for i in range(len(values)):
+        seen = i + 1
+        window = min(200, max(60, seen // 3), seen)
+        if window >= 50:
+            out[i] = (csum[seen] - csum[seen - window]) / window
+    return out
 
 
 def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.ndarray, dict[str, Any]]:
@@ -767,7 +791,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
     elif params.strategy == "mtf_regime_momentum":
         # Multi-Timeframe Composer:
         # 1) Weekly resampled trend (W-FRI close > weekly EMA(8)), forward-filled without lookahead (shifted 1 week)
-        # 2) Macro regime: Close > SMA(min(200, max(60, n // 3)))
+        # 2) Macro regime: Close > SMA(min(200, max(60, bars_seen // 3))), sized from bars seen so far
         # 3) Daily momentum: EMA(fast) > EMA(slow)
         weekly_close = close.resample("W-FRI").last().dropna()
         weekly_ema = weekly_close.ewm(span=8, adjust=False).mean()
@@ -775,7 +799,7 @@ def compute_target_weights(frame: pd.DataFrame, params: LabParams) -> tuple[np.n
         weekly_daily = weekly_bull.reindex(close.index, method="ffill").fillna(False)
 
         regime_win = min(200, max(60, n // 3))
-        sma_regime = close.rolling(regime_win, min_periods=min(50, regime_win)).mean()
+        sma_regime = _causal_regime_sma(close)
         ema_fast = close.ewm(span=params.fast_window, adjust=False).mean()
         ema_slow = close.ewm(span=params.slow_window, adjust=False).mean()
 
@@ -906,6 +930,10 @@ def _monte_carlo_cones(
     }
 
 
+# Minimum target-weight change (fraction of equity) that triggers resizing a held position.
+REBALANCE_BAND = 0.05
+
+
 def _simulate_single(
     frame: pd.DataFrame,
     target_weights: np.ndarray,
@@ -933,9 +961,17 @@ def _simulate_single(
     entry_date = ""
     entry_bar = 0
     entry_fees = 0.0
+    held_w = 0.0
+    # Realized results of partial resizes, folded into the round trip's single trade record.
+    realized_gross = 0.0
+    realized_net = 0.0
+    realized_fees = 0.0
     pending_target = 0.0
     exposed_days = 0
     entries = {"attempted": 0, "filled": 0, "unaffordable": 0, "rounded_to_zero": 0}
+    effective_costs = apply_costs and calc.cost_mode != "none"
+    # Reserve a tiny fee buffer so cash never goes negative on delivery STT/stamp duty.
+    buffer_mult = 0.994 if effective_costs else 1.0
 
     equity = np.empty(n, dtype=np.float64)
     fee_totals: dict[str, float] = {}
@@ -948,108 +984,111 @@ def _simulate_single(
             total += v
         return total
 
+    def _floor_qty(raw: float) -> float:
+        if whole_shares:
+            return float(math.floor(raw))
+        # Floor, never round up, so a fill can never cost more than its allocation.
+        return math.floor(raw * 10_000 + 1e-6) / 10_000
+
+    def _fill(side: Side, shares: float, px: float) -> tuple[float, float, Mapping[str, float]]:
+        if not effective_costs:
+            return px, 0.0, {}
+        fill_px, items = calc.trade_cost(side, shares, px)
+        return fill_px, sum(v for k, v in items.items() if k != "slippage"), items
+
+    def _close_position(i: int, px: float, reason: str) -> None:
+        nonlocal cash, qty, entry_price, entry_fees, held_w, realized_gross, realized_net, realized_fees
+        fill_px, statutory, items = _fill(Side.SELL, qty, px)
+        _add_fees(items)
+        cash += qty * fill_px - statutory
+        trades.append(
+            {
+                "entry_date": entry_date,
+                "exit_date": dates[i],
+                "hold_days": max(1, i - entry_bar),
+                "qty": round(qty, 4) if not whole_shares else int(qty),
+                "entry_price": round(entry_price, 2),
+                "exit_price": round(fill_px, 2),
+                "gross_pnl": round((fill_px - entry_price) * qty + realized_gross, 2),
+                "fees": round(entry_fees + statutory + realized_fees, 2),
+                "net_pnl": round((fill_px - entry_price) * qty - entry_fees - statutory + realized_net, 2),
+                "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
+                "reason": reason,
+            }
+        )
+        qty = entry_price = entry_fees = held_w = 0.0
+        realized_gross = realized_net = realized_fees = 0.0
+
     for i in range(n):
         op, hi, lo, cl = opens[i], highs[i], lows[i], closes[i]
-        effective_costs = apply_costs and calc.cost_mode != "none"
 
         # 1) Execute previous close's target weight at today's open (zero lookahead).
         if qty == 0.0 and pending_target > 0.0 and op > 0:
             entries["attempted"] += 1
-            alloc = cash * pending_target
-            # Reserve a tiny fee buffer so cash never goes negative on delivery STT/stamp duty.
-            buffer_mult = 0.994 if effective_costs else 1.0
-            raw_qty = (alloc * buffer_mult) / op
-            buy_qty = float(math.floor(raw_qty)) if whole_shares else round(raw_qty, 4)
+            buy_qty = _floor_qty(cash * pending_target * buffer_mult / op)
             if buy_qty > 0:
-                if effective_costs:
-                    fill_px, items = calc.trade_cost(Side.BUY, buy_qty, op)
-                    statutory = sum(v for k, v in items.items() if k != "slippage")
-                else:
-                    fill_px, statutory = op, 0.0
+                fill_px, statutory, items = _fill(Side.BUY, buy_qty, op)
                 notional = buy_qty * fill_px
                 if notional + statutory <= cash:
                     entries["filled"] += 1
-                    if effective_costs:
-                        _add_fees(items)
+                    _add_fees(items)
                     cash -= notional + statutory
                     qty = buy_qty
                     entry_price = fill_px
                     entry_date = dates[i]
                     entry_bar = i
                     entry_fees = statutory
+                    held_w = pending_target
                 else:
                     entries["unaffordable"] += 1
             else:
                 entries["rounded_to_zero"] += 1
         elif qty > 0.0 and pending_target <= 0.0 and op > 0:
-            if effective_costs:
-                fill_px, items = calc.trade_cost(Side.SELL, qty, op)
-                statutory = sum(v for k, v in items.items() if k != "slippage")
-                _add_fees(items)
+            _close_position(i, op, "signal")
+        elif qty > 0.0 and op > 0 and abs(pending_target - held_w) > REBALANCE_BAND:
+            # Resize a held position to a changed target weight (e.g. volatility targeting).
+            equity_open = cash + qty * op
+            if pending_target < held_w:
+                target_qty = _floor_qty(equity_open * pending_target / op)
+                sell_qty = qty - target_qty
+                if target_qty > 0 and sell_qty > 0:
+                    fill_px, statutory, items = _fill(Side.SELL, sell_qty, op)
+                    _add_fees(items)
+                    fee_share = entry_fees * sell_qty / qty
+                    cash += sell_qty * fill_px - statutory
+                    realized_gross += (fill_px - entry_price) * sell_qty
+                    realized_net += (fill_px - entry_price) * sell_qty - fee_share - statutory
+                    realized_fees += fee_share + statutory
+                    entry_fees -= fee_share
+                    qty = target_qty
+                held_w = pending_target
             else:
-                fill_px, statutory = op, 0.0
-            proceeds = qty * fill_px - statutory
-            cash += proceeds
-            gross_pnl = (op - entry_price) * qty if not effective_costs else (fill_px - entry_price) * qty
-            net_pnl = (fill_px - entry_price) * qty - entry_fees - statutory
-            trades.append(
-                {
-                    "entry_date": entry_date,
-                    "exit_date": dates[i],
-                    "hold_days": max(1, i - entry_bar),
-                    "qty": round(qty, 4) if not whole_shares else int(qty),
-                    "entry_price": round(entry_price, 2),
-                    "exit_price": round(fill_px, 2),
-                    "gross_pnl": round(gross_pnl, 2),
-                    "fees": round(entry_fees + statutory, 2),
-                    "net_pnl": round(net_pnl, 2),
-                    "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
-                    "reason": "signal",
-                }
-            )
-            qty = 0.0
-            entry_price = 0.0
-            entry_fees = 0.0
+                add_qty = _floor_qty(equity_open * pending_target * buffer_mult / op) - qty
+                if add_qty <= 0:
+                    held_w = pending_target
+                else:
+                    fill_px, statutory, items = _fill(Side.BUY, add_qty, op)
+                    if add_qty * fill_px + statutory <= cash:
+                        _add_fees(items)
+                        cash -= add_qty * fill_px + statutory
+                        entry_price = (entry_price * qty + fill_px * add_qty) / (qty + add_qty)
+                        entry_fees += statutory
+                        qty += add_qty
+                        held_w = pending_target
 
-        # 2) Intraday stop-loss / take-profit check (conservative: stop checked before take-profit).
+        # 2) Stop-loss / take-profit. An opening gap through either level fills at the open first;
+        #    otherwise the intrabar stop is checked before the take-profit (conservative).
         if qty > 0.0:
             stop_px = entry_price * (1.0 - stop_pct) if stop_pct > 0 else 0.0
             tp_px = entry_price * (1.0 + tp_pct) if tp_pct > 0 else float("inf")
-            exit_px: float | None = None
-            reason = ""
-            if stop_pct > 0 and lo <= stop_px:
-                exit_px = min(op, stop_px)
-                reason = "stop_loss"
+            if stop_pct > 0 and op <= stop_px:
+                _close_position(i, op, "stop_loss")
+            elif tp_pct > 0 and op >= tp_px:
+                _close_position(i, op, "take_profit")
+            elif stop_pct > 0 and lo <= stop_px:
+                _close_position(i, stop_px, "stop_loss")
             elif tp_pct > 0 and hi >= tp_px:
-                exit_px = max(op, tp_px)
-                reason = "take_profit"
-            if exit_px is not None:
-                if effective_costs:
-                    fill_px, items = calc.trade_cost(Side.SELL, qty, exit_px)
-                    statutory = sum(v for k, v in items.items() if k != "slippage")
-                    _add_fees(items)
-                else:
-                    fill_px, statutory = exit_px, 0.0
-                cash += qty * fill_px - statutory
-                net_pnl = (fill_px - entry_price) * qty - entry_fees - statutory
-                trades.append(
-                    {
-                        "entry_date": entry_date,
-                        "exit_date": dates[i],
-                        "hold_days": max(1, i - entry_bar),
-                        "qty": round(qty, 4) if not whole_shares else int(qty),
-                        "entry_price": round(entry_price, 2),
-                        "exit_price": round(fill_px, 2),
-                        "gross_pnl": round((fill_px - entry_price) * qty, 2),
-                        "fees": round(entry_fees + statutory, 2),
-                        "net_pnl": round(net_pnl, 2),
-                        "return_pct": round(((fill_px / max(entry_price, 1e-9)) - 1.0) * 100.0, 2),
-                        "reason": reason,
-                    }
-                )
-                qty = 0.0
-                entry_price = 0.0
-                entry_fees = 0.0
+                _close_position(i, tp_px, "take_profit")
 
         if qty > 0.0:
             exposed_days += 1
@@ -1267,8 +1306,12 @@ def run_backtest(
     cache: MarketDataCache = LAB_CACHE,
     counters: LabCounters | None = LAB_COUNTERS,
     require_verified_inputs: bool = False,
+    end_day: date | None = None,
 ) -> dict[str, Any]:
-    """Execute a complete stateless in-memory backtest and return tearsheet + chart specs + TradeGate YAML."""
+    """Execute a complete stateless in-memory backtest and return tearsheet + chart specs + TradeGate YAML.
+
+    ``end_day`` pins the last bar of an offline synthetic series (e.g. a demo snapshot) instead of the wall clock.
+    """
     t0 = time.perf_counter()
     sym = validate_symbol(params.symbol)
     market = infer_market(sym, params.market)
@@ -1324,11 +1367,12 @@ def run_backtest(
             _check_ticker_prices(series)
             bench_series = bench_fut.result()
     else:
-        series = fetch_daily_bars(resolved.symbol, resolved.range_key, cache=cache, offline=resolved.offline)
+        series = fetch_daily_bars(resolved.symbol, resolved.range_key, cache=cache, offline=resolved.offline,
+                                  end_day=end_day)
         _check_ticker_prices(series)
         if resolved.benchmark:
             bench_series = fetch_daily_bars(
-                resolved.benchmark, resolved.range_key, cache=cache, offline=resolved.offline
+                resolved.benchmark, resolved.range_key, cache=cache, offline=resolved.offline, end_day=end_day
             )
 
     frame = series.frame
@@ -1350,14 +1394,17 @@ def run_backtest(
                 f"{resolved.benchmark} lacks valid prices for {', '.join(missing_dates)}. "
                 "Choose a complete benchmark or explicitly select NONE."
             )
-        reindexed = bench_series.frame["close"].reindex(frame.index, method="ffill").bfill()
-        if len(reindexed) == len(frame) and not reindexed.isna().any():
-            bench_aligned = reindexed.to_numpy(dtype=np.float64)
+        # Never back-fill from a later session; an incomplete benchmark gets no return, excess or curve.
+        if not missing_dates:
+            reindexed = bench_series.frame["close"].reindex(frame.index)
+            if len(reindexed) == len(frame) and not reindexed.isna().any():
+                bench_aligned = reindexed.to_numpy(dtype=np.float64)
 
     target_weights, strat_meta = compute_target_weights(frame, resolved)
-    if require_verified_inputs and len(frame) < strat_meta["required_sessions"]:
+    if len(frame) < strat_meta["required_sessions"]:
         raise LabValidationError(
-            f"{resolved.strategy} needs {strat_meta['required_sessions']} sessions for warm-up and a next-open fill."
+            f"{resolved.strategy} needs {strat_meta['required_sessions']} sessions for warm-up and a next-open fill; "
+            f"got {len(frame)}."
         )
     calc = LabCostCalculator(
         cost_mode=resolved.cost_mode,
@@ -1445,7 +1492,7 @@ def run_backtest(
         "benchmark_instrument": benchmark_instrument,
         "data_badge": series.badge,
         "data_note": series.note,
-        "engine_version": "lab-v3.2",
+        "engine_version": "lab-v3.3",
         "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
         "benchmark_fingerprint": (
             hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()
