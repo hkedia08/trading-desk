@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Guest demo smoke test against a running demo server (stdlib only; run inside the demo container).
+"""Guest demo smoke test against the demo server on this host's loopback (stdlib only).
 
-Usage: python scripts/demo_smoke.py [BASE_URL]   (default http://127.0.0.1:$PORT)
+Usage (inside the isolated demo container): python scripts/demo_smoke.py   (uses http://127.0.0.1:$PORT)
 Checks every dashboard page renders with valid chart data, static assets load, health reports
-read-only, and write methods are refused. Exits non-zero on the first failure.
+read-only, and write methods are refused. Exits non-zero if any check fails.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ STATIC_ASSETS = ("app.css", "app.js", "favicon.svg", "theme.js", "vendor/echarts
 
 
 def fetch(base: str, path: str, method: str = "GET") -> tuple[int, bytes]:
-    req = urllib.request.Request(base + path, method=method)  # noqa: S310 - local http(s) base URL only
+    req = urllib.request.Request(base + path, method=method)  # noqa: S310 - fixed loopback http URL
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
             return resp.status, resp.read()
@@ -64,11 +64,8 @@ def check(base: str) -> list[str]:
     return problems
 
 
-def main(argv: list[str]) -> int:
-    base = (argv[0] if argv else f"http://127.0.0.1:{os.environ.get('PORT', '8787')}").rstrip("/")
-    if not base.startswith(("http://", "https://")):
-        print("BASE_URL must be http(s)")
-        return 2
+def main() -> int:
+    base = f"http://127.0.0.1:{int(os.environ.get('PORT', '8787'))}"
     problems = check(base)
     for problem in problems:
         print(f"FAIL {problem}")
@@ -77,4 +74,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())
