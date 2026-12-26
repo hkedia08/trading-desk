@@ -101,6 +101,20 @@ def broker_positions(broker_db: Path, issues: Issues, market: str) -> list[dict[
     return rows
 
 
+def ledger_positions(oms_db: Path, issues: Issues, market: str) -> list[dict[str, Any]]:
+    """OMS ledger positions in the shape of :func:`broker_positions` (no marks, no realized P&L)."""
+    rows = query(oms_db, "SELECT symbol, instrument_json, quantity, avg_cost FROM ledger_positions ORDER BY symbol",
+                 issues=issues, source=f"{market}/oms.sqlite")
+    for r in rows:
+        r["instrument"] = loads(r.pop("instrument_json"), {}) or {}
+        r["quantity"] = num(r["quantity"], 0.0)
+        r["avg_cost"] = num(r["avg_cost"], 0.0)
+        r["realized_pnl"] = 0.0
+        r["mark"] = None
+        r["mark_as_of"] = None
+    return rows
+
+
 def statements(folder: Path, issues: Issues, limit: int = 30) -> list[dict[str, Any]]:
     if not folder.is_dir():
         return []
@@ -180,6 +194,11 @@ def build_account(prod: Any, issues: Issues, market: str) -> dict[str, Any]:
     meta = prod.broker_meta(issues, market)
     ledger = prod.ledger_meta(issues, market)
     positions = prod.broker_positions(issues, market)
+    if not meta and ledger:
+        # No readable paper broker account: value the OMS ledger instead of showing its cash as the whole account.
+        positions = prod.ledger_positions(issues, market)
+        issues.add(f"{market}/paper_broker.sqlite",
+                   "paper broker database unavailable; account valued from the OMS ledger")
     currency = meta.get("currency") or ledger.get("currency") or currency
     exists = bool(meta) or bool(ledger)
     initial = num(meta.get("initial_cash"))

@@ -12,6 +12,7 @@ from .readonly import Issues, num, read_json
 from .research import BACKTEST_CAVEATS, Research, drawdown, rebase
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+ROW_LIMIT = 500  # newest rows rendered per orders/fills table; counts and totals cover every matching row
 
 
 def _with_now(points: list[tuple[str, float]], day: str | None, value: float | None) -> list[tuple[str, float]]:
@@ -91,9 +92,10 @@ class Pages:
         port: list[tuple[str, float]] = next((v for k, v in s["series"].items() if k.startswith("portfolio")), [])
         recorded = len(port)
         marked = s.get("settled_through") or s.get("last_equity_day")
-        if not marked:
-            marked = max((str(p["last_as_of"])[:10] for p in s.get("positions", []) if p.get("last_as_of")),
-                         default=None)
+        priced = max((str(p["last_as_of"])[:10] for p in s.get("positions", []) if p.get("last_as_of")),
+                     default=None)
+        # The live valuation is dated by its newest price: a later quote must never overwrite a recorded day.
+        marked = max((str(d)[:10] for d in (marked, priced) if d), default=None)
         port = _with_now(port, marked, s["equity"]) if s["exists"] else port
         bench_sym = s["benchmark"]
         bench = s.get("benchmark_history") or [] if port and s.get("start_day") == port[0][0] else []
@@ -261,8 +263,9 @@ class Pages:
                 return False
             if filters.get("date_to") and day > filters["date_to"]:
                 return False
-            q = (filters.get("q") or "").strip().upper()
-            return not (q and q not in str(o.get("symbol", "")).upper() and q not in str(o.get("client_order_id", "")))
+            q = (filters.get("q") or "").strip().casefold()
+            return not (q and q not in str(o.get("symbol", "")).casefold()
+                        and q not in str(o.get("client_order_id", "")).casefold())
 
         status = filters.get("status")
         sel_orders = [o for o in orders if keep(o, o["order_created_at"])
@@ -284,7 +287,9 @@ class Pages:
                   "realized": sum(f["realized_pnl"] for f in sel_fills)}
         currencies = {f["currency"] for f in sel_fills} | {o["currency"] for o in sel_orders}
         statements = {m: self.prod.statements(issues, m, limit=10) for m in self.cfg.markets}
-        return {"orders": sel_orders[:500], "fills": sel_fills[:500], "pending": pending, "counts": dict(counts),
+        return {"orders": sel_orders[:ROW_LIMIT], "fills": sel_fills[:ROW_LIMIT], "pending": pending,
+                "counts": dict(counts), "order_count": len(sel_orders), "fill_count": len(sel_fills),
+                "row_limit": ROW_LIMIT,
                 "total_orders": len(orders), "options": options, "filters": filters, "charts": charts,
                 "totals": totals, "single_currency": next(iter(currencies)) if len(currencies) == 1 else None,
                 "reconciliation": recon, "statements": statements, "open_statuses": OPEN_STATUSES,
@@ -534,7 +539,9 @@ class Pages:
         """Build the stateless Interactive Backtest Lab page with an instant deterministic initial tearsheet."""
         from .backtest_lab import LabParams, lab_catalog, run_backtest
 
-        initial = run_backtest(LabParams(symbol="RELIANCE.NS", offline=True), counters=None)
+        snapshot = self.cfg.snapshot_at
+        initial = run_backtest(LabParams(symbol="RELIANCE.NS", offline=True), counters=None,
+                               end_day=date.fromisoformat(fmt.fmt_day_iso(snapshot)) if snapshot else None)
         return {
             "initial": initial,
             "catalog": lab_catalog(),

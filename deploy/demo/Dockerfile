@@ -74,6 +74,6 @@ RUN python -c "from pathlib import Path; from trading_system.ui.demo_seed import
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8787\")}/healthz', timeout=4)"]
+    CMD ["python", "-m", "trading_system.ui.healthcheck"]
 
 CMD ["python", "-m", "trading_system", "demo", "--dir", "/demo", "--public-demo", "--no-browser"]

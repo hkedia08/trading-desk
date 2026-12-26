@@ -52,7 +52,7 @@ python scripts/export_static_demo.py --out dist/demo
 
 1. Push the repository to GitHub (public, MIT licensed).
 2. Open **Render → New → Blueprint** (`https://dashboard.render.com/select-repo?type=blueprint`) and select the repository.
-3. Render reads [`render.yaml`](../render.yaml) and builds [`deploy/demo/Dockerfile`](../deploy/demo/Dockerfile) (installs `.[ui]` with `requirements.lock`, pre-seeds `/demo` at build time, runs as non-root `trading`, honors `$PORT`, health-checks `/healthz`, strictly read-only).
+3. Render reads [`render.yaml`](../render.yaml) and builds [`deploy/demo/Dockerfile`](../deploy/demo/Dockerfile) (installs `.[ui]` with `requirements.lock`, pre-seeds `/demo` at build time, runs as non-root `trading`, honors `$PORT`, health-checks `/healthz` over loopback with a `TS_ALLOWED_HOSTS` Host header so a pinned hostname stays healthy, strictly read-only).
 4. Wait ~3 minutes for the build and `/healthz` check to turn green, then test `https://<your-service>.onrender.com/` (note: Render Free spins down after 15 minutes idle, adding a ~60s wake-up on the first visit).
 5. *(Optional hardening)* Add environment variable `TS_ALLOWED_HOSTS=<your-service>.onrender.com` in Render so Starlette's `TrustedHostMiddleware` pins the exact host.
 

@@ -18,6 +18,7 @@ import logging
 import threading
 import time
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -123,9 +124,19 @@ class Production:
                 return cached[1]
             from trading_system.ops.schedule import trading_calendar
 
-            cal = trading_calendar(self.cfg.settings)
+            cal = trading_calendar(self._calendar_settings())
             self._calendar = (time.monotonic(), cal)
             return cal
+
+    def _calendar_settings(self) -> Any:
+        """Settings for the calendar build. The synthetic demo must not pick up the paper environment's
+        synced calendar snapshots (``var/paper/state/calendars``) or its ``holidays_file`` overrides."""
+        settings = self.cfg.settings
+        if self.cfg.environment != "demo":
+            return settings
+        schedules = {m: replace(s, holidays_file=None) for m, s in settings.schedules.items()}
+        paths = replace(settings.paths, state_dir=self.cfg.state_dir)
+        return replace(settings, paths=paths, schedules=schedules)
 
     def _load_calendar_quietly(self) -> None:
         try:
@@ -347,6 +358,9 @@ class Production:
 
     def broker_positions(self, issues: Issues, market: str) -> list[dict[str, Any]]:
         return broker_views.broker_positions(self.cfg.broker_db(market), issues, market)
+
+    def ledger_positions(self, issues: Issues, market: str) -> list[dict[str, Any]]:
+        return broker_views.ledger_positions(self.cfg.oms_db(market), issues, market)
 
     def statements(self, issues: Issues, market: str, limit: int = 30) -> list[dict[str, Any]]:
         return broker_views.statements(self.cfg.statements_dir(market), issues, limit)

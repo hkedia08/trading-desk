@@ -129,6 +129,11 @@ def test_queries_steps_events_equity_positions(tmp_path: Path) -> None:
     as_of, rows = store.latest_positions("IN")
     assert as_of == D and [r["symbol"] for r in rows] == ["A", "B"] and rows[1]["market_value"] == 22.0
 
+    flat_day = date(2026, 11, 9)
+    store.record_positions("IN", flat_day, [])
+    assert store.latest_positions("IN") == (flat_day, [])
+    assert StateStore(store.path, read_only=True).latest_positions("IN") == (flat_day, [])
+
     copy = store.backup_to(tmp_path / "bk" / "copy.sqlite")
     assert StateStore(copy).get_run("r1") is not None
 

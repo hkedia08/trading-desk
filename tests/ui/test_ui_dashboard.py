@@ -110,6 +110,75 @@ def test_orders_page_lifecycle_fills_and_filters(client: Any) -> None:
     assert "Fill at open" in html and "accepted by broker" in html
 
 
+def test_missing_broker_db_values_oms_ledger_not_cash_only(env: dict[str, Any]) -> None:
+    from fastapi.testclient import TestClient
+
+    (env["state"] / "markets" / "IN" / "paper_broker.sqlite").unlink()
+    with TestClient(create_app(env["cfg"], clock=lambda: NOW), base_url="http://127.0.0.1") as client:
+        data = client.get("/api/positions").json()
+    acct_in = data["accounts"][0]
+    assert acct_in["exists"]
+    assert [(p["symbol"], p["quantity"]) for p in acct_in["positions"]] == [("NIFTYBEES", 1000)]
+    assert acct_in["equity"] == pytest.approx(718454.90 + 284000)
+    assert "valued from the OMS ledger" in json.dumps(data["issues"])
+
+
+def test_later_quote_does_not_rewrite_recorded_equity_day(env: dict[str, Any]) -> None:
+    from trading_system.ui.pages import Pages
+    from trading_system.ui.production import Production
+    from trading_system.ui.research import Research
+
+    pages = Pages(Production(env["cfg"], clock=lambda: NOW), Research(env["cfg"]))
+    s = {"series": {"portfolio:paper": [("2026-11-05", 95.0), ("2026-11-06", 100.0)]},
+         "settled_through": "2026-11-06", "positions": [{"last_as_of": "2026-11-09"}], "equity": 120.0,
+         "exists": True, "benchmark": None, "start_day": "2026-11-05", "benchmark_history": []}
+    port, _, recorded = pages._curves(readonly.Issues(), "IN", s)
+    assert recorded == 2
+    assert port == [("2026-11-05", 95.0), ("2026-11-06", 100.0), ("2026-11-09", 120.0)]
+
+
+def test_order_search_is_case_insensitive(client: Any) -> None:
+    for q in ("INcore-A", "incore-a", "INCORE-A"):
+        data = client.get(f"/api/orders?q={q}").json()
+        assert [o["client_order_id"] for o in data["orders"]] == ["INcore-A"], q
+        assert [f["client_order_id"] for f in data["fills"]] == ["INcore-A"], q
+
+
+def test_order_totals_cover_rows_beyond_display_limit(env: dict[str, Any]) -> None:
+    from fastapi.testclient import TestClient
+
+    from trading_system.ui.pages import ROW_LIMIT
+
+    extra = ROW_LIMIT + 1
+    oms = sqlite3.connect(env["state"] / "markets" / "IN" / "oms.sqlite")
+    try:
+        order_json = oms.execute("SELECT order_json FROM orders WHERE client_order_id = 'INcore-A'").fetchone()[0]
+        inst_json = oms.execute("SELECT instrument_json FROM fills WHERE fill_key = 'f1'").fetchone()[0]
+        for i in range(extra):
+            coid = f"INbulk-{i:04d}"
+            ts = f"2026-11-0{1 + i % 5}T0{i % 10}:00:00+00:00"
+            oms.execute("INSERT INTO orders (client_order_id, strategy_id, symbol, order_json, status, "
+                        "broker_order_id, filled_qty, avg_fill_price, attempts, reasons_json, created_at, updated_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (coid, "IN-core", "NIFTYBEES", order_json, "FILLED", f"paper-{i}", 1, "100", 1, "[]", ts, ts))
+            oms.execute("INSERT INTO fills (fill_key, client_order_id, broker_order_id, instrument_json, side, "
+                        "quantity, price, fees, filled_at, realized_pnl, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (f"fb-{i}", coid, f"paper-{i}", inst_json, "BUY", 1, "100", "1", ts, "0", ts))
+        oms.commit()
+    finally:
+        oms.close()
+
+    with TestClient(create_app(env["cfg"], clock=lambda: NOW), base_url="http://127.0.0.1") as client:
+        data = client.get("/api/orders").json()
+        html = client.get("/orders").text
+    assert len(data["orders"]) == ROW_LIMIT and len(data["fills"]) == ROW_LIMIT
+    assert data["order_count"] == extra + 2 and data["fill_count"] == extra + 1
+    assert data["totals"]["fees"] == pytest.approx(45.10 + extra * 1.0)
+    assert data["totals"]["buy"] == pytest.approx(281.5 * 1000 + extra * 100.0)
+    assert f"showing the newest {ROW_LIMIT} of {extra + 2}" in html
+    assert f"showing the newest {ROW_LIMIT} of {extra + 1}" in html
+
+
 def test_performance_and_risk_pages(client: Any) -> None:
     perf = client.get("/api/performance").json()
     m = perf["markets"][0]
