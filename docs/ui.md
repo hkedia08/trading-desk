@@ -272,8 +272,10 @@ uses the displayed public symbol and optional benchmark for the usual Yahoo look
 Each strategy needs enough sessions for its first eligible close and the next open:
 slow window + 2 for Dual EMA and volatility targeting, max(60, slow window) + 2 for
 multi-timeframe momentum, RSI period + 2 for reversion and fast window + 2 for Bollinger.
-The multi-timeframe SMA spans one third of the available sessions, rounded down and
-bounded to 60–200. The report and JSON count next-open buy attempts while flat, including
+A single run or comparison with fewer sessions is rejected (HTTP 400) rather than reported as a
+zero-trade result, so it cannot be saved. The multi-timeframe SMA is causal: on each session it
+spans one third of the sessions seen so far, bounded to 60–200, so appending a newer bar never
+changes earlier signals or trades. The report and JSON count next-open buy attempts while flat, including
 retries, fills, orders exceeding cash after costs and quantities rounded to zero. No attempts
 means no eligible entry; a filled buy can still be open with no completed trades. If every
 attempt fails for either strategy, the report warns instead of ranking. The assistant checks return,
@@ -298,9 +300,33 @@ Static HTML exports still show an explicitly labeled synthetic example and canno
 
 Malformed market bars (non-finite or inconsistent OHLC prices, negative volume or invalid dates)
 also return the actionable data-unavailable response, not a completed simulation. Integer settings
-reject fractions and non-finite values rather than truncating them. Engine `lab-v3.2` corrects
-Wilder RSI for rising-only prices (100 after warmup); flat prices stay neutral at 50. Saved older
-results are preserved and their engine-version difference is flagged in comparisons.
+reject fractions and non-finite values rather than truncating them. Saved older results are
+preserved and their engine-version difference is flagged in comparisons.
+
+Engine `lab-v3.5` simulation rules (results from earlier engines differ):
+
+* **Sizing follows the target.** Signals are computed on the close and traded at the next open.
+  When the target weight of a held position falls (for example volatility targeting cutting
+  exposure), the position is trimmed at the next open once the change exceeds a band of 20% of the
+  held weight (at least 0.5 and at most 5 percentage points), so a 10% → 5% change resizes. A
+  reduction that rounds to zero whole shares closes the position. Fractional quantities are
+  rounded down to an affordable size; with zero costs, gross and net equity are identical.
+* **Exits.** If the open gaps through the take-profit or stop level, the position exits at the
+  open; intrabar stop and take-profit levels are checked only after that.
+* **Trades.** Each round trip is one trade record. Its quantity is the total bought, entry and
+  exit prices are averages over all buy and sell legs (including trims), and its return is gross
+  P&L divided by the cost basis.
+* **Indicators.** Wilder RSI is seeded with the simple average of the first period's gains and
+  losses, then smoothed; rising-only prices read 100 after warm-up and flat prices stay at 50.
+* **Benchmarks are never back-filled.** A benchmark missing any ticker session gets no return,
+  excess return or chart line, and its coverage flag is false; prices from later sessions are
+  never used to fill earlier gaps.
+* **Costs must match the ticker's market.** India cost models (delivery, intraday) are accepted
+  only for `.NS`/`.BO` tickers and US models only for US tickers, online and offline, in runs
+  and in TradeGate policy exports (whose default cost mode is resolved per market). A mismatch
+  is rejected with HTTP 400 before any data is fetched; when the ticker changes market the Lab
+  switches a mismatched cost model to that market's default. India delivery charges the DP fee
+  once per ticker per day, however many sells occur that day.
 
 After a successful run, **Save this result** (or **Save completed run**) stores the displayed snapshot in
 `localStorage` under `trading-desk.lab.runs.v1`. **Saved runs & compare** opens the saved-run

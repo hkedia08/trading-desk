@@ -17,13 +17,18 @@ Deterministic, persistent (SQLite) and idempotent.
 * **No look-ahead**: an order fills only in the first `process_session(as_of, bars)` with `as_of`
   strictly after `order.created_at` (signal on close T, fill at open T+1).
 * **MOO/MARKET** fill at the bar `open` plus slippage (bps from the cost model) rounded *adversely*
-  to the tick. **LIMIT** fills at the open if marketable, else at the limit if `high`/`low`
+  to the tick; a sell price never rounds below one tick (it cannot slip to zero). **LIMIT** fills at the open if marketable, else at the limit if `high`/`low`
   trades through it; slippage never makes a limit fill worse than the limit.
 * **Partial fills** (optional `max_participation`): each fill is capped at that fraction of bar
   volume, lot-floored; the remainder re-queues (`PARTIALLY_FILLED`).
 * **Lot/tick**: quantities must be lot multiples, limit prices on tick.
 * Sells process before buys; no shorting (pending sells reserve the position); a buy whose cost
-  plus fees exceeds cash is rejected at fill time like a broker RMS check.
+  plus fees exceeds cash is rejected at fill time like a broker RMS check. The account is
+  cash-only on sells too: a sell whose fees exceed cash plus its own proceeds is rejected with an
+  explicit reason and leaves cash and holdings unchanged; a fully funded sell fills normally.
+* **Per-order fees**: a per-order minimum commission is charged once, on the first fill of the
+  order; later partial fills of the same order pay only the proportional fees. Realized P&L on
+  fractional quantities is kept unrounded (the broker and OMS ledger agree).
 * Re-processing an `as_of` is a no-op; resubmitting the same `client_order_id` returns the same
   broker id; reusing it with a different payload raises `DuplicateOrderError`.
 * `expire_open_orders()`, `mark_to_market()`, `open_orders()`, `positions()`, `realized_pnl()`.
@@ -118,6 +123,16 @@ oms.end_of_day_statement(session_date, tz=ist, marks=closes).write("state/statem
   same `client_order_id`; if attempts are exhausted the order stays `NEW` and
   `resume_pending()` retries it later without re-running risk. Permanent broker errors ->
   `REJECTED`.
+* **Stranded approved orders after a crash (paper only)**: if a run crashed after risk approved
+  orders but before any send attempt, re-running the *identical* plan sends exactly those orders
+  once via `resume_approved_unsent(prices, only_ids)`. This path runs only in `PAPER` mode with the
+  real `PaperBroker`, only for the persisted order ids of the same plan hash, market and session
+  that have zero send attempts, and only after the kill-switch and run-lock checks. It never
+  sends on a fresh or empty plan, an all-risk-rejected run, another market or session, an older
+  plan, or an order whose earlier send may have reached the broker (those stay with the
+  ambiguous-send rules below).
+* **Same-open fills** are booked in broker order: by fill time, then sells before buys, then
+  client order id, so the OMS ledger matches the paper broker's cash path.
 * **Ambiguous sends are never assumed absent**: once any attempt may have reached the broker,
   the OMS only finalises a `NEW` order (kill switch, cancel, or a later non-rejection error)
   after the broker confirms it is unknown or cancelled. If the broker reports it working, the
