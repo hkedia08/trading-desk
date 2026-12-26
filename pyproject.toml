@@ -54,6 +54,7 @@ postgres = ["psycopg[binary]>=3.2,<4"]  # hosted account database driver (SAAS_D
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
+    "pytest-timeout>=2.3",  # per-test hang guard (a single hang must not consume the whole CI job)
     "hypothesis>=6",
     "ruff>=0.6",
     "mypy>=1.10",
@@ -80,6 +81,7 @@ include = ["trading_system*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+timeout = 600
 markers = [
     "slow: long-running tests (all of tests/e2e); fast loop: pytest -m \"not slow\"",
     "integration: tests touching external systems (skipped by default in CI)",
