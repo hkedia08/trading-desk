@@ -38,11 +38,11 @@ jobs:
         env:
           TS_ENV: paper
           TS__SECRETS__USE_KEYRING: "false"
-          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/junit.xml --durations=15
-          TS_CI_PROGRESS_FILE: ${{ runner.temp }}/pytest-current.txt
+          PYTEST_ADDOPTS: --junitxml=var/ci/junit.xml --durations=15
+          TS_CI_PROGRESS_FILE: var/ci/pytest-current.txt
       - name: Annotate test results
         if: ${{ !cancelled() || failure() }}
-        run: python scripts/ci_annotate.py "${{ runner.temp }}/junit.xml" "${{ runner.temp }}/pytest-current.txt"
+        run: python scripts/ci_annotate.py var/ci/junit.xml var/ci/pytest-current.txt
 
   docker:
     name: docker build
