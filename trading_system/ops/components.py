@@ -48,7 +48,9 @@ class ReconcileResult:
     breaks: tuple[str, ...] = ()
     account: AccountSnapshot | None = None
     prices: Mapping[str, Decimal] = field(default_factory=dict)
-
+    # The books already include fills booked after ``session_date`` (an older session re-reconciled):
+    # ``account`` is today's state and must not be recorded as that session's snapshot.
+    books_after_session: bool = False
 
 class DataRefresher(Protocol):
     def refresh(self, market: Market, session_date: date) -> Mapping[str, Any]: ...

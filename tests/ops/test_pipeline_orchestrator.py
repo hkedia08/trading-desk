@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from trading_system.core.models import Instrument, Market
+from trading_system.core.models import Instrument, Market, OrderStatus
 from trading_system.ops.components import (
     BrokerExecutor,
     Components,
@@ -532,3 +532,141 @@ def test_hard_killed_run_after_submission_is_reaped_and_alerted(make_orchestrato
     assert len([t for _, t, _ in notifier.messages if "(abandoned)" in t]) == 1  # alerted once
     assert store.reap_stale(kind="daily", market="IN", session_date=SESSION, mode="PAPER",
                             stale_after=settings.lock_stale_after) == []
+
+
+STRANDED_SESSION = date(2026, 11, 6)
+
+
+def _stranded_env(tmp_path: Any, *, market: Market = Market.IN, session: date = STRANDED_SESSION,
+                  uncertain: bool = False, wrap_broker: bool = False) -> Any:
+    """Real paper simulator + OMS (local sqlite, inert): an earlier attempt of the same plan persisted one
+    risk-approved order and stopped before sending it (still NEW, no send attempt unless ``uncertain``)."""
+    from types import SimpleNamespace
+    from typing import cast
+
+    from trading_system.app.execution import OmsExecutor
+    from trading_system.broker.audit import AuditLog
+    from trading_system.broker.paper import PaperBroker as Paper
+    from trading_system.core.models import Order, OrderType, Side, TradingMode
+    from trading_system.oms import OmsStore, OrderManager
+    from trading_system.oms.planner import make_client_order_id
+
+    class Risk:
+        kill = False
+
+        def kill_switch_active(self) -> bool:
+            return self.kill
+
+    class Wrapped:  # an adapter that is not the paper simulator (e.g. a real broker client), reporting PAPER
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.inner, name)
+
+    now = datetime(2026, 11, 6, 13, 0, tzinfo=UTC)
+    paper = Paper(tmp_path / "paper.sqlite", market=Market.IN, initial_cash=Decimal("100000"), clock=lambda: now)
+    sent: list[str] = []
+    real_submit = paper.submit
+
+    def spy(order: Order) -> str:
+        sent.append(order.client_order_id)
+        return real_submit(order)
+
+    paper.submit = spy  # type: ignore[method-assign]
+    broker = Wrapped(paper) if wrap_broker else paper
+    oms = OrderManager(cast(Any, broker), cast(Any, Risk()), OmsStore(tmp_path / "oms.sqlite"),
+                       AuditLog(tmp_path / "a.jsonl"))
+    inst = (Instrument("NIFTYBEES", Market.IN, "NSE", "INR") if market is Market.IN
+            else Instrument("SPY", Market.US, "ARCA", "USD"))
+    cid = make_client_order_id("s", session, inst.symbol, Side.BUY, 10)
+    oms.store.insert(Order(cid, "s", inst, Side.BUY, 10, OrderType.MOO, None, now, TradingMode.PAPER))
+    oms.store.transition(cid, OrderStatus.NEW, reasons=("approved by pipeline risk step",))
+    if uncertain:
+        oms.store.record_attempt(cid, "send in progress")
+    other = make_client_order_id("other", STRANDED_SESSION, "GOLDBEES", Side.BUY, 5)  # an unrelated NEW row
+    oms.store.insert(Order(other, "other", Instrument("GOLDBEES", Market.IN, "NSE", "INR"), Side.BUY, 5,
+                           OrderType.MOO, None, now, TradingMode.PAPER))
+    oms.store.transition(other, OrderStatus.NEW, reasons=("approved",))
+    executor = OmsExecutor(oms, lambda: {"NIFTYBEES": Decimal("280"), "GOLDBEES": Decimal("60"),
+                                         "SPY": Decimal("500")})
+    marked: list[str] = []
+    ctx = SimpleNamespace(
+        run_id="rerun", market=Market.IN, session_date=STRANDED_SESSION, mode=TradingMode.PAPER, dry_run=False,
+        summary={}, artifacts={"approved": [], "orders": [], "stranded_approved": [cid]},
+        components=SimpleNamespace(resolved_executor=lambda: executor, risk_engine=None),
+        store=SimpleNamespace(mark_orders_submitted=lambda run_id: marked.append(run_id) or True))
+    ctx.kill = False
+    ctx.check_kill_switch = lambda: ctx.kill
+    return SimpleNamespace(ctx=ctx, oms=oms, paper=paper, sent=sent, marked=marked, cid=cid, other=other)
+
+
+def test_rerun_finishes_a_stranded_approved_order_exactly_once(tmp_path: Any) -> None:
+    """Identical retried plan, paper simulator: only the plan's own approved, never-sent NEW order is sent, once."""
+    from typing import cast
+
+    from trading_system.ops.pipeline import step_execute
+
+    env = _stranded_env(tmp_path)
+    out = step_execute(cast(Any, env.ctx))
+    assert out == {"resumed": 1, "sent": 1, "failed": 0} and env.marked == ["rerun"]
+    assert env.ctx.summary["orders_sent"] == 1 and env.ctx.summary["orders_submitted"] is True
+    assert env.sent == [env.cid] and [r.order.client_order_id for r in env.paper.open_orders()] == [env.cid]
+    assert env.oms.store.require(env.other).status is OrderStatus.NEW  # other NEW rows are never touched
+    assert step_execute(cast(Any, env.ctx)) == {"skipped": "no approved orders"}  # second rerun: nothing more
+    assert env.sent == [env.cid] and env.marked == ["rerun"]
+
+
+@pytest.mark.parametrize("case", ["live", "sandbox", "backtest", "dry_run", "non_paper_adapter", "kill_switch",
+                                  "fresh_empty_plan", "all_risk_rejected", "wrong_market", "older_session",
+                                  "uncertain_submission"])
+def test_stranded_order_resume_is_refused_outside_its_narrow_scope(tmp_path: Any, case: str) -> None:
+    from types import SimpleNamespace
+    from typing import cast
+
+    from trading_system.core.models import TradingMode
+    from trading_system.ops.pipeline import step_execute
+
+    env = _stranded_env(tmp_path, wrap_broker=case == "non_paper_adapter", uncertain=case == "uncertain_submission",
+                        market=Market.US if case == "wrong_market" else Market.IN,
+                        session=date(2026, 11, 5) if case == "older_session" else STRANDED_SESSION)
+    ctx = env.ctx
+    if case in ("live", "sandbox", "backtest"):
+        ctx.mode = TradingMode[case.upper()]
+    ctx.dry_run = case == "dry_run"
+    ctx.kill = case == "kill_switch"
+    if case == "fresh_empty_plan":
+        ctx.artifacts["stranded_approved"] = []
+    if case == "all_risk_rejected":
+        ctx.artifacts["orders"] = [SimpleNamespace(client_order_id="fresh-1")]
+    assert step_execute(cast(Any, ctx)) == {"skipped": "no approved orders"}
+    assert env.sent == [] and env.paper.open_orders() == [] and env.marked == []
+    assert env.oms.store.require(env.cid).status is OrderStatus.NEW
+
+
+def test_planner_lists_stranded_orders_only_for_an_identical_retried_plan(tmp_path: Any) -> None:
+    from typing import cast
+
+    from trading_system.app.execution import OmsPlanner
+    from trading_system.broker.audit import AuditLog
+    from trading_system.broker.paper import PaperBroker as Paper
+    from trading_system.core.models import TargetWeight, TradingMode
+    from trading_system.oms import OmsStore, OrderManager, PlannerConfig
+
+    class Risk:
+        def kill_switch_active(self) -> bool:
+            return False
+
+    now = datetime(2026, 11, 6, 13, 0, tzinfo=UTC)
+    paper = Paper(tmp_path / "paper.sqlite", market=Market.IN, initial_cash=Decimal("100000"), clock=lambda: now)
+    oms = OrderManager(paper, cast(Any, Risk()), OmsStore(tmp_path / "oms.sqlite"), AuditLog(tmp_path / "a.jsonl"))
+    planner = OmsPlanner(oms, PlannerConfig())
+    nb = Instrument("NIFTYBEES", Market.IN, "NSE", "INR")
+    targets = [TargetWeight("s", nb, Decimal("0.5"), STRANDED_SESSION, "rank")]
+    prices = {"NIFTYBEES": Decimal("280")}
+    [order] = planner.plan(targets, paper.get_account(), prices, as_of=now, mode=TradingMode.PAPER)
+    assert planner.last["stranded_approved"] == []  # fresh plan
+    oms.store.insert(order)  # the first attempt persisted + approved it, then died before sending
+    oms.store.transition(order.client_order_id, OrderStatus.NEW, reasons=("approved",))
+    assert planner.plan(targets, paper.get_account(), prices, as_of=now, mode=TradingMode.PAPER) == []
+    assert planner.last["stranded_approved"] == [order.client_order_id]

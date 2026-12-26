@@ -19,7 +19,7 @@ from typing import Any
 
 from trading_system.core.models import Market, Order, TargetWeight, TradingMode
 
-from .components import Components
+from .components import Components, ExecutionReport
 from .killswitch import FileKillSwitch, Heartbeat
 from .logging_setup import log_context
 from .notify import AlertManager
@@ -418,6 +418,7 @@ def step_order_planning(ctx: RunContext) -> dict[str, Any]:
     ctx.artifacts.update(account=account, prices=prices, orders=orders)
     ctx.summary["orders_planned"] = len(orders)
     details = dict(getattr(planner, "last", None) or {})
+    ctx.artifacts["stranded_approved"] = [str(c) for c in details.get("stranded_approved") or []]
     rows = _skipped_rows(ctx, targets, details.get("skipped") or [], account.equity, prices)
     ctx.artifacts["skipped_targets"] = rows
     if rows:
@@ -519,7 +520,8 @@ def step_execute(ctx: RunContext) -> dict[str, Any]:
     approved: list[Order] = ctx.artifacts.get("approved", [])
     if not approved:
         ctx.summary.setdefault("orders_sent", 0)
-        return {"skipped": "no approved orders"}
+        resumed = _resume_stranded_orders(ctx)
+        return resumed if resumed is not None else {"skipped": "no approved orders"}
     if ctx.check_kill_switch():  # just-in-time re-check
         ctx.alerts.kill_switch_blocked(market=ctx.market.value, run_id=ctx.run_id, reason=ctx.halt_reason)
         ctx.artifacts["withheld_orders"] = len(approved)
@@ -549,6 +551,38 @@ def step_execute(ctx: RunContext) -> dict[str, Any]:
     return {"sent": len(reports) - len(failed), "failed": len(failed)}
 
 
+def _resume_stranded_orders(ctx: RunContext) -> dict[str, Any] | None:
+    """Finish an identical retried plan whose earlier attempt persisted risk-approved orders and stopped before
+    sending them (still NEW, no send attempt). Paper simulator only; never for a fresh plan, a plan whose new
+    orders were all risk-rejected, other NEW rows, other markets/sessions, or an uncertain earlier send."""
+    if ctx.dry_run or ctx.mode is not TradingMode.PAPER:
+        return None
+    if ctx.artifacts.get("orders"):  # this run planned fresh orders: not a pure retry of a known plan
+        return None
+    ids: list[str] = list(ctx.artifacts.get("stranded_approved") or [])
+    if not ids:
+        return None
+    executor = ctx.components.resolved_executor()
+    eligible_of = getattr(executor, "stranded_approved", None)
+    resume = getattr(executor, "resume_stranded", None)
+    if eligible_of is None or resume is None:
+        return None
+    scope = {"market": ctx.market, "session_date": ctx.session_date, "mode": ctx.mode}
+    if not eligible_of(ids, **scope):
+        return None
+    if ctx.check_kill_switch():  # the enforcement step cancels them
+        return None
+    if not ctx.store.mark_orders_submitted(ctx.run_id):
+        raise LockLostError("run lock lost before resuming stranded orders; nothing sent")
+    ctx.summary["orders_submitted"] = True
+    reports: list[ExecutionReport] = resume(ids, **scope)
+    failed = [r for r in reports if not r.accepted]
+    ctx.artifacts["execution_reports"] = reports
+    ctx.summary.update(orders_sent=len(reports) - len(failed), orders_failed=len(failed),
+                       orders_resumed=len(reports))
+    return {"resumed": len(reports), "sent": len(reports) - len(failed), "failed": len(failed)}
+
+
 def step_reconcile(ctx: RunContext) -> dict[str, Any]:
     reconciler = ctx.components.reconciler
     if reconciler is None:
@@ -560,6 +594,9 @@ def step_reconcile(ctx: RunContext) -> dict[str, Any]:
         result = reconciler.reconcile(ctx.market, ctx.session_date)
     if result.account is not None:
         ctx.artifacts["account"] = result.account
+    if getattr(result, "books_after_session", False):
+        ctx.artifacts["books_after_session"] = True
+        ctx.summary["reconcile_note"] = "books include later sessions; statement and snapshots left unchanged"
     if result.prices:
         ctx.artifacts["prices"] = dict(result.prices)
     ctx.summary["reconcile"] = "ok" if result.ok else f"{len(result.breaks)} breaks"
@@ -604,6 +641,10 @@ def step_report(ctx: RunContext) -> dict[str, Any]:
             log.warning("could not fetch account for report: %s", exc)
     out: dict[str, Any] = {}
     market = ctx.market.value
+    if account is not None and ctx.artifacts.get("books_after_session"):
+        # Current holdings already include later sessions' fills: not this session's snapshot.
+        account = None
+        out["snapshot"] = "skipped: books include later sessions"
     if account is not None:
         prices: Mapping[str, Decimal] = ctx.artifacts.get("prices", {})
         ctx.store.record_equity(market, f"portfolio:{ctx.mode.value.lower()}", ctx.session_date,

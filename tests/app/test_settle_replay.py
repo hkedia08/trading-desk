@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -60,7 +61,9 @@ class Risk:
         return None
 
 
-def _settle(tmp_path: Path, provider: Provider) -> tuple[dict[str, Any], PaperBroker, OrderManager]:
+def _settle(tmp_path: Path, provider: Provider,
+            holdings: Callable[[PaperBroker, OrderManager], Any] | None = None,
+            ) -> tuple[dict[str, Any], PaperBroker, OrderManager]:
     broker = PaperBroker(tmp_path / "paper.sqlite", market=Market.US, initial_cash=Decimal("100000"),
                          clock=lambda: datetime(2026, 3, 12, 18, tzinfo=NY))
     oms = OrderManager(broker, cast(Any, Risk()), OmsStore(tmp_path / "oms.sqlite"), AuditLog(tmp_path / "a.jsonl"))
@@ -72,7 +75,8 @@ def _settle(tmp_path: Path, provider: Provider) -> tuple[dict[str, Any], PaperBr
     settler = Settler(oms, Risk(), provider, market=Market.US, account_id=broker.get_account().account_id,
                       session_open=lambda d: datetime.combine(d, time(9, 30), NY),
                       previous_session=lambda d: max(s for s in SESSIONS if s < d),
-                      clock=lambda: datetime(2026, 3, 12, 18, tzinfo=NY))
+                      clock=lambda: datetime(2026, 3, 12, 18, tzinfo=NY),
+                      holdings=None if holdings is None else holdings(broker, oms))
     return settler.settle(Market.US, THU), broker, oms
 
 
@@ -117,3 +121,53 @@ def test_settlement_does_not_observe_stale_equity_when_close_missing(tmp_path: P
     out, _, _ = _settle(tmp_path, provider)
     assert observations == []
     assert out["risk_observation_skipped"] == "missing session close: STK"
+
+
+class SplitOnWednesday:
+    """Holdings maintenance applying the 2:1 split ex Wednesday to both books (as the production processor does)."""
+
+    def __init__(self, broker: PaperBroker, oms: OrderManager) -> None:
+        self.broker, self.oms = broker, oms
+
+    def process(self, day: date, latest: date | None = None) -> dict[str, Any]:
+        if day == WED:
+            key = f"split:STK:{WED.isoformat()}"
+            self.broker.apply_split(key, "STK", Decimal("2"), Decimal("102"), effective=WED)
+            self.oms.apply_split(key, STK, Decimal("2"), Decimal("102"))
+        return {}
+
+
+def test_fill_replayed_before_a_split_is_split_adjusted_in_both_books(tmp_path: Path) -> None:
+    split = CorporateAction("STK", WED, SPLIT, 2.0, "src")
+    out, broker, oms = _settle(tmp_path, Provider(AS_TRADED, BASIS_OFFICIAL_ADJUSTED, [split]), SplitOnWednesday)
+    assert out["fills"] == 1 and "sync_errors" not in out
+    assert {p.instrument.symbol: p.quantity for p in broker.get_account().positions} == {"STK": 20}
+    assert {p.instrument.symbol: p.quantity for p in oms.store.ledger_positions()} == {"STK": 20}
+    assert oms.reconcile().ok
+
+
+class FreezeOnThursday:
+    """The holding's corporate actions become unknown on Thursday: the guard freezes it."""
+
+    def __init__(self, broker: PaperBroker, oms: OrderManager) -> None:
+        self.frozen: set[str] = set()
+        self.guard = SimpleNamespace(frozen=lambda: set(self.frozen), registry=SimpleNamespace(
+            entries=lambda: {"STK": {"reason": "corporate actions unknown", "kind": "corporate_action"}}))
+
+    def process(self, day: date, latest: date | None = None) -> dict[str, Any]:
+        if day == THU:
+            self.frozen.add("STK")
+        return {}
+
+
+def test_frozen_holding_keeps_its_last_good_mark(tmp_path: Path, monkeypatch: Any) -> None:
+    observations: list[dict[str, Decimal]] = []
+    monkeypatch.setattr(Risk, "portfolio_status", lambda self, account, prices: observations.append(prices))
+    prices = {MON: 100.0, TUE: 100.0, WED: 101.0, THU: 50.0}  # Thursday's close reflects an unknown action
+    out, broker, _ = _settle(tmp_path, Provider(prices, BASIS_OFFICIAL_ADJUSTED, []), FreezeOnThursday)
+    assert out["fills"] == 1 and "STK" in out["frozen"]
+    assert "missing_bars" not in out and "risk_observation_skipped" not in out
+    assert broker.marks()["STK"] == Decimal("101")
+    [position] = broker.get_account().positions
+    assert position.quantity * broker.marks()["STK"] == Decimal("1010")
+    assert observations == [{"STK": Decimal("101")}]

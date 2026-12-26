@@ -189,6 +189,28 @@ def test_sell_rebalance_and_realized_pnl(env):
     assert statement.reconciliation.ok
 
 
+def test_same_open_sell_books_before_buy_like_the_broker(env):
+    """Sell ``z`` and buy ``a`` at one open: the OMS must book the sell first (as the paper broker fills it),
+    otherwise the buy is averaged into the basis the sell then realizes against."""
+    oms = env["manager"]()
+    oms.submit(Order("b0", "momo", NB, Side.BUY, 1, OrderType.MOO, None, SIGNAL, TradingMode.PAPER), PRICES)
+    env["paper"].process_session(OPEN2, {"NIFTYBEES": PriceBar(Decimal("100"), close=Decimal("100"))})
+    env["clock"].t = OPEN2 + timedelta(hours=7)
+    oms.sync()
+    later = OPEN2 + timedelta(hours=7)
+    oms.submit(Order("z", "momo", NB, Side.SELL, 1, OrderType.MOO, None, later, TradingMode.PAPER), PRICES)
+    oms.submit(Order("a", "momo", NB, Side.BUY, 1, OrderType.MOO, None, later, TradingMode.PAPER), PRICES)
+    env["paper"].process_session(OPEN3, {"NIFTYBEES": PriceBar(Decimal("120"), close=Decimal("120"))})
+    env["clock"].t = OPEN3 + timedelta(hours=7)
+    assert not oms.sync().errors
+    broker_pos = {p.instrument.symbol: p for p in env["paper"].get_account().positions}["NIFTYBEES"]
+    ledger_pos = {p.instrument.symbol: p for p in env["store"].ledger_positions()}["NIFTYBEES"]
+    assert ledger_pos.quantity == broker_pos.quantity == 1
+    assert ledger_pos.avg_cost == broker_pos.avg_cost
+    realized = sum((f.realized_pnl for f in env["store"].fills()), Decimal("0"))
+    assert realized.quantize(Decimal("0.01")) == env["paper"].realized_pnl()["NIFTYBEES"] > 0
+
+
 def test_kill_switch_refuses_and_cancels(env):
     oms = env["manager"]()
     env["risk"].kill = True
@@ -535,3 +557,33 @@ def test_pre_approved_order_still_respects_kill_switch(env):
     order = Order("cid-pre-3", "momo", NB, Side.BUY, 10, OrderType.MOO, None, SIGNAL, TradingMode.PAPER)
     record = oms.submit(order, PRICES, pre_approved=RiskDecision(True, order, ("ok",)))
     assert record.status is OrderStatus.REJECTED and env["paper"].open_orders() == []
+
+
+def test_rereconciling_an_older_session_keeps_its_statement_and_snapshots(env):
+    from types import SimpleNamespace
+
+    from trading_system.app.execution import OmsReconciler
+    from trading_system.ops.pipeline import step_reconcile, step_report
+
+    oms = env["manager"]()
+    oms.rebalance([tw(NB, "0.5")], PRICES)  # Monday: submitted, not filled
+    reconciler = OmsReconciler(oms, lambda _d: PRICES, env["tmp"] / "statements", IST)
+    monday = reconciler.reconcile(Market.IN, D)
+    assert monday.ok and not monday.books_after_session and not monday.account.positions
+    json_path, md_path = reconciler.last_paths
+    statement_before = (json_path.read_text(encoding="utf-8"), md_path.read_text(encoding="utf-8"))
+
+    env["paper"].process_session(OPEN2, bars())  # Tuesday's open fills it
+    env["clock"].t = OPEN2 + timedelta(hours=7)
+    recorded = []
+    ctx = SimpleNamespace(
+        components=SimpleNamespace(reconciler=reconciler, broker=env["paper"], benchmark_source=None),
+        artifacts={}, summary={}, market=Market.IN, session_date=D, mode=TradingMode.PAPER, run_id="r",
+        store=SimpleNamespace(record_equity=lambda *a: recorded.append(("equity", a)),
+                              record_positions=lambda *a: recorded.append(("positions", a))))
+    assert step_reconcile(ctx) == {"ok": True, "breaks": []}  # reconcile Monday again
+    assert ctx.artifacts["account"].positions  # the books now hold Tuesday's NIFTYBEES ...
+    assert reconciler.last_paths is None
+    assert (json_path.read_text(encoding="utf-8"), md_path.read_text(encoding="utf-8")) == statement_before
+    report = step_report(ctx)
+    assert recorded == [] and "snapshot" in report  # ... which must not become Monday's equity/positions

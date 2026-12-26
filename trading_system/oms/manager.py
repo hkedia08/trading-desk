@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
@@ -18,6 +18,7 @@ from trading_system.core.models import (
     OrderStatus,
     OrderType,
     RiskDecision,
+    Side,
     TargetWeight,
 )
 from trading_system.core.quantity import Quantity, as_quantity, floor_quantity, split_quantity
@@ -290,6 +291,18 @@ class OrderManager:
         """Retry NEW orders whose submission never completed (same client_order_id => safe)."""
         return [self.submit(r.order, prices) for r in self.store.orders(frozenset({OrderStatus.NEW}))]
 
+    def resume_approved_unsent(self, prices: Mapping[str, Decimal], only_ids: Collection[str]) -> list[OmsOrder]:
+        """Send exactly the listed orders that are still NEW, were already risk-approved and were provably never
+        sent (no send attempt recorded). Anything else - other NEW rows, an uncertain earlier send (``attempts``
+        > 0: may be live at the broker, left to the probing path), an unapproved row - is left untouched."""
+        records = []
+        for cid in dict.fromkeys(only_ids):
+            record = self.store.get(cid)
+            if record is None or record.status is not OrderStatus.NEW or record.attempts or not record.reasons:
+                continue
+            records.append(self.submit(record.order, prices))
+        return records
+
     def rebalance(self, targets: Sequence[TargetWeight], prices: Mapping[str, Decimal], *,
                   strategy_id: str | None = None, as_of: date | None = None,
                   order_type: OrderType = OrderType.MOO, config: PlannerConfig | None = None,
@@ -334,7 +347,9 @@ class OrderManager:
         transitions: list[tuple[str, OrderStatus, OrderStatus]] = []
         latest = since
         seen: dict[str, int] = {}
-        for fill in sorted(self.broker.get_fills(since), key=lambda f: (f.filled_at, f.client_order_id)):
+        # Same-instant sells book before buys, as the broker fills them (sell proceeds fund same-open buys).
+        for fill in sorted(self.broker.get_fills(since),
+                           key=lambda f: (f.filled_at, f.side is not Side.SELL, f.client_order_id)):
             latest = max(latest, fill.filled_at)
             if self.store.get(fill.client_order_id) is None:
                 unknown.append(fill)

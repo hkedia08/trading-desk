@@ -36,6 +36,7 @@ from trading_system.data.frames import (
     BASIS_UNADJUSTED,
 )
 from trading_system.oms import OrderManager, PlannerConfig, plan_rebalance
+from trading_system.oms.statement import plan_date_of
 from trading_system.ops.components import ExecutionReport, ReconcileResult
 
 from .completion import is_completion
@@ -110,8 +111,13 @@ class OmsPlanner:
         fresh = [o for o in orders if self.oms.store.get(o.client_order_id) is None]
         known = sorted(planned - {o.client_order_id for o in fresh})
         key = plan.as_of.isoformat()
-        if self.oms.store.get_run(plan.strategy_id, key) is None:
+        previous_hash = self.oms.store.get_run(plan.strategy_id, key)
+        if previous_hash is None:
             self.oms.store.save_run(plan.strategy_id, key, plan.plan_hash)
+        # An identical retried plan (same persisted hash) whose earlier attempt stopped before sending: its
+        # still-NEW orders are candidates for resumption. A fresh or changed plan has none.
+        stranded = [] if previous_hash != plan.plan_hash else [
+            cid for cid in known if (r := self.oms.store.get(cid)) is not None and r.status is OrderStatus.NEW]
         skipped = [(s.symbol, s.reason) for s in plan.skipped if s.symbol not in frozen]
         skipped += [(s, f"frozen holding, not traded: {r}") for s, r in sorted(frozen.items())]
         self.oms.audit.append("rebalance_planned", strategy_id=plan.strategy_id, as_of=key,
@@ -119,7 +125,7 @@ class OmsPlanner:
                               intents=[(i.instrument.symbol, i.side.value, i.quantity, i.reason) for i in plan.intents],
                               skipped=skipped, already_known=known)
         self.last = {"intents": len(plan.intents), "new_orders": len(fresh), "already_known": len(known),
-                     "completion": completion,
+                     "completion": completion, "stranded_approved": stranded,
                      "skipped": skipped, "estimated_cash_after": str(plan.estimated_cash_after)}
         if frozen:
             self.last["frozen"] = sorted(frozen)
@@ -170,6 +176,39 @@ class OmsExecutor:
                 sell_failed |= self._sell_not_accepted(order)
         for record in self.oms.resume_pending(prices):
             log.info("resumed pending order %s -> %s", record.client_order_id, record.status.value)
+        self.oms.forward_to_risk()
+        return reports
+
+    def stranded_approved(self, ids: Sequence[str], *, market: Market, session_date: date,
+                          mode: TradingMode) -> list[str]:
+        """Of ``ids`` (an identical retried plan's still-NEW orders), those safe to finish here: paper mode on the
+        paper simulator only, this market and session, risk-approved, and provably never sent (no recorded
+        attempt; an uncertain earlier send stays with the OMS probing path and is never resent)."""
+        broker = self.oms.broker
+        if mode is not TradingMode.PAPER or not isinstance(broker, PaperBroker) or broker.mode is not TradingMode.PAPER:
+            return []
+        eligible = []
+        for cid in dict.fromkeys(ids):
+            record = self.oms.store.get(cid)
+            if (record is None or record.status is not OrderStatus.NEW or record.attempts or not record.reasons
+                    or record.order.mode is not TradingMode.PAPER or record.order.instrument.market is not market
+                    or plan_date_of(cid) != session_date):
+                continue
+            eligible.append(cid)
+        return eligible
+
+    def resume_stranded(self, ids: Sequence[str], *, market: Market, session_date: date,
+                        mode: TradingMode) -> list[ExecutionReport]:
+        """Send exactly the eligible :meth:`stranded_approved` orders, once, under their own client_order_id."""
+        eligible = self.stranded_approved(ids, market=market, session_date=session_date, mode=mode)
+        if not eligible:
+            return []
+        reports: list[ExecutionReport] = []
+        for record in self.oms.resume_approved_unsent(dict(self._prices()), eligible):
+            log.info("resumed stranded order %s -> %s", record.client_order_id, record.status.value)
+            accepted = record.status in (OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED)
+            reports.append(ExecutionReport(record.client_order_id, accepted, record.broker_order_id,
+                                           record.last_error or record.status.value))
         self.oms.forward_to_risk()
         return reports
 
@@ -329,6 +368,10 @@ class Settler:
             if maintained.get(key):
                 out.setdefault(f"corporate_{key}", []).extend(maintained[key])
 
+    def _frozen(self) -> set[str]:
+        guard = getattr(self.holdings, "guard", None)
+        return set(guard.frozen()) if guard is not None else set()
+
     def _sessions_to_simulate(self, session_date: date) -> list[date]:
         """Sessions after the last settled one up to ``session_date`` (bounded catch-up)."""
         last = self.oms.store.meta(SETTLED_META)
@@ -353,6 +396,8 @@ class Settler:
             out["cancelled"] += len(cancelled)
             out["kill_switch"] = "active: open orders cancelled before the session"
         broker = self.oms.broker
+        replay_errors: list[str] = []
+        replay_unknown: list[str] = []
         if not isinstance(broker, PaperBroker):
             if self.holdings is not None:
                 self._maintain(session_date, out)
@@ -376,6 +421,10 @@ class Settler:
                 open_at = self._session_open(day)
                 symbols = {r.order.instrument.symbol for r in self.oms.store.orders(OPEN)}
                 symbols |= {p.instrument.symbol for p in broker.get_account().positions}
+                # A symbol frozen by an unknown corporate action keeps its last good mark: its bars may
+                # reflect an unapplied split/merger, so it is neither revalued nor traded.
+                frozen = self._frozen()
+                symbols -= frozen
                 unverified: set[str] = set()
                 bars = self._bars(symbols, day, session_date, unverified)
                 for symbol in sorted(unverified):
@@ -391,19 +440,28 @@ class Settler:
                 out["fills"] += len(broker.process_session(open_at, bars))
                 out["expired"] += len(broker.expire_open_orders(f"MOO not filled at the {day} open",
                                                                 created_before=open_at))
+                # Book this session's fills before the next session's corporate actions adjust both books,
+                # so a fill replayed ahead of a split is split-adjusted in the OMS ledger too.
+                day_sync = self.oms.sync()
+                replay_errors.extend(day_sync.errors)
+                replay_unknown.extend(f.client_order_id for f in day_sync.unknown_fills)
             if missing_all:
                 out["missing_bars"] = sorted(missing_all)
             if sessions:
                 self.oms.store.set_meta(SETTLED_META, session_date.isoformat())
         sync = self.oms.sync()
-        if sync.errors:
-            out["sync_errors"] = list(sync.errors)
-        if sync.unknown_fills:
-            out["unknown_fills"] = [f.client_order_id for f in sync.unknown_fills]
-        if isinstance(broker, PaperBroker) and sessions and not sync.errors and not sync.unknown_fills:
+        errors = [*replay_errors, *sync.errors]
+        unknown = [*replay_unknown, *(f.client_order_id for f in sync.unknown_fills)]
+        if errors:
+            out["sync_errors"] = errors
+        if unknown:
+            out["unknown_fills"] = unknown
+        if isinstance(broker, PaperBroker) and sessions and not errors and not unknown:
             account = broker.get_account()
+            frozen = self._frozen()
             missing_marks = {p.instrument.symbol for p in account.positions
-                             if p.instrument.symbol not in bars or bars[p.instrument.symbol].close is None}
+                             if p.instrument.symbol not in frozen
+                             and (p.instrument.symbol not in bars or bars[p.instrument.symbol].close is None)}
             if missing_marks:
                 out["risk_observation_skipped"] = f"missing session close: {', '.join(sorted(missing_marks))}"
                 log.warning("Risk observation skipped: %s", out["risk_observation_skipped"])
@@ -456,7 +514,10 @@ class OmsReconciler:
         marks = dict(self._prices(session_date))
         statement = self.oms.end_of_day_statement(session_date, tz=self.tz, marks=marks,
                                                   skipped_targets=self._skipped(session_date, skipped_targets))
-        self.last_paths = statement.write(self.statement_dir)
+        # The ledger's positions/cash are current, not as-of: once later sessions have booked fills,
+        # rewriting this session's statement would stamp it with their holdings. Keep what was written.
+        later = any(f.fill.filled_at.astimezone(self.tz).date() > session_date for f in self.oms.store.fills())
+        self.last_paths = None if later else statement.write(self.statement_dir)
         report = statement.reconciliation
         breaks: list[str] = []
         if report is not None:
@@ -466,4 +527,4 @@ class OmsReconciler:
             breaks.extend(f"{d.symbol}: broker {d.broker_quantity} vs ledger {d.ledger_quantity}"
                           for d in report.position_discrepancies)
         account = self.oms.broker.get_account()
-        return ReconcileResult(not breaks, tuple(breaks), account, marks)
+        return ReconcileResult(not breaks, tuple(breaks), account, marks, books_after_session=later)

@@ -102,6 +102,12 @@ def paper_broker_order_id(client_order_id: str) -> str:
     return "paper-" + hashlib.sha256(client_order_id.encode()).hexdigest()[:16]
 
 
+def _pnl(value: Decimal) -> str:
+    # Cumulative realized P&L is kept unrounded (like the OMS ledger) and rounded to money only when read,
+    # so per-fill cent rounding does not accumulate across partial sells.
+    return str(value.quantize(Decimal("0.000001")))
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS orders (
@@ -362,7 +368,7 @@ class PaperBroker:
         return {r[0]: Decimal(r[1]) for r in self._conn.execute("SELECT symbol, price FROM marks")}
 
     def realized_pnl(self) -> dict[str, Decimal]:
-        return {r[0]: Decimal(r[1]) for r in self._conn.execute(
+        return {r[0]: money(Decimal(r[1])) for r in self._conn.execute(
             "SELECT symbol, realized_pnl FROM positions ORDER BY symbol")}
 
     # ------------------------------------------------------------------ simulation
@@ -386,7 +392,8 @@ class PaperBroker:
         if order.order_type in (OrderType.MARKET, OrderType.MOO):
             base = bar.open
             raw = base * (1 + slip) if buy else base * (1 - slip)
-            return round_fill_price(raw, order.instrument, order.side)
+            # Slippage on a sub-tick-sized open must never floor a sell to a zero price.
+            return max(round_fill_price(raw, order.instrument, order.side), order.instrument.tick_size)
         limit = order.limit_price
         if limit is None:
             raise RuntimeError(f"{order.order_type} order {order.client_order_id} has no limit price")
@@ -448,7 +455,8 @@ class PaperBroker:
                 first_sell = conn.execute("SELECT 1 FROM dp_charged WHERE symbol=? AND session_date=?",
                                           (symbol, session_date)).fetchone() is None
                 costs = self.cost_model.fees(order.instrument, order.side, qty, price,
-                                             first_sell_today=first_sell)
+                                             first_sell_today=first_sell,
+                                             first_fill_of_order=record.filled_quantity == 0)
                 notional = Decimal(qty) * price
                 if order.side is Side.BUY and notional + costs.total > cash:
                     status = OrderStatus.REJECTED if record.filled_quantity == 0 else OrderStatus.CANCELLED
@@ -505,7 +513,7 @@ class PaperBroker:
         conn.execute(
             "INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
             (instrument.symbol, canonical_json(instrument), quantity_json(new_qty),
-             str(avg.quantize(Decimal("0.000001"))), str(money(realized))))
+             str(avg.quantize(Decimal("0.000001"))), _pnl(realized)))
 
     def expire_open_orders(self, reason: str = "session ended", *,
                            created_before: datetime | None = None) -> list[str]:
@@ -597,7 +605,7 @@ class PaperBroker:
             realized += cash_in_lieu - fraction * avg / ratio
             if row is not None:
                 conn.execute("UPDATE positions SET quantity=?, avg_cost=?, realized_pnl=? WHERE symbol=?",
-                             (quantity_json(new_qty), str(new_avg), str(money(realized)), symbol))
+                             (quantity_json(new_qty), str(new_avg), _pnl(realized), symbol))
             mark = conn.execute("SELECT price FROM marks WHERE symbol=?", (symbol,)).fetchone()
             new_mark = None if mark is None else (Decimal(mark[0]) / ratio).quantize(Decimal("0.000001"))
             if new_mark is not None:
@@ -659,7 +667,7 @@ class PaperBroker:
                     Decimal("0")
                 conn.execute("INSERT OR REPLACE INTO positions VALUES (?,?,?,?,?)",
                              (new.symbol, canonical_json(new), quantity_json(total), str(avg),
-                              str(money(Decimal(row[2]) + r2))))
+                              _pnl(Decimal(row[2]) + r2)))
                 conn.execute("DELETE FROM positions WHERE symbol=?", (old,))
             mark = conn.execute("SELECT price, as_of FROM marks WHERE symbol=?", (old,)).fetchone()
             if mark is not None:
