@@ -59,6 +59,9 @@ jobs:
         with:
           node-version: "22"
       - name: Install
+        # HOME is isolated per test session (tests/conftest.py), so browsers live at a fixed absolute path.
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
         run: |
           python -m pip install --upgrade pip
           python -m pip install -c requirements.lock -e ".[dev,ui,saas]" playwright==1.66.1
@@ -69,6 +72,7 @@ jobs:
           tests/ui/test_lab_saved_runs.py tests/saas/test_workspace_browser.py --junitxml=var/ci/browser-junit.xml
         env:
           TS__SECRETS__USE_KEYRING: "false"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
       - name: Verify every journey ran (no skips)
         if: ${{ !cancelled() }}
         run: python scripts/ci_annotate.py --strict var/ci/browser-junit.xml
