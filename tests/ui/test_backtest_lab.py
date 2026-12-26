@@ -332,6 +332,80 @@ def test_research_holdout_chart_ends_at_holdout(tmp_path: Path) -> None:
     assert study["curves"]["SPY buy & hold (benchmark)"] == [("2026-01-02", 100.0), ("2026-01-05", 110.0)]
 
 
+def test_whole_share_reduction_to_zero_closes_position() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("none", "RELIANCE.NS", "IN", slippage_bps=0)
+    params = LabParams(symbol="RELIANCE.NS", market="IN", capital=1000.0, position_size_pct=100,
+                       stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([1000.0, 1000.0, 1000.0], [1000.0, 1000.0, 500.0])
+    equity, trades, _, exposed, _ = lab._simulate_single(
+        frame, np.array([1.0, 0.15, 0.15]), params, calc, apply_costs=True,
+    )
+    assert equity[-1] == 1000.0 and exposed == 1
+    assert len(trades) == 1 and trades[0]["qty"] == 1 and trades[0]["exit_price"] == 1000.0
+
+
+def test_resized_round_trip_record_reconciles() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("none", "AAPL", "US", slippage_bps=0)
+    params = LabParams(symbol="AAPL", market="US", capital=1000.0, position_size_pct=100,
+                       stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([100.0, 100.0, 101.0, 200.0, 100.0], [100.0, 101.0, 200.0, 180.0, 100.0])
+    equity, trades, _, _, entries = lab._simulate_single(
+        frame, np.array([1.0, 1.0, 0.15, 0.0, 0.0]), params, calc, apply_costs=True,
+    )
+    assert equity[-1] == pytest.approx(1850.0) and entries["filled"] == 1 and len(trades) == 1
+    trade = trades[0]
+    assert trade["qty"] == 10 and trade["entry_price"] == 100.0 and trade["exit_price"] == 185.0
+    assert trade["gross_pnl"] == 850.0 and trade["net_pnl"] == 850.0 and trade["fees"] == 0.0
+    assert trade["return_pct"] == 85.0
+
+
+def test_small_target_change_resizes_low_cap_position() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("none", "AAPL", "US", slippage_bps=0)
+    params = LabParams(symbol="AAPL", market="US", capital=10_000.0, position_size_pct=10,
+                       stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([100.0] * 4, [100.0, 100.0, 100.0, 200.0])
+    equity, _, _, _, _ = lab._simulate_single(
+        frame, np.array([0.10, 0.10, 0.05, 0.05]), params, calc, apply_costs=True,
+    )
+    # 10 shares trimmed to 5 at the day-3 open, so the close doubling adds 500 rather than 1000.
+    assert equity[-1] == pytest.approx(10_500.0)
+
+
+def test_cost_mode_must_match_ticker_market(client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("A mismatched cost model must be rejected before data or simulation")
+
+    for symbol, cost_mode in (("AAPL", "india_delivery"), ("AAPL", "india_intraday"), ("RELIANCE.NS", "us_zero")):
+        with pytest.raises(LabValidationError, match="matching market"):
+            lab.parse_lab_params({"symbol": symbol, "cost_mode": cost_mode, "offline": "1"})
+        with monkeypatch.context() as patch:
+            patch.setattr(lab, "fetch_daily_bars", forbidden)
+            patch.setattr(lab, "compute_target_weights", forbidden)
+            with pytest.raises(LabValidationError, match="matching market"):
+                run_backtest(LabParams(symbol=symbol, cost_mode=cost_mode, offline=True), counters=None)
+            for endpoint in ("/api/lab/run", "/api/lab/tradegate-policy"):
+                response = client.get(endpoint, params={"symbol": symbol, "cost_mode": cost_mode, "offline": "1"})
+                assert response.status_code == 400 and "matching market" in response.json()["error"]
+            response = client.get("/api/lab/tradegate-policy", params={
+                "symbol": symbol, "cost_mode": cost_mode, "mc_p95_drawdown_pct": "-10", "annual_vol_pct": "20",
+                "position_size_pct": "50",
+            })
+            assert response.status_code == 400 and "matching market" in response.json()["error"]
+
+    assert lab.parse_lab_params({"symbol": "AAPL", "cost_mode": "us_zero", "offline": "1"}).cost_mode == "us_zero"
+    assert lab.parse_lab_params({"symbol": "AAPL", "offline": "1"}).cost_mode == "us_zero"
+    assert lab.parse_lab_params({"symbol": "AAPL", "cost_mode": "none"}).cost_mode == "none"
+    assert lab.parse_lab_params({"symbol": "RELIANCE.NS", "cost_mode": "india_delivery"}).cost_mode == "india_delivery"
+    res = run_backtest(LabParams(symbol="AAPL", cost_mode="us_zero", offline=True), counters=None)
+    assert res["currency"] == "USD" and res["cost_model"]["id"] == "us_zero"
+
+
 @pytest.mark.parametrize("ticker", ["\u017fPY", "\u00df", "\u0131BM"])
 def test_benchmark_symbols_are_validated_before_uppercasing(ticker: str) -> None:
     with pytest.raises(LabValidationError, match="Invalid ticker"):
