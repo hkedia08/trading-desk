@@ -125,6 +125,17 @@ class OrderManager:
             self._log("status_probe_error", cid, error=str(exc))
             return None
 
+    def _broker_reason(self, cid: str) -> str | None:
+        """The broker's stated reason for a rejection/cancellation, when the adapter exposes one."""
+        get_order = getattr(self.broker, "get_order", None)
+        if get_order is None:
+            return None
+        try:
+            reason = getattr(get_order(cid), "reason", None)
+        except BrokerError:
+            return None
+        return reason if isinstance(reason, str) and reason else None
+
     def _adopt_broker_status(self, cid: str, status: OrderStatus, detail: str) -> None:
         """Move a NEW order to what the broker reports, via SUBMITTED when it is (or was) working."""
         if status in (OrderStatus.CANCELLED, OrderStatus.REJECTED):
@@ -377,8 +388,13 @@ class OrderManager:
             current = self.store.require(cid)
             if status is OrderStatus.SUBMITTED and current.filled_quantity > 0:
                 status = OrderStatus.PARTIALLY_FILLED
+            reasons: tuple[str, ...] | None = None
+            if status in (OrderStatus.REJECTED, OrderStatus.CANCELLED) and status is not current.status:
+                broker_reason = self._broker_reason(cid)
+                if broker_reason and broker_reason not in current.reasons:
+                    reasons = (*current.reasons, broker_reason)
             try:
-                if self._transition(cid, status, "broker status sync"):
+                if self._transition(cid, status, "broker status sync", reasons=reasons):
                     transitions.append((cid, record.status, status))
             except InvalidTransitionError as exc:
                 errors.append(f"{cid}: {exc}")

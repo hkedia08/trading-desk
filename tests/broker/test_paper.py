@@ -192,6 +192,67 @@ def test_insufficient_cash_rejected_at_fill(tmp_path):
     assert broker.get_account().cash == Decimal("1000")
 
 
+def _flat_fee_us(tmp_path, cash, *, commission="1", taf="0", **kw):
+    rates = USRates(commission_per_order=Decimal(commission), sec_fee_per_million=Decimal("0"),
+                    finra_taf_per_share=Decimal(taf), finra_taf_max=Decimal("100"))
+    return PaperBroker(tmp_path / "us.sqlite", market=Market.US, initial_cash=Decimal(cash),
+                       cost_model=USCostModel(rates, slippage_bps_default=Decimal("0")),
+                       clock=lambda: datetime(2026, 11, 9, 17, tzinfo=NY), **kw)
+
+
+@pytest.mark.parametrize(("start", "after_sell"), [("1.50", None), ("2.00", "0.00"), ("2.50", "0.50")])
+def test_sell_fees_can_never_drive_cash_negative(tmp_path, start, after_sell):
+    broker = _flat_fee_us(tmp_path, start)
+    broker.submit(Order("b", "etf", SPY, Side.BUY, 1, OrderType.MOO, None,
+                        datetime(2026, 11, 9, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    broker.process_session(datetime(2026, 11, 10, 9, 30, tzinfo=NY), {"SPY": bar("0.50")})
+    cash_after_buy = Decimal(start) - Decimal("1.50")
+    assert broker.get_account().cash == cash_after_buy
+    broker.submit(Order("s", "etf", SPY, Side.SELL, 1, OrderType.MOO, None,
+                        datetime(2026, 11, 10, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    fills = broker.process_session(datetime(2026, 11, 11, 9, 30, tzinfo=NY), {"SPY": bar("0.50")})
+    account = broker.get_account()
+    if after_sell is None:  # 0 + 0.50 proceeds - 1.00 fee would be -0.50
+        assert fills == []
+        record = broker.get_order("s")
+        assert record.status is OrderStatus.REJECTED
+        assert "insufficient cash to cover sell fees" in (record.reason or "")
+        assert account.cash == cash_after_buy
+        assert [(p.instrument.symbol, p.quantity) for p in account.positions] == [("SPY", 1)]
+        assert [f.client_order_id for f in broker.get_fills(datetime(2026, 11, 11, tzinfo=NY))] == []
+    else:
+        assert [(f.quantity, f.price, f.fees) for f in fills] == [(1, Decimal("0.50"), Decimal("1.00"))]
+        assert broker.get_order_status("s") is OrderStatus.FILLED
+        assert account.cash == Decimal(after_sell) and account.positions == ()
+
+
+def test_later_partial_sell_that_cannot_cover_its_fees_is_cancelled(tmp_path):
+    qqq = Instrument("QQQ", Market.US, "NASDAQ", "USD")
+    broker = _flat_fee_us(tmp_path, "1.00", commission="0", taf="1", max_participation=Decimal("0.5"))
+    broker.submit(Order("b", "etf", SPY, Side.BUY, 2, OrderType.MOO, None,
+                        datetime(2026, 11, 9, 16, 5, tzinfo=NY), TradingMode.PAPER))
+    broker.process_session(datetime(2026, 11, 10, 9, 30, tzinfo=NY), {"SPY": bar("0.50")})
+    assert broker.get_account().cash == Decimal("0")
+    after = datetime(2026, 11, 10, 16, 5, tzinfo=NY)
+    broker.submit(Order("s", "etf", SPY, Side.SELL, 2, OrderType.MOO, None, after, TradingMode.PAPER))
+    broker.submit(Order("q", "etf", qqq, Side.BUY, 1, OrderType.MOO, None, after, TradingMode.PAPER))
+    # Session A: sell 1 @ 2.00 less $1 TAF funds the QQQ buy; cash back to 0.
+    first = broker.process_session(datetime(2026, 11, 11, 9, 30, tzinfo=NY),
+                                   {"SPY": bar("2.00", volume=2), "QQQ": bar("1.00", volume=2)})
+    assert [(f.client_order_id, f.quantity) for f in first] == [("s", 1), ("q", 1)]
+    assert broker.get_order_status("s") is OrderStatus.PARTIALLY_FILLED
+    assert broker.get_account().cash == Decimal("0")
+    # Session B: the remaining 1 @ 0.50 would owe $1 TAF on $0.50 proceeds with no cash.
+    second = broker.process_session(datetime(2026, 11, 12, 9, 30, tzinfo=NY), {"SPY": bar("0.50", volume=2)})
+    assert second == []
+    record = broker.get_order("s")
+    assert record.status is OrderStatus.CANCELLED and record.filled_quantity == 1
+    assert "insufficient cash to cover sell fees" in (record.reason or "")
+    account = broker.get_account()
+    assert account.cash == Decimal("0")
+    assert sorted((p.instrument.symbol, p.quantity) for p in account.positions) == [("QQQ", 1), ("SPY", 1)]
+
+
 def test_sells_processed_first_and_dp_once_per_symbol_day(tmp_path):
     broker = india(tmp_path)
     broker.submit(mk("b", NB, Side.BUY, 100))

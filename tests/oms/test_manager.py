@@ -587,3 +587,37 @@ def test_rereconciling_an_older_session_keeps_its_statement_and_snapshots(env):
     assert (json_path.read_text(encoding="utf-8"), md_path.read_text(encoding="utf-8")) == statement_before
     report = step_report(ctx)
     assert recorded == [] and "snapshot" in report  # ... which must not become Monday's equity/positions
+
+
+@pytest.mark.parametrize(("start", "funded"), [("1.50", False), ("2.50", True)])
+def test_sell_rejected_for_fees_stays_consistent_in_oms_and_reconciles(env, start, funded):
+    from trading_system.broker.costs import USCostModel, USRates
+
+    ny = timezone(timedelta(hours=-5))
+    spy = Instrument("SPY", Market.US, "NYSE Arca", "USD")
+    rates = USRates(commission_per_order=Decimal("1"), sec_fee_per_million=Decimal("0"),
+                    finra_taf_per_share=Decimal("0"))
+    paper = PaperBroker(env["tmp"] / "us.sqlite", market=Market.US, initial_cash=Decimal(start),
+                        cost_model=USCostModel(rates, slippage_bps_default=Decimal("0")), clock=env["clock"])
+    oms = env["manager"](broker=paper)
+    oms.initialize_ledger()
+    prices = {"SPY": Decimal("0.50")}
+    oms.submit(Order("b", "etf", spy, Side.BUY, 1, OrderType.MOO, None,
+                     datetime(2026, 11, 9, 16, 5, tzinfo=ny), TradingMode.PAPER), prices)
+    paper.process_session(datetime(2026, 11, 10, 9, 30, tzinfo=ny), {"SPY": PriceBar(Decimal("0.50"))})
+    oms.sync()
+    oms.submit(Order("s", "etf", spy, Side.SELL, 1, OrderType.MOO, None,
+                     datetime(2026, 11, 10, 16, 5, tzinfo=ny), TradingMode.PAPER), prices)
+    paper.process_session(datetime(2026, 11, 11, 9, 30, tzinfo=ny), {"SPY": PriceBar(Decimal("0.50"))})
+    result = oms.sync()
+    record = env["store"].require("s")
+    if funded:
+        assert record.status is OrderStatus.FILLED and [f.client_order_id for f in result.new_fills] == ["s"]
+        assert env["store"].ledger_cash() == Decimal("0.50") and env["store"].ledger_positions() == []
+    else:  # 0 + 0.50 - 1.00 fee would leave -0.50 cash: no phantom fill anywhere
+        assert record.status is OrderStatus.REJECTED and result.new_fills == ()
+        assert any("insufficient cash to cover sell fees" in r for r in record.reasons)
+        assert [f.fill.client_order_id for f in env["store"].fills()] == ["b"]
+        assert env["store"].ledger_cash() == Decimal("0")
+        assert [(p.instrument.symbol, p.quantity) for p in env["store"].ledger_positions()] == [("SPY", 1)]
+    assert oms.reconcile().ok

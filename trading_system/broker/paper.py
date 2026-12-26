@@ -458,9 +458,15 @@ class PaperBroker:
                                              first_sell_today=first_sell,
                                              first_fill_of_order=record.filled_quantity == 0)
                 notional = Decimal(qty) * price
+                reason = None
                 if order.side is Side.BUY and notional + costs.total > cash:
-                    status = OrderStatus.REJECTED if record.filled_quantity == 0 else OrderStatus.CANCELLED
                     reason = f"insufficient cash: need {money(notional + costs.total)}, have {money(cash)}"
+                elif order.side is Side.SELL and cash + notional < costs.total:
+                    # Cash-only account: a sale whose fees exceed cash plus proceeds would go negative.
+                    reason = (f"insufficient cash to cover sell fees: fees {money(costs.total)}, "
+                              f"have {money(cash + notional)} incl. proceeds")
+                if reason is not None:
+                    status = OrderStatus.REJECTED if record.filled_quantity == 0 else OrderStatus.CANCELLED
                     self._set_status(conn, order.client_order_id, status, reason)
                     events.append(("paper_reject_at_fill", order.client_order_id,
                                    {"status": status.value, "reason": reason}))
