@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from trading_system.ui import LOOPBACK_HOST, server
 from trading_system.ui.app import NAV, create_app
 from trading_system.ui.config import UiConfig
 from trading_system.ui.demo_seed import seed_demo_state
+from trading_system.ui.healthcheck import probe_host
 
 FIXED_NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 ALL_ROUTES = [path for _, path, _, _ in NAV] + ["/healthz"]
@@ -95,6 +96,39 @@ def test_seed_demo_state_refuses_var_paper(tmp_path: Path) -> None:
         seed_demo_state(tmp_path / "var" / "paper", now=FIXED_NOW)
     with pytest.raises(ValueError, match="var/paper"):
         seed_demo_state(tmp_path / "var" / "paper" / "nested", now=FIXED_NOW)
+
+
+def test_demo_calendar_ignores_paper_calendar_overlay(tmp_path: Path) -> None:
+    from trading_system.core.models import Market
+    from trading_system.data.calendar_sync import NYSE, CalendarStore
+    from trading_system.ui.production import Production
+
+    start = datetime(2026, 12, 8, 14, 0, tzinfo=UTC)
+    closure = date(2026, 12, 9)
+
+    def us_sessions(root: Path) -> list[date]:
+        cfg, _ = _demo_config(root, now=start)
+        cal = Production(cfg, clock=lambda: start).load_calendar()
+        return [d for d in (date(2026, 12, 7) + timedelta(days=i) for i in range(5))
+                if cal.is_trading_day(Market.US, d)]
+
+    baseline = us_sessions(tmp_path / "clean")
+    assert closure in baseline
+
+    overlaid = tmp_path / "overlaid"
+    paper_state = load_settings("paper", environ={"TS_HOME": str(overlaid)}, validate_secrets=False).paths.state_dir
+    CalendarStore(paper_state).save(NYSE, {"extra_closures": {closure.isoformat(): {"description": "paper-only"}}},
+                                    now=start)
+    assert us_sessions(overlaid) == baseline
+
+
+def test_demo_lab_initial_run_ends_at_the_fixed_snapshot_not_the_wall_clock(tmp_path: Path) -> None:
+    cfg, _ = _demo_config(tmp_path)
+    app = create_app(cfg, clock=lambda: FIXED_NOW)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        initial = client.get("/api/lab").json()["initial"]
+    # FIXED_NOW is Saturday 2026-11-28 (IST), so the synthetic series ends on Friday 2026-11-27.
+    assert str(initial["end_date"]).startswith("2026-11-27")
 
 
 def test_all_demo_routes_render_rich_charts_and_stay_read_only(tmp_path: Path) -> None:
@@ -230,6 +264,14 @@ def test_ui_stays_loopback_only_while_demo_public_supports_custom_hosts(
         assert c.get("/healthz", headers={"host": "trading-desk.onrender.com"}).status_code == 200
         assert c.get("/healthz", headers={"host": "evil.example"}).status_code == 400
         assert c.post("/").status_code == 405
+        # Container HEALTHCHECK probes loopback with an allowed Host: healthy even with pinned TS_ALLOWED_HOSTS.
+        pinned = {"TS_ALLOWED_HOSTS": "trading-desk.onrender.com,localhost"}
+        assert c.get("/healthz", headers={"host": probe_host(pinned)}).status_code == 200
+        assert c.get("/healthz", headers={"host": "127.0.0.1"}).status_code == 400
+    assert probe_host({}) == "127.0.0.1" and probe_host({"TS_ALLOWED_HOSTS": "*"}) == "127.0.0.1"
+    assert probe_host({"TS_ALLOWED_HOSTS": " *.example.com , "}) == "healthcheck.example.com"
+    dockerfile = (Path(__file__).resolve().parents[2] / "deploy" / "demo" / "Dockerfile").read_text(encoding="utf-8")
+    assert '"-m", "trading_system.ui.healthcheck"' in dockerfile.split("HEALTHCHECK", 1)[1]
 
     # 4. `demo` refuses var/paper with exit code 3
     out = io.StringIO()

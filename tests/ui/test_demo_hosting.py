@@ -6,6 +6,8 @@ import importlib
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -179,6 +181,11 @@ def test_export_static_demo_renders_all_pages_with_subpath_safe_relative_links(t
     assert 'src="./static/holdings.js"' in root_html
     assert 'href="./paper/index.html"' in root_html
     assert "vendor/echarts.min.js" not in root_html and 'src="./static/app.js"' not in root_html
+    # The holdings research hand-off opens the Lab through this in-bundle link, never a site-root /lab.
+    assert 'href="./lab/index.html" id="holdings-lab-link"' in root_html
+    assert (out_dir / "lab" / "index.html").is_file()
+    holdings_js = (out_dir / "static" / "holdings.js").read_text(encoding="utf-8")
+    assert 'el("lab-link")' in holdings_js and '"/lab#' not in holdings_js
 
     sub_html = (out_dir / "positions" / "index.html").read_text(encoding="utf-8")
     assert 'href="../static/app.css"' in sub_html
@@ -194,3 +201,14 @@ def test_export_static_demo_refuses_var_paper(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="var/paper"):
         exporter.export_static_demo(tmp_path / "var" / "paper", now=FIXED_NOW)
     assert exporter.main(["--out", str(tmp_path / "var" / "paper" / "sub")]) == 1
+
+
+def test_shell_scripts_are_committed_executable() -> None:
+    git = shutil.which("git")
+    if git is None or not (ROOT / ".git").exists():
+        pytest.skip("git checkout unavailable")
+    listing = subprocess.run([git, "ls-files", "-s", "--", "*.sh"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.splitlines()
+    modes = {line.split("\t", 1)[1]: line.split()[0] for line in listing}
+    assert {"deploy/linux/backup.sh", "deploy/systemd/install.sh", "scripts/install.sh"} <= modes.keys()
+    assert {path: mode for path, mode in modes.items() if mode != "100755"} == {}

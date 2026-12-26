@@ -151,7 +151,11 @@
   });
   el("ticker").onchange = function () { el("research").disabled = !el("ticker").value; };
   el("research").onclick = function () {
-    if (snapshot && el("ticker").value) window.open("/lab#research=" + encodeURIComponent(el("ticker").value), "_blank", "noopener,noreferrer");
+    if (!snapshot || !el("ticker").value) return;
+    // Resolve via the page's own Lab link so a static export under a subpath stays inside its bundle.
+    var lab = new URL(el("lab-link") ? el("lab-link").getAttribute("href") : "/lab", window.location.href);
+    lab.hash = "research=" + encodeURIComponent(el("ticker").value);
+    window.open(lab.href, "_blank", "noopener,noreferrer");
   };
   el("export").addEventListener("click", function () {
     if (!snapshot) return;

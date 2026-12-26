@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS positions (
     currency TEXT,
     PRIMARY KEY (market, as_of, symbol)
 );
+CREATE TABLE IF NOT EXISTS position_snapshots (
+    market TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    PRIMARY KEY (market, as_of)
+);
 """
 
 
@@ -475,6 +480,9 @@ class StateStore:
     def record_positions(self, market: str, as_of: date, rows: Iterable[dict[str, Any]]) -> None:
         with self._tx() as conn:
             conn.execute("DELETE FROM positions WHERE market = ? AND as_of = ?", (market, as_of.isoformat()))
+            # Marks the day as snapshotted even when flat, so a closed-out book is not shadowed by older rows.
+            conn.execute("INSERT OR IGNORE INTO position_snapshots(market, as_of) VALUES (?,?)",
+                         (market, as_of.isoformat()))
             for r in rows:
                 conn.execute(
                     "INSERT INTO positions(market, as_of, symbol, quantity, avg_cost, last_price, market_value, "
@@ -486,7 +494,13 @@ class StateStore:
 
     def latest_positions(self, market: str) -> tuple[date | None, list[dict[str, Any]]]:
         with self._connect() as conn:
-            row = conn.execute("SELECT MAX(as_of) AS d FROM positions WHERE market = ?", (market,)).fetchone()
+            try:
+                row = conn.execute(
+                    "SELECT MAX(d) AS d FROM (SELECT MAX(as_of) AS d FROM positions WHERE market = ? "
+                    "UNION ALL SELECT MAX(as_of) FROM position_snapshots WHERE market = ?)",
+                    (market, market)).fetchone()
+            except sqlite3.OperationalError:  # read-only database predating position_snapshots
+                row = conn.execute("SELECT MAX(as_of) AS d FROM positions WHERE market = ?", (market,)).fetchone()
             if not row or not row["d"]:
                 return None, []
             rows = conn.execute("SELECT * FROM positions WHERE market = ? AND as_of = ? ORDER BY symbol",
