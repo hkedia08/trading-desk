@@ -639,8 +639,12 @@ class LabCostCalculator:
             currency=self.currency,
         )
 
-    def trade_cost(self, side: Side, qty: float, raw_price: float) -> tuple[float, dict[str, float]]:
-        """Return ``(execution_price, itemized_fees_including_slippage)``."""
+    def trade_cost(self, side: Side, qty: float, raw_price: float, *,
+                   first_sell_today: bool = True) -> tuple[float, dict[str, float]]:
+        """Return ``(execution_price, itemized_fees_including_slippage)``.
+
+        ``first_sell_today`` is False for a later sell of the same scrip in one session (no second DP charge).
+        """
         if qty <= 0 or raw_price <= 0:
             return raw_price, {}
         if self.cost_mode == "none":
@@ -656,7 +660,7 @@ class LabCostCalculator:
                 side,
                 Decimal(str(round(qty, 6))),
                 Decimal(str(round(exec_price, 4))),
-                first_sell_today=True,
+                first_sell_today=first_sell_today,
             )
             items = {k: float(v) for k, v in bd.items.items()}
             items["slippage"] = round(slippage_cost, 2)
@@ -982,6 +986,7 @@ def _simulate_single(
     # with total quantity, average entry/exit fill prices and P&L that reconcile across partial resizes.
     trip_bought_qty = trip_bought_value = trip_sold_qty = trip_sold_value = trip_fees = 0.0
     pending_target = 0.0
+    dp_charged_bar = -1
     exposed_days = 0
     entries = {"attempted": 0, "filled": 0, "unaffordable": 0, "rounded_to_zero": 0}
     effective_costs = apply_costs and calc.cost_mode != "none"
@@ -1005,10 +1010,11 @@ def _simulate_single(
         # Floor, never round up, so a fill can never cost more than its allocation.
         return math.floor(raw * 10_000 + 1e-6) / 10_000
 
-    def _fill(side: Side, shares: float, px: float) -> tuple[float, float, Mapping[str, float]]:
+    def _fill(side: Side, shares: float, px: float, *, first_sell_today: bool = True,
+              ) -> tuple[float, float, Mapping[str, float]]:
         if not effective_costs:
             return px, 0.0, {}
-        fill_px, items = calc.trade_cost(side, shares, px)
+        fill_px, items = calc.trade_cost(side, shares, px, first_sell_today=first_sell_today)
         return fill_px, sum(v for k, v in items.items() if k != "slippage"), items
 
     def _buy(shares: float, fill_px: float, statutory: float, items: Mapping[str, float]) -> None:
@@ -1021,9 +1027,12 @@ def _simulate_single(
         trip_bought_value += shares * fill_px
         trip_fees += statutory
 
-    def _sell(shares: float, px: float) -> None:
-        nonlocal cash, qty, trip_sold_qty, trip_sold_value, trip_fees
-        fill_px, statutory, items = _fill(Side.SELL, shares, px)
+    def _sell(i: int, shares: float, px: float) -> None:
+        nonlocal cash, qty, trip_sold_qty, trip_sold_value, trip_fees, dp_charged_bar
+        # The depository (DP) charge applies once per scrip per session, however many sell legs fill that day.
+        fill_px, statutory, items = _fill(Side.SELL, shares, px, first_sell_today=dp_charged_bar != i)
+        if items.get("dp_charge", 0.0) > 0:
+            dp_charged_bar = i
         _add_fees(items)
         cash += shares * fill_px - statutory
         qty -= shares
@@ -1034,7 +1043,7 @@ def _simulate_single(
     def _close_position(i: int, px: float, reason: str) -> None:
         nonlocal qty, entry_price, held_w, trip_bought_qty, trip_bought_value, trip_sold_qty, trip_sold_value
         nonlocal trip_fees
-        _sell(qty, px)
+        _sell(i, qty, px)
         gross = trip_sold_value - trip_bought_value
         trades.append(
             {
@@ -1086,7 +1095,7 @@ def _simulate_single(
                     _close_position(i, op, "signal")
                 else:
                     if target_qty < qty:
-                        _sell(qty - target_qty, op)
+                        _sell(i, qty - target_qty, op)
                     held_w = pending_target
             else:
                 add_qty = _floor_qty(equity_open * pending_target * buffer_mult / op) - qty
@@ -1517,7 +1526,7 @@ def run_backtest(
         "benchmark_instrument": benchmark_instrument,
         "data_badge": series.badge,
         "data_note": series.note,
-        "engine_version": "lab-v3.4",
+        "engine_version": "lab-v3.5",
         "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
         "benchmark_fingerprint": (
             hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()

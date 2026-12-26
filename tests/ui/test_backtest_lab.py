@@ -406,6 +406,29 @@ def test_cost_mode_must_match_ticker_market(client: Any, monkeypatch: pytest.Mon
     assert res["currency"] == "USD" and res["cost_model"]["id"] == "us_zero"
 
 
+def test_india_dp_charged_once_per_sell_day() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("india_delivery", "RELIANCE.NS", "IN", slippage_bps=0)
+    # Day 3: the 100% -> 50% trim fills at the open, then the low breaks the 5% stop in the same session.
+    params = LabParams(symbol="RELIANCE.NS", market="IN", cost_mode="india_delivery", capital=100_000.0,
+                       position_size_pct=100, stop_loss_pct=5, take_profit_pct=0)
+    frame = _bars([100.0] * 3, [100.0, 100.0, 96.0], lows=[100.0, 100.0, 90.0])
+    _, trades, fees, _, _ = lab._simulate_single(frame, np.array([1.0, 0.5, 0.5]), params, calc, apply_costs=True)
+    assert len(trades) == 1 and trades[0]["exit_date"] == str(frame.index[2].date())
+    assert fees["dp_charge"] == pytest.approx(13.0)
+
+    # Trim on day 3 and exit on day 4: separate sessions, so DP is charged on each.
+    params = LabParams(symbol="RELIANCE.NS", market="IN", cost_mode="india_delivery", capital=100_000.0,
+                       position_size_pct=100, stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([100.0] * 4, [100.0] * 4)
+    _, trades, fees, _, _ = lab._simulate_single(
+        frame, np.array([1.0, 0.5, 0.0, 0.0]), params, calc, apply_costs=True,
+    )
+    assert len(trades) == 1
+    assert fees["dp_charge"] == pytest.approx(26.0)
+
+
 @pytest.mark.parametrize("ticker", ["\u017fPY", "\u00df", "\u0131BM"])
 def test_benchmark_symbols_are_validated_before_uppercasing(ticker: str) -> None:
     with pytest.raises(LabValidationError, match="Invalid ticker"):
