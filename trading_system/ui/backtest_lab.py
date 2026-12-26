@@ -1178,10 +1178,12 @@ def _compute_metrics(
     avg_hold = float(np.mean([t["hold_days"] for t in trades])) if trades else 0.0
     exposure_pct = (exposed_days / max(n, 1)) * 100.0
 
-    total_cost_drag = gross_end - net_end
     statutory_fees = sum(v for k, v in fee_totals.items() if k != "slippage")
     slippage_est = fee_totals.get("slippage", 0.0)
-    direct_costs = round(statutory_fees + slippage_est, 2)
+    # Derive displayed totals from displayed (cent-rounded) components so the cost identities reconcile exactly;
+    # rounding the unrounded difference instead can drift a cent from the difference of the rounded figures.
+    cost_drag_amount = round(round(gross_end, 2) - round(net_end, 2), 2)
+    direct_costs = round(round(statutory_fees, 2) + round(slippage_est, 2), 2)
     cost_drag_pct = (gross_ret - net_ret) * 100.0
 
     return {
@@ -1191,11 +1193,11 @@ def _compute_metrics(
         "net_return_pct": round(net_ret * 100.0, 2),
         "gross_return_pct": round(gross_ret * 100.0, 2),
         "cost_drag_pct": round(cost_drag_pct, 2),
-        "cost_drag_amount": round(total_cost_drag, 2),
+        "cost_drag_amount": cost_drag_amount,
         "statutory_fees_total": round(statutory_fees, 2),
         "slippage_total": round(slippage_est, 2),
         "direct_costs_total": direct_costs,
-        "path_effect_amount": round(round(total_cost_drag, 2) - direct_costs, 2),
+        "path_effect_amount": round(cost_drag_amount - direct_costs, 2),
         "cagr_pct": round(cagr * 100.0, 2),
         "benchmark_return_pct": round(bench_ret * 100.0, 2) if bench_ret is not None else None,
         "excess_return_pct": round(excess_ret * 100.0, 2) if excess_ret is not None else None,

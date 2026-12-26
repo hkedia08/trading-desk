@@ -139,6 +139,24 @@ def test_cost_effect_is_signed_and_reconciles_separate_paths(gross_end: float) -
     assert metrics["path_effect_amount"] == gross_end - 1_000_000.0 - 23_171.0
 
 
+def test_displayed_cost_totals_reconcile_after_cent_rounding() -> None:
+    import numpy as np
+
+    # Unrounded drag 20_461.998 rounds to 20_462.00, but the displayed equities differ by 20_461.99.
+    metrics = lab._compute_metrics(
+        np.array([1_000_000.0, 1_000_000.006]), np.array([1_000_000.0, 1_020_462.004]),
+        None, [], {"stt": 100.004, "slippage": 50.004}, 0, 1_000_000.0, {"p95_drawdown_pct": 0.0},
+    )
+    assert metrics["final_equity_gross"] - metrics["final_equity_net"] == pytest.approx(20_461.99, abs=1e-6)
+    assert metrics["cost_drag_amount"] == pytest.approx(20_461.99, abs=1e-6)
+    assert metrics["direct_costs_total"] == pytest.approx(
+        metrics["statutory_fees_total"] + metrics["slippage_total"], abs=1e-6,
+    )
+    assert metrics["cost_drag_amount"] == pytest.approx(
+        metrics["direct_costs_total"] + metrics["path_effect_amount"], abs=1e-6,
+    )
+
+
 def test_rejected_unaffordable_buy_does_not_accrue_costs() -> None:
     import numpy as np
     import pandas as pd
