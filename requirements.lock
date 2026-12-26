@@ -59,6 +59,7 @@ pydantic_core==2.41.5
 Pygments==2.19.2
 pytest==9.2.0
 pytest-cov==7.1.0
+pytest-timeout==2.4.0
 python-dateutil==2.9.0.post0
 python-discovery==1.9.1
 pywin32-ctypes==0.2.3

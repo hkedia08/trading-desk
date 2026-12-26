@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+
+
+def pytest_runtest_logstart(nodeid: str, location: tuple[str, int | None, str]) -> None:
+    """CI only: record the running test so a hang that kills the job can still be attributed."""
+    progress = os.environ.get("TS_CI_PROGRESS_FILE")
+    if progress:
+        Path(progress).write_text(nodeid, encoding="utf-8")
 
 
 @pytest.fixture(autouse=True, scope="session")
