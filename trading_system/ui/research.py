@@ -393,11 +393,15 @@ class Research:
         holdout = windows.get("holdout", [])
         holdout.sort(key=lambda r: -(r["cagr"] if r["cagr"] is not None else -9.0))
         start = holdout[0]["start"] if holdout else ""
+        end = max((r["end"] for r in holdout if r["end"]), default="")
         names = {r["name"]: r["label"] for r in holdout}
         keep = [c for c in ("SPY", "C1", "C2", "E1", "S4", "M1") if c in cols]
         for c in keep:
             i = cols.index(c)
-            pts: list[tuple[str, float]] = [(d, v) for d, vals in data if (v := vals[i]) is not None and d >= start]
+            pts: list[tuple[str, float]] = [
+                (d, v) for d, vals in data
+                if (v := vals[i]) is not None and d >= start and (not end or d <= end)
+            ]
             if pts:
                 curves[names.get(c, c) if c != "SPY" else "SPY buy & hold (benchmark)"] = rebase(downsample(pts))
         readme = read_text(folder / "README.md", issues=issues, limit=200_000) or ""

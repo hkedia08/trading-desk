@@ -181,6 +181,157 @@ def test_wilder_rsi_one_sided_and_flat_prices(direction: int, expected: float) -
     assert list(rsi.iloc[14:]) == [expected] * 26
 
 
+def _bars(opens: list[float], closes: list[float], highs: list[float] | None = None,
+          lows: list[float] | None = None) -> Any:
+    import pandas as pd
+
+    return pd.DataFrame(
+        {
+            "open": opens,
+            "high": highs or [max(o, c) for o, c in zip(opens, closes, strict=True)],
+            "low": lows or [min(o, c) for o, c in zip(opens, closes, strict=True)],
+            "close": closes,
+            "volume": [1_000.0] * len(closes),
+        },
+        index=pd.date_range("2026-01-05", periods=len(closes), freq="B"),
+    )
+
+
+def test_vol_target_reduction_rebalances_next_open() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("none", "AAPL", "US", slippage_bps=0)
+    params = LabParams(symbol="AAPL", market="US", capital=1000.0, position_size_pct=100,
+                       stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([100.0, 100.0, 101.0, 200.0], [100.0, 101.0, 200.0, 180.0])
+    equity, trades, _, _, entries = lab._simulate_single(
+        frame, np.array([1.0, 1.0, 0.15, 0.15]), params, calc, apply_costs=True,
+    )
+    assert equity[-1] == pytest.approx(1970.0)
+    assert entries["filled"] == 1 and not trades
+
+    closes = [100.0] * 10 + [101.0, 150.0] + [165.0] * 18
+    opens = closes.copy()
+    opens[11], opens[12] = 100.0, 150.0
+    frame = _bars(opens, closes)
+    params = LabParams(symbol="AAPL", market="US", strategy="vol_target_trend", fast_window=3, slow_window=10,
+                       capital=10_000.0, position_size_pct=100, stop_loss_pct=0, take_profit_pct=0)
+    weights, _ = lab.compute_target_weights(frame, params)
+    assert weights[10] == 1.0 and weights[11] == pytest.approx(0.15)
+    equity, _, _, _, _ = lab._simulate_single(frame, weights, params, calc, apply_costs=True)
+    assert equity[12] == pytest.approx(15_225.0)
+    assert (equity[-1] / 10_000.0 - 1) * 100 == pytest.approx(52.25)
+
+
+def test_opening_take_profit_gap_beats_intrabar_stop() -> None:
+    closes = [100.0] * 27 + [101.0, 101.0, 100.0]
+    opens = closes.copy()
+    opens[28], opens[29] = 100.0, 120.0
+    highs = [max(o, c) for o, c in zip(opens, closes, strict=True)]
+    lows = [min(o, c) for o, c in zip(opens, closes, strict=True)]
+    highs[29], lows[29] = 120.0, 80.0
+    frame = _bars(opens, closes, highs, lows)
+    params = LabParams(symbol="AAPL", market="US", strategy="dual_ema", fast_window=3, slow_window=10,
+                       capital=10_000.0, position_size_pct=100, stop_loss_pct=10, take_profit_pct=10)
+    weights, _ = lab.compute_target_weights(frame, params)
+    calc = LabCostCalculator("none", "AAPL", "US", slippage_bps=0)
+    _, trades, _, _, _ = lab._simulate_single(frame, weights, params, calc, apply_costs=True)
+    assert trades[-1]["reason"] == "take_profit" and trades[-1]["exit_price"] == 120.0
+
+
+def test_fractional_entry_floors_to_affordable_qty() -> None:
+    closes = [100.0] * 28 + [101.0, 111.10]
+    opens = closes.copy()
+    opens[29] = 101.0
+    frame = _bars(opens, closes)
+    params = LabParams(symbol="AAPL", market="US", strategy="dual_ema", fast_window=3, slow_window=10,
+                       capital=1000.0, position_size_pct=100, stop_loss_pct=0, take_profit_pct=0)
+    weights, _ = lab.compute_target_weights(frame, params)
+    calc = LabCostCalculator("us_zero", "AAPL", "US", slippage_bps=0)
+    gross, _, _, _, entries = lab._simulate_single(frame, weights, params, calc, apply_costs=False)
+    assert entries["filled"] == 1 and entries["unaffordable"] == 0
+    assert gross[-1] == pytest.approx(1000.0 + 9.9009 * 10.1, abs=1e-6)
+    net, _, _, _, _ = lab._simulate_single(frame, weights, params, calc, apply_costs=True)
+    assert gross[-1] >= net[-1] > 1000.0
+
+    frictionless = LabCostCalculator("none", "AAPL", "US", slippage_bps=0)
+    a, *_ = lab._simulate_single(frame, weights, params, frictionless, apply_costs=True)
+    b, *_ = lab._simulate_single(frame, weights, params, frictionless, apply_costs=False)
+    assert list(a) == list(b)
+
+
+def test_mtf_weights_are_causal_on_append() -> None:
+    import numpy as np
+
+    full = lab.generate_offline_series("SPY", "2y")
+    params = LabParams(symbol="SPY", market="US", strategy="mtf_regime_momentum")
+    full_weights, _ = lab.compute_target_weights(full, params)
+    for k in (180, 300):
+        prefix_weights, _ = lab.compute_target_weights(full.iloc[:k], params)
+        np.testing.assert_array_equal(prefix_weights, full_weights[:k])
+
+
+def test_wilder_rsi_seeds_with_simple_average() -> None:
+    import pandas as pd
+
+    close = pd.Series([100.0, 101.0, 100.0, 99.0, 98.0, 97.0, 97.5])
+    assert lab._wilder_rsi(close, 5).iloc[5] == pytest.approx(20.0)
+    params = LabParams(symbol="AAPL", market="US", strategy="rsi_reversion", rsi_period=5,
+                       rsi_oversold=32, position_size_pct=100)
+    weights, _ = lab.compute_target_weights(_bars(list(close), list(close)), params)
+    assert weights[5] == 1.0
+
+
+def test_too_short_single_run_is_rejected(client: Any) -> None:
+    with pytest.raises(LabValidationError, match="302 sessions"):
+        run_backtest(LabParams(symbol="AAPL", strategy="dual_ema", range_key="1y", slow_window=300, offline=True),
+                     counters=None)
+    response = client.get("/api/lab/run", params={
+        "symbol": "AAPL", "strategy": "dual_ema", "range": "1y", "slow_window": "300", "offline": "1",
+    })
+    assert response.status_code == 400
+    assert "302 sessions" in response.json()["error"]
+
+
+def test_incomplete_benchmark_never_backfills(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = lab.generate_offline_series("AAPL", "1y")
+    data.attrs["instrument"] = {"symbol": "AAPL", "currency": "USD", "exchange": "NMS"}
+    bench = data.iloc[1:].copy()
+    bench.attrs["instrument"] = {"symbol": "SPY", "currency": "USD", "exchange": "PCX"}
+
+    def fetch(symbol: str, *_args: Any, **_kwargs: Any) -> lab.SeriesResult:
+        return lab.SeriesResult(symbol, data if symbol == "AAPL" else bench, "live_yahoo", "Live Market Data")
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", fetch)
+    res = run_backtest(LabParams(symbol="AAPL", strategy="dual_ema", benchmark="SPY", range_key="1y"), counters=None)
+    assert res["benchmark_missing_dates"] == [data.index[0].strftime("%Y-%m-%d")]
+    assert res["benchmark_covers_sessions"] is False
+    assert res["metrics"]["benchmark_return_pct"] is None and res["metrics"]["excess_return_pct"] is None
+    assert not any("SPY" in s["name"] for s in res["charts"]["lab-equity"]["series"])
+
+
+def test_research_holdout_chart_ends_at_holdout(tmp_path: Path) -> None:
+    import csv
+    import gzip
+
+    from trading_system.ui import readonly
+    from trading_system.ui.research import Research
+
+    folder = tmp_path / "us-strategy-research"
+    folder.mkdir()
+    fields = ["window", "variant", "description", "family", "cagr", "total_return", "volatility", "sharpe",
+              "max_drawdown", "information_ratio", "dsr", "start", "end"]
+    with (folder / "results.csv").open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields)
+        writer.writeheader()
+        writer.writerow({"window": "holdout", "variant": "SPY", "description": "buy & hold", "family": "benchmark",
+                         "cagr": "0.1", "total_return": "0.1", "start": "2026-01-02", "end": "2026-01-05"})
+    with gzip.open(folder / "daily_equity.csv.gz", "wt", encoding="utf-8", newline="") as fh:
+        fh.write("date,SPY\n2026-01-01,90\n2026-01-02,100\n2026-01-05,110\n2026-01-06,55\n")
+    study = Research(tmp_path)._us_research(folder, readonly.Issues())
+    assert study["curves"]["SPY buy & hold (benchmark)"] == [("2026-01-02", 100.0), ("2026-01-05", 110.0)]
+
+
 @pytest.mark.parametrize("ticker", ["\u017fPY", "\u00df", "\u0131BM"])
 def test_benchmark_symbols_are_validated_before_uppercasing(ticker: str) -> None:
     with pytest.raises(LabValidationError, match="Invalid ticker"):
