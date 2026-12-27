@@ -578,6 +578,7 @@ def test_mixed_engine_basis_rows_are_symmetric(page: Any, legacy_first: bool) ->
 @pytest.mark.parametrize("field,value,reason", [
     ("engine_version", "", "engine version not recorded"),
     ("engine_version", "   ", "engine version not recorded"),
+    ("engine_version", "lab-v9.9", "engine version lab-v9.9 not recognized"),
     ("data_fingerprint", "", "price data SHA-256 not recorded or invalid"),
     ("data_fingerprint", "abc123", "price data SHA-256 not recorded or invalid"),
     ("benchmark_fingerprint", "", "benchmark SPY SHA-256 not recorded or invalid"),

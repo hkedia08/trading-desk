@@ -42,7 +42,7 @@ from trading_system.broker.costs import (
     USRates,
 )
 from trading_system.core.models import Instrument, Market, Side
-from trading_system.ui.release import ENGINE_VERSION, release_info
+from trading_system.ui.release import ENGINE_VERSION, KNOWN_ENGINE_VERSIONS, release_info
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9^.\-]{1,20}$")
 YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
@@ -1622,5 +1622,6 @@ def lab_catalog() -> dict[str, Any]:
         "ranges": list(VALID_RANGES),
         "tradegate_url": TRADEGATE_URL,
         "engine_version": ENGINE_VERSION,
+        "known_engine_versions": list(KNOWN_ENGINE_VERSIONS),
         "stats": LAB_COUNTERS.snapshot(),
     }

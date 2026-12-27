@@ -313,7 +313,8 @@ model with slippage and fee-rate date, starting capital and, when known, the rel
 basis appears in comparison tables, the PNG summary and as one `# Basis:` comment line in the exported
 policy (a comment, so the YAML TradeGate reads is unchanged). Saved results from older engines stay
 readable and are labeled as older; they are never ranked against current results (see below). A saved
-result whose engine, price fingerprint (or required benchmark fingerprint) or period is blank or invalid
+result whose engine (blank or not a published Lab engine), price fingerprint (or required benchmark fingerprint)
+or period is missing or invalid
 is also kept but never shown as matching or ranked; basis rows list "not recorded" for whichever run lacks
 an item, in either order, and the run's settings can be loaded to recalculate.
 

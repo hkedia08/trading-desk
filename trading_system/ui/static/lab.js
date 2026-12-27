@@ -490,6 +490,10 @@
   function basisProblems(r) {
     var hash = /^[0-9a-f]{64}$/, day = /^\d{4}-\d{2}-\d{2}$/, problems = [];
     if (typeof r.engine_version !== "string" || !r.engine_version.trim()) problems.push("engine version not recorded");
+    else if (catalog.engine_version &&
+        (catalog.known_engine_versions || [catalog.engine_version]).indexOf(r.engine_version) < 0) {
+      problems.push("engine version " + r.engine_version.slice(0, 20) + " not recognized");
+    }
     if (typeof r.data_fingerprint !== "string" || !hash.test(r.data_fingerprint)) {
       problems.push("price data SHA-256 not recorded or invalid");
     }
