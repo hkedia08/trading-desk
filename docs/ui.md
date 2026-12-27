@@ -17,12 +17,14 @@ countdowns tick (browser clock). Market open/closed status comes from the exchan
 not available is shown as "—". P&L direction is never shown by colour alone: values carry a sign and
 ▲/▼ arrows, and statuses carry ✓/✕/! glyphs (colour-blind safe).
 
-> **It cannot trade.** The dashboard only reads files. SQLite databases are opened with
+> **It cannot trade.** The dashboard only reads paper and research ledgers. SQLite ledgers are opened with
 > `file:…?mode=ro` URIs plus `PRAGMA query_only = ON` and a short busy timeout (a WAL database with no
-> active writer is opened `immutable=1`, so no `-wal`/`-shm` files are ever created). Only the optional,
-> stateless `POST /api/lab/ai/draft` route accepts a method other than GET/HEAD.
-> The dashboard binds `127.0.0.1` only (with a Host-header check and
-> a strict Content-Security-Policy). It never places, cancels or modifies orders and never changes the
+> active writer can be opened `immutable=1` without creating `-wal`/`-shm` sidecars). The optional,
+> stateless `POST /api/lab/ai/draft` route does not write to trading state. When configured, the
+> [Research Workspace](accounts.md) also accepts a narrow allowlist of writes to its separate
+> account database. The local `python -m trading_system ui` command binds to `127.0.0.1`;
+> [hosted demos](LAUNCH.md#demo-deployment) use a separate entry point or explicit public mode.
+> The dashboard never places, cancels or modifies orders and never changes the
 > kill switch — use the CLI for that (`python -m trading_system kill-switch on|off --reason "…"`).
 > Tests enforce all of this (`tests/ui/test_ui_dashboard.py`).
 
@@ -108,6 +110,9 @@ This does not certify every broker CSV variant, real-device browser or live brok
 
 ## Start it
 
+To try the UI with synthetic state first, follow the [local demo quickstart](../README.md#run-the-demo-locally).
+Use `ui`, below, to inspect a local paper installation instead.
+
 ```powershell
 # Windows: start (or reuse) the server and open the browser
 powershell -ExecutionPolicy Bypass -File deploy\windows\open-dashboard.ps1
@@ -120,9 +125,11 @@ python -m trading_system ui                    # opens the browser
 python -m trading_system ui --port 8790 --no-browser --refresh-seconds 30 --research-dir D:\trading-research\honest-test
 ```
 
-The Research views read the separate research repository: `[paths] research_dir` (default
-`../trading-research/honest-test`, relative to the checkout; `TS__PATHS__RESEARCH_DIR` or `--research-dir`
-override). If the folder is missing the header shows `research —` and the research panels show empty states.
+The Research views read local ledgers from the separate
+[Trading Research repository](https://github.com/hkedia08/trading-research). Set `[paths] research_dir`
+with `TS__PATHS__RESEARCH_DIR` or `--research-dir`; the default is `../trading-research/honest-test`,
+relative to the checkout. A public clone includes selected historical snapshots, not every local forward ledger.
+If the folder is missing the header shows `research —` and the research panels show empty states.
 
 Optional: keep it running (not registered automatically; run it yourself if you want it). The task starts
 the dashboard at logon, on resume from sleep and every 5 minutes as a watchdog: if `/healthz` does not
@@ -303,7 +310,8 @@ also return the actionable data-unavailable response, not a completed simulation
 reject fractions and non-finite values rather than truncating them. Saved older results are
 preserved and their engine-version difference is flagged in comparisons.
 
-Engine `lab-v3.5` simulation rules (results from earlier engines differ):
+Engine `lab-v3.5` simulation rules on `main` (results from earlier engines differ; see the
+[README version note](../README.md) before comparing with the hosted demo):
 
 * **Sizing follows the target.** Signals are computed on the close and traded at the next open.
   When the target weight of a held position falls (for example volatility targeting cutting
@@ -347,7 +355,8 @@ The limit is 20 snapshots with no automatic eviction; actual capacity depends on
 Quota/permission errors are shown without claiming success. Corrupt or unsupported saved data
 is left untouched and reported, not silently reset. Remove deletes only the selected browser
 snapshot after confirmation. The paper ledger stays read-only. The optional stateless
-planner is the only POST route and does not receive holdings.
+planner does not receive holdings. Saving to a configured [Research Workspace](accounts.md)
+is a separate action that sends plan inputs for a server rerun, not this snapshot.
 Snapshots contain aggregate metrics over the full period; the displayed simulated trade log
 retains the engine's existing last-100-completed-trades limit. They are result archives, not raw
 market-data archives or a guarantee of reproducing a later market-data fetch.
@@ -364,8 +373,10 @@ The dashboard and PNG therefore label the signed gross-minus-net effect separate
 * **Direct costs** = statutory fees + estimated slippage on executed trades.
 * **Path effect** = gross-minus-net effect - direct costs (can be negative).
 
-Both figures reconcile to cents; the headline percentage is a **percentage-point** return gap,
-not the percentage of fees. For example, a gross-minus-net effect of 20,462 with fees of 9,915
+The displayed direct costs sum the displayed fees and slippage, and the displayed path effect
+is calculated from those rounded amounts so the figures reconcile to cents. The headline
+percentage is a **percentage-point** return gap, not the percentage of fees. For example,
+a gross-minus-net effect of 20,462 with fees of 9,915
 and slippage of 13,256 implies direct costs of 23,171 and a residual path effect of -2,709.
 That arithmetic alone does not establish which path changes occurred without the original
 input data. Costs on unaffordable, rejected buys are not accrued. End-of-window holdings

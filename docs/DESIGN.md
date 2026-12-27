@@ -1,6 +1,6 @@
 # Product & System Design Document — Trading System (NSE + U.S.)
 
-*This is the narrative design doc for `paper-trading-demo`. If you want the concise reference manual for a specific subsystem, see [`ARCHITECTURE.md`](ARCHITECTURE.md), [`ops.md`](ops.md), [`data.md`](data.md), [`strategies.md`](strategies.md), [`risk.md`](risk.md), [`broker.md`](broker.md), or [`ui.md`](ui.md). Read this file first when coming back to the project after six months and asking "why is it built like this?"*
+*This is the design narrative for the local paper engine in [Trading Desk](../README.md). For current holdings and Backtest Lab behavior, see the [UI guide](ui.md); for optional hosted accounts, see the [Research Workspace guide](accounts.md). For subsystem reference, start with [Architecture](ARCHITECTURE.md).*
 
 ---
 
@@ -29,8 +29,8 @@ On 15 November 2026 we split the codebase into two sibling Git repositories:
 
 | Repository | Purpose | Virtual env & CI | Touching the other repo |
 |---|---|---|---|
-| `paper-trading-demo` (this repo) | Production paper-trading runtime, data quality, OMS, risk, scheduler, backups, read-only UI | Own `.venv` (`requirements.lock`), strict `ruff` + `mypy` + `pytest` | Never imports `../trading-research`. Reads `../trading-research/honest-test/` **read-only** for the Research dashboard tab (`[paths] research_dir`) and includes the four forward ledgers in daily backup zips (`paths.backup_extra`). |
-| `../trading-research` | Exploratory scans, backtests, survivorship studies, parity tests, and the **four frozen SHA-256-pinned forward paper ledgers** (`india-forward`, `us-forward`, `india-forward-v4`, `india-forward-lv`) | Own venv, relaxed lint on research scripts, parity tests importing `trading_system.strategies` | Holds the frozen ground truth; production never writes into it. |
+| `trading-desk` (this repo) | Paper-trading runtime, data quality, OMS, risk, scheduler, backups, UI | Own `.venv` (`requirements.lock`), strict `ruff` + `mypy` + `pytest` | Never imports research code. Reads configured local ledgers **read-only** (`[paths] research_dir`); backups can include them (`paths.backup_extra`). |
+| [Trading Research](https://github.com/hkedia08/trading-research) | Exploratory scans, backtests, survivorship studies and parity tests; public checkout has selected historical snapshots, not all four current forward ledgers | Own venv, relaxed lint on research scripts, parity tests importing `trading_system.strategies` | The forward ledgers stay local and Trading Desk never writes into them. |
 
 Keeping research and production in one repo had become actively noisy: 40+ frozen provenance copies under `honest-test/*/versions/*/code/` swamped repo-wide grep and refactors, exploratory scripts needed looser lint rules than OMS/risk code, and mixing research ledgers with production paper accounts made it too easy to accidentally edit a frozen forward test while refactoring the daily pipeline. Splitting them gave production a clean trust boundary and kept the research forward tests immutable.
 
@@ -38,7 +38,7 @@ Keeping research and production in one repo had become actively noisy: 40+ froze
 
 ## 2. System Context & Trust Boundaries
 
-The whole system runs locally on one machine. Outbound network traffic is strictly **read-only HTTP GETs** to public/optional market-data endpoints (plus optional alert notifications if configured). Nothing ever opens a broker socket or accepts a mutating HTTP request.
+The paper engine runs locally on one machine. It reads public or optional market-data endpoints and can send configured alerts, but it never opens a broker connection. The diagram covers paper state, not the optional hosted Research Workspace.
 
 ```mermaid
 flowchart LR
@@ -50,11 +50,11 @@ flowchart LR
     OPT["Optional Keyed Sources<br/>Tiingo / Alpaca Market Data<br/>SEC EDGAR (contact header)"]
   end
 
-  subgraph SG_Prod["paper-trading-demo (Local Machine)"]
+  subgraph SG_Prod["Trading Desk (Local Machine)"]
     SCHED["OS Timer / Task Scheduler<br/>scheduler --once (every 15 min)"]
     PIPE["Daily Pipeline + Maintenance Jobs<br/>Orchestrator → 11 Steps"]
     STATE[("Local State (var/paper/state/)<br/>ops.sqlite, market_data.sqlite<br/>markets/IN and US paper_broker.sqlite, oms.sqlite<br/>risk/state.json, KILL_SWITCH.json")]
-    UI["Trading Desk Web UI<br/>127.0.0.1:8787 (FastAPI)<br/>GET/HEAD only, SQLite mode=ro<br/>Offline ECharts + strict CSP"]
+    UI["Local paper dashboard<br/>127.0.0.1:8787 (FastAPI)<br/>Ledger SQLite mode=ro<br/>Offline ECharts + strict CSP"]
     BK[("Verified Backups<br/>var/backups/ + secondary_dir<br/>SHA-256 MANIFEST.json")]
     ALERTS["AlertManager<br/>console / alerts.jsonl / email / webhook"]
   end
@@ -82,7 +82,7 @@ Four trust boundaries matter here:
 
 1. **Data ingestion boundary:** Every external HTTP response is treated as untrusted. Responses are parsed with strict schema checks, cached with URL/timestamp/SHA-256 provenance, and gated by `QualityGate` before touching strategy or settlement logic.
 2. **State write boundary:** Only the CLI / scheduled pipeline writes to `var/paper/state/`. Single-writer locks live in `ops.sqlite` (per-run lock with stale-lock reaping) and in `DefaultRiskEngine` (`state.json.engine.lock`).
-3. **UI read-only boundary:** `trading_system/ui/app.py` binds exclusively to `127.0.0.1` (`TrustedHostMiddleware` enforces `127.0.0.1`/`localhost`), rejects every HTTP method except `GET`/`HEAD` with `405`, ships a `default-src 'self'` CSP with vendored ECharts (zero CDN calls), and opens SQLite databases via `file:...?mode=ro` (plus `immutable=1` when no `-wal`/`-shm` exists so a reader never even creates sidecar files) with `PRAGMA query_only = ON`.
+3. **UI read-only boundary:** `python -m trading_system ui` binds to `127.0.0.1`. It ships vendored ECharts and opens paper-ledger SQLite databases via `mode=ro` with `PRAGMA query_only = ON`. The opt-in planner and configured account write routes do not write to trading state; see the [UI guide](ui.md) and [Research Workspace guide](accounts.md).
 4. **Live-execution air-gap:** `trading_system/app/config/risk_in.toml` and `risk_us.toml` exclude `LIVE` from `allowed_modes`; `build_broker()` raises `LiveNotWiredError` for `TradingMode.LIVE` or any broker other than `"paper"`; and even if someone later wires a broker adapter, `trading_system/live_guard.py` requires `trading.allow_live = true` plus `TS_LIVE_CONFIRM=I_UNDERSTAND_LIVE_RISK`.
 
 ---

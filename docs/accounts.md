@@ -5,6 +5,10 @@ workflow and MCP server need no setup. **Accounts are off** unless `SAAS_ENABLED
 below is present and valid. A partial or invalid configuration never simulates sign-in. It logs only the *names* of the
 missing settings and the app keeps serving anonymously.
 
+On a hosted ASGI instance, `GET /api/account` distinguishes a guest-only deployment
+(`enabled: false`) from one that offers sign-in (`enabled: true`, `authenticated: false` for
+a guest). Pricing and legal pages alone do not establish that billing or accounts are enabled.
+
 When accounts are on, a customer signs in with the organisation's OpenID Connect provider. They can then:
 
 * **save a verified research plan and its result**. The plan is re-run on the server with verified inputs before

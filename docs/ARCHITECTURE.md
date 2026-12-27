@@ -7,8 +7,8 @@ system, a local paper broker, scheduling, alerting and dashboards. For the narra
 design walkthrough, trade-offs and detailed diagrams, see **[docs/DESIGN.md](DESIGN.md)**.
 
 > **Paper only.** LIVE trading is not wired in this build: no packaged configuration or factory path
-> creates a live broker, risk configs exclude the `LIVE` mode, and every live path needs explicit,
-> multi-step user action (see [Going live](#going-live-not-wired)). Nothing here is investment advice;
+> creates a live broker and risk configs exclude the `LIVE` mode. Configuration alone cannot enable
+> live execution (see [Going live](#going-live-not-wired)). Nothing here is investment advice;
 > the strategies are research ports with **no proven edge**.
 
 ## Package ownership
@@ -27,10 +27,12 @@ ledger contents and strategy versions in the research repository (`../trading-re
 | `trading_system/broker` | `PaperBroker` (next-open fills, Indian/U.S. statutory costs), audit log, rate limiter | [broker.md](broker.md) |
 | `trading_system/risk` | `DefaultRiskEngine` (pre-trade + portfolio controls, latching kill switch, hash-chained audit), LRS tracker | [risk.md](risk.md) |
 | `trading_system/ops`, `deploy/` | Config, orchestrator, scheduler, maintenance jobs, alerts, dashboard, backup, CLI, OS packaging | [ops.md](ops.md) |
-| `trading_system/ui` | Read-only local web dashboard (`python -m trading_system ui`, 127.0.0.1, GET-only, `mode=ro` SQLite) | [ui.md](ui.md) |
+| `trading_system/ui` | Browser-local holdings analysis, Backtest Lab, and read-only paper and research dashboard (`python -m trading_system ui`, 127.0.0.1, `mode=ro` SQLite ledgers) | [ui.md](ui.md) |
+| `trading_system/mcp_server.py` | Local stdio tools for hypothetical backtests, strategy comparison and policy text export; no ledger access or trading | [README: MCP clients](../README.md#mcp-clients) |
+| `trading_system/saas` | Optional OIDC accounts, research plans and reruns, in a separate database; no orders or paper-ledger writes | [accounts.md](accounts.md) |
 | `trading_system/app` | **Integration**: `components_factory` wiring everything per market; packaged app/risk configs; maintenance jobs | this file |
 | `trading_system/live_guard.py` | The single LIVE confirmation secret (`TS_LIVE_CONFIRM`) | — |
-| research repository (`../trading-research`) | Research, backtests and the **frozen** forward paper ledgers in its `honest-test/`; separate Git repo and venv; production never imports it (the dashboard reads `[paths] research_dir`, backups include `paths.backup_extra`) | its `README.md` |
+| [Trading Research](https://github.com/hkedia08/trading-research) (`../trading-research` by default) | Research, backtests and selected historical paper-ledger snapshots; current forward ledgers stay local. Trading Desk does not import research code; the dashboard reads `[paths] research_dir` and backups can include `paths.backup_extra` | its `README.md` |
 
 ## System diagram
 

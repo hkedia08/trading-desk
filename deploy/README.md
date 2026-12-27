@@ -4,6 +4,9 @@
 (Linux) creates the venv, installs, validates the config, registers the scheduler, runs one tick as
 a smoke test and prints `status`. Paper by default; the installers cannot enable live trading.
 
+If you only want to try the holdings UI, Backtest Lab or synthetic paper views, use the
+[demo quickstart](../README.md#run-the-demo-locally) instead. It doesn't install a scheduler.
+
 There is a single, idempotent scheduler **tick** — `python -m trading_system scheduler --once` —
 that the OS runs every 15 minutes (plus at logon/boot/resume). Each tick decides from the exchange
 calendars what is due, runs those market sessions, then runs the due maintenance jobs (missed-run
@@ -38,8 +41,8 @@ State: `var/<env>/state` (ops.sqlite, KILL_SWITCH.json, heartbeat.json, maintena
 Secrets are **never** stored in config files or images. Provide them only via environment
 variables or the OS keyring (service name `trading-system`):
 
-`TS_SMTP_USERNAME`, `TS_SMTP_PASSWORD`, `TS_WEBHOOK_URL`, `TS_LIVE_CONFIRM`
-(must equal `I_UNDERSTAND_LIVE_RISK` for `live`). Optional data-source keys (`TS_ALPACA_*`
+`TS_SMTP_USERNAME`, `TS_SMTP_PASSWORD` and `TS_WEBHOOK_URL`. `TS_LIVE_CONFIRM` is a guard
+for the unwired live path, not a way to enable a live broker. Optional data-source keys (`TS_ALPACA_*`
 market-data keys, `TS_TIINGO_API_KEY`, `TS_SEC_CONTACT`) use the keyring service `trading_system` (underscore) or
 `python -m trading_system secrets set <name>`; see [docs/ops.md](../docs/ops.md#configuration).
 
