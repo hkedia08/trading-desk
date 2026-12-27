@@ -1,10 +1,9 @@
 # Trading system architecture
 
-A paper-first, production-grade personal trading system for Indian (NSE) and U.S. equities/ETFs.
-It runs the frozen research strategies as **separate paper accounts** (the research forward ledgers
-in the separate research repository are never touched), with real free market data, a risk engine, an order management
-system, a local paper broker, scheduling, alerting and dashboards. For the narrative product & system
-design walkthrough, trade-offs and detailed diagrams, see **[docs/DESIGN.md](DESIGN.md)**.
+A paper-only trading and research system for Indian (NSE) and U.S. equities and ETFs.
+It runs research strategies in local simulated accounts, separate from the research forward ledgers.
+It uses market data, a risk engine, an order management system, a local paper broker, scheduling,
+alerting and dashboards. For design trade-offs and diagrams, see **[docs/DESIGN.md](DESIGN.md)**.
 
 > **Paper only.** LIVE trading is not wired in this build: no packaged configuration or factory path
 > creates a live broker and risk configs exclude the `LIVE` mode. Configuration alone cannot enable
@@ -160,7 +159,7 @@ checklist below.
 
 | Item | Status |
 |---|---|
-| 6–12 months of paper evaluation of each sleeve vs. its benchmark (no parameter tuning; compare with the frozen research forward ledgers) | **Not started** — first paper fills at the next sessions (IN 2026-11-08 Muhurat, US 2026-11-09) |
+| 6–12 months of paper evaluation of each sleeve vs. its benchmark (no parameter tuning; compare with the frozen research forward ledgers) | **Operator verification required.** The public snapshots do not establish that this prerequisite has been met. Assess it using the operator's paper ledgers. |
 | Real broker adapter (none in this build: paper simulator only) | Not done |
 | Static public IP for order APIs (SEBI retail-algo framework; broker IP whitelisting) | Not done |
 | Broker-grade market data to replace free Yahoo data for execution-critical prices | Not done |
