@@ -948,6 +948,8 @@ def _monte_carlo_cones(
 # Minimum target-weight change (fraction of equity) that triggers resizing a held position: 20% of the held
 # weight, capped at 5 points for large weights and floored at 0.5 points so small caps/targets still resize.
 REBALANCE_BAND = 0.05
+# The result's trade log lists only the newest closed round trips; totals always cover every trade.
+TRADE_LOG_LIMIT = 100
 REBALANCE_BAND_RELATIVE = 0.2
 REBALANCE_BAND_FLOOR = 0.005
 
@@ -963,8 +965,13 @@ def _simulate_single(
     calc: LabCostCalculator,
     *,
     apply_costs: bool,
+    attribution: dict[str, Any] | None = None,
 ) -> tuple[np.ndarray, list[dict[str, Any]], dict[str, float], int, dict[str, int]]:
-    """Run a realistic daily next-open simulation with stop-loss, take-profit, and exact statutory fees."""
+    """Run a realistic daily next-open simulation with stop-loss, take-profit, and exact statutory fees.
+
+    When ``attribution`` is given it receives the unrounded closed round-trip net P&L and, if a position is
+    still held after the last session, its open round trip marked at that session's close (no exit fill).
+    """
     capital = float(params.capital or (1_000_000.0 if params.market == "IN" else 100_000.0))
     opens = frame["open"].to_numpy(dtype=np.float64)
     highs = frame["high"].to_numpy(dtype=np.float64)
@@ -986,6 +993,7 @@ def _simulate_single(
     # Round-trip totals across every buy/sell leg (entry, resizes, exit). Each round trip is one trade record
     # with total quantity, average entry/exit fill prices and P&L that reconcile across partial resizes.
     trip_bought_qty = trip_bought_value = trip_sold_qty = trip_sold_value = trip_fees = 0.0
+    closed_net = 0.0
     pending_target = 0.0
     dp_charged_bar = -1
     exposed_days = 0
@@ -1043,9 +1051,10 @@ def _simulate_single(
 
     def _close_position(i: int, px: float, reason: str) -> None:
         nonlocal qty, entry_price, held_w, trip_bought_qty, trip_bought_value, trip_sold_qty, trip_sold_value
-        nonlocal trip_fees
+        nonlocal trip_fees, closed_net
         _sell(i, qty, px)
         gross = trip_sold_value - trip_bought_value
+        closed_net += gross - trip_fees
         trades.append(
             {
                 "entry_date": entry_date,
@@ -1127,8 +1136,55 @@ def _simulate_single(
         equity[i] = cash + qty * cl
         pending_target = float(target_weights[i])
 
-    # Mark open position cleanly in trade summary if still held at end (without mutating equity).
+    if attribution is not None:
+        attribution["closed_net"] = closed_net
+        attribution["open"] = None
+        if qty > 0.0 and n:
+            mark = float(closes[-1])
+            attribution["open"] = {
+                "entry_date": entry_date,
+                "qty": qty,
+                "bought_qty": trip_bought_qty,
+                "bought_value": trip_bought_value,
+                "sold_value": trip_sold_value,
+                "fees": trip_fees,
+                "mark_date": dates[-1],
+                "mark_price": mark,
+                # Net of every fee and slippage already paid on this round trip; no exit fill is simulated.
+                "net": trip_sold_value + qty * mark - trip_bought_value - trip_fees,
+            }
     return equity, trades, fee_totals, exposed_days, entries
+
+
+def _pnl_attribution(
+    attribution: Mapping[str, Any], trades: list[dict[str, Any]], total_net: float, currency: str,
+) -> dict[str, Any]:
+    """Split the net result into closed round trips and any position still held, from simulation cash flows."""
+    held = attribution.get("open")
+    open_position = None
+    if held:
+        qty = int(held["qty"]) if currency == "INR" else round(held["qty"], 4)
+        open_position = {
+            "entry_date": held["entry_date"],
+            "qty": qty,
+            "avg_entry_price": round(held["bought_value"] / held["bought_qty"], 2),
+            "resized": held["bought_qty"] != held["qty"] or held["sold_value"] > 0,
+            "fees_paid": round(held["fees"], 2),
+            "mark_date": held["mark_date"],
+            "mark_price": round(held["mark_price"], 2),
+            "market_value": round(held["qty"] * held["mark_price"], 2),
+            # Bought, sold and current-mark value of the open round trip net of fees paid. Proceeds of any
+            # partial sells are already realized, so this is only "unrealized" when ``resized`` is false.
+            "round_trip_net_pnl": round(held["net"], 2),
+        }
+    return {
+        "basis": "simulation cash flows",
+        "closed_trades": len(trades),
+        "trades_listed": min(len(trades), TRADE_LOG_LIMIT),
+        "closed_net_pnl": round(attribution["closed_net"], 2),
+        "open_position": open_position,
+        "total_net_pnl": round(total_net, 2),
+    }
 
 
 def _compute_metrics(
@@ -1457,8 +1513,9 @@ def run_backtest(
         slippage_bps=slippage_bps,
     )
 
+    attribution: dict[str, Any] = {}
     net_eq, trades, fee_totals, exposed_days, entries = _simulate_single(
-        frame, target_weights, resolved, calc, apply_costs=True,
+        frame, target_weights, resolved, calc, apply_costs=True, attribution=attribution,
     )
     gross_eq, _, _, _, _ = _simulate_single(frame, target_weights, resolved, calc, apply_costs=False)
 
@@ -1606,7 +1663,8 @@ def run_backtest(
             "lab-drawdown": {"type": "line", "y": "pct", "area": True, "series": dd_series},
             "lab-heatmap": {"type": "heatmap", **heatmap},
         },
-        "trades": trades[-100:][::-1],
+        "trades": trades[-TRADE_LOG_LIMIT:][::-1],
+        "pnl_attribution": _pnl_attribution(attribution, trades, float(net_eq[-1]) - capital, calc.currency),
         "tradegate_policy": policy,
         "stats": counters.snapshot() if counters is not None else {},
     }

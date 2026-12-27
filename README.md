@@ -2,14 +2,16 @@
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Hosted demo](https://img.shields.io/badge/hosted%20demo-Azure%20Container%20Apps-0078D4.svg)](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/)
+[![Guest demo](https://img.shields.io/badge/guest%20demo-Vercel-000000.svg)](https://paper-trading-demo-pink.vercel.app/)
 [![Watch the launch demo](https://img.shields.io/badge/YouTube-Launch%20Demo-ff0000.svg)](https://youtu.be/iwLtKjIcMr8)
 
 **Trading Desk** is a private, in-browser holdings CSV analyzer, a Backtest Lab for Indian and U.S. equities, and a self-hosted paper-trading desk. **No live broker is wired.** The web UI cannot place orders, modify the paper ledger or operate the kill switch.
 
-[Review holdings](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) · [Try Backtest Lab](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/lab) · [View the simulated paper desk](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/paper) · [Watch the walkthrough](https://youtu.be/iwLtKjIcMr8)
+[Review holdings](https://paper-trading-demo-pink.vercel.app/) · [Try Backtest Lab](https://paper-trading-demo-pink.vercel.app/lab) · [View the simulated paper desk](https://paper-trading-demo-pink.vercel.app/paper) · [Watch the walkthrough](https://youtu.be/iwLtKjIcMr8)
 
-**Version note:** The latest published [GitHub release is `v3.2.0`](https://github.com/hkedia08/trading-desk/releases/latest). These docs follow `main`, which uses Lab engine `lab-v3.5`. The [Vercel demo Lab](https://paper-trading-demo-pink.vercel.app/lab) follows `main` and reported `lab-v3.5` on 2026-12-27. The separate, older [Azure demo](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) linked above still reported `lab-v3.2` then, so its results can differ. Check a host's `/healthz` `release` field or page footer for its engine and commit ([details](docs/LAUNCH.md#identify-the-deployed-release)). The Python distribution has separate metadata (`trading-system`, version `0.1.0`).
+These guest links need no account and use the Vercel demo, which follows `main`; check its `/healthz` `release` field or page footer for the engine and commit it is running. It has no sign-in or Research Workspace.
+
+**Version note:** The latest published [GitHub release is `v3.2.0`](https://github.com/hkedia08/trading-desk/releases/latest). These docs follow `main`, which uses Lab engine `lab-v3.5`. A separate, older [Azure deployment](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) hosts the signed-in workspace pages below; on 2026-12-27 its Lab still reported `lab-v3.2`, so its Lab results can differ from `main` and the Vercel demo. Check a host's `/healthz` `release` field or page footer for its engine and commit ([details](docs/LAUNCH.md#identify-the-deployed-release)). The Python distribution has separate metadata (`trading-system`, version `0.1.0`).
 
 ## Run the demo locally
 
@@ -44,7 +46,7 @@ Home (`/`) starts empty. Choose a UTF-8 CSV, select **INR or USD** and the broke
 
 - **Simulate, measure and compare.** Try five editable strategies with next-open fills, hypothetical gross and net returns, a same-market benchmark, drawdowns and bootstrap ranges. Select India delivery, India intraday or U.S. equity costs as appropriate for the ticker. See the [fee registry](docs/reference-rates.md) for sources and limitations.
 - **Know which data you used.** Market mode uses Yahoo historical bars. Invalid ticker data stops the run; missing benchmark sessions suppress benchmark returns and block ranking in research comparisons. The Lab never silently substitutes synthetic prices. Save completed snapshots in this browser, compare them, or download a research comparison as JSON. The [Lab guide](docs/ui.md#backtest-lab-saved-runs-and-cost-reconciliation) explains comparability, cost reconciliation and `lab-v3.5` rules.
-- **Export a policy, not an order.** The Lab downloads or copies TradeGate `policy.yaml` for backtest, paper and sandbox modes only. It is not applied automatically and does not authorize live trading.
+- **Export a policy, not an order.** The Lab downloads or copies TradeGate `policy.yaml` for backtest, paper and sandbox modes only. It is not applied automatically and does not authorize live trading. Treat it as a draft: review the limits yourself in the TradeGate version you run, and use the hosted TradeGate demo the Lab links to only as a demo, not as a risk check.
 
 [![Backtest Lab comparison](docs/assets/backtest-comparison.png)](docs/assets/backtest-comparison.png)
 
@@ -62,7 +64,7 @@ Use a local stdio server named `trading-desk-mcp`, with the installed environmen
 
 Holdings review, manual backtests, browser-local saves and MCP do not require a Trading Desk account. On-device drafting requires browser support; the separate server-configured AI planner is off by default. Neither is required to run the Lab. See the [Lab guide](docs/ui.md#backtest-lab-saved-runs-and-cost-reconciliation).
 
-Deployments can configure an [OIDC Research Workspace](docs/accounts.md) for server-verified saved plans, reruns and comparisons across devices, optional scheduled refreshes and an inbox. **Save to workspace** sends plan inputs for a server rerun, not a holdings CSV or browser-saved Lab snapshot. Configure a separate PostgreSQL database for hosted accounts; email digests and billing have separate configuration. The [hosted workspace](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/workspace), [pricing](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/pricing), [privacy](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/privacy) and [terms](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/terms) describe that deployment.
+Deployments can configure an [OIDC Research Workspace](docs/accounts.md) for server-verified saved plans, reruns and comparisons across devices, optional scheduled refreshes and an inbox. **Save to workspace** sends plan inputs for a server rerun, not a holdings CSV or browser-saved Lab snapshot. Configure a separate PostgreSQL database for hosted accounts; email digests and billing have separate configuration. The separate Azure deployment's [workspace](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/workspace) (sign-in), [pricing](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/pricing), [privacy](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/privacy) and [terms](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/terms) pages describe that deployment, not the Vercel guest demo.
 
 ## Run your own paper desk
 

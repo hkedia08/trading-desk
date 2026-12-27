@@ -272,6 +272,74 @@
       symbol: data.symbol, strategy: (data.strategy || {}).short || data.params.strategy
     } : null }));
   }
+  // Closed/open split recorded by the engine from simulation cash flows. Returns null when absent (older
+  // snapshots) or when it is incomplete or does not reconcile with the result, so nothing is inferred.
+  function pnlAttribution(data) {
+    var a = data.pnl_attribution, m = data.metrics || {}, trades = data.trades || [];
+    function finite() { return Array.prototype.every.call(arguments, Number.isFinite); }
+    if (!a || typeof a !== "object" || !finite(a.closed_net_pnl, a.total_net_pnl, m.final_equity_net, m.initial_capital) ||
+        a.closed_trades !== m.trade_count || a.trades_listed !== trades.length || a.trades_listed > a.closed_trades) return null;
+    var o = a.open_position, open = 0;
+    if (o !== null) {
+      if (!o || typeof o !== "object" || typeof o.entry_date !== "string" || typeof o.mark_date !== "string" ||
+          !finite(o.qty, o.avg_entry_price, o.fees_paid, o.mark_price, o.market_value, o.round_trip_net_pnl) || !(o.qty > 0) ||
+          typeof o.resized !== "boolean") return null;
+      open = o.round_trip_net_pnl;
+    }
+    // Each figure is rounded to the cent on its own, so allow one cent per rounded term.
+    if (Math.abs(a.closed_net_pnl + open - a.total_net_pnl) > 0.021 + 1e-7 ||
+        Math.abs(a.total_net_pnl - (m.final_equity_net - m.initial_capital)) > 0.011 + 1e-7) return null;
+    return a;
+  }
+
+  function renderAttribution(data) {
+    var m = data.metrics || {}, cur = data.currency || "INR", trades = data.trades || [], a = pnlAttribution(data);
+    var count = Number.isInteger(m.trade_count) ? m.trade_count : trades.length;
+    var signed = function (v) { return (v > 0 ? "+" : "") + fmtMoney(v, cur, 2); };
+    var plain, note;
+    if (a) {
+      var o = a.open_position, closed = count + " closed round trip" + (count === 1 ? "" : "s");
+      if (o) {
+        var shares = fmtNum(o.qty, cur === "INR" ? 0 : 4, cur === "INR");
+        plain = "Where the net result comes from: " + closed + " made " + signed(a.closed_net_pnl) + ", and one position was still open at the end. " +
+          "Bought from " + o.entry_date + " at an average " + fmtMoney(o.avg_entry_price, cur, 2) + ", " + shares +
+          " shares are marked at the " + o.mark_date + " close of " + fmtMoney(o.mark_price, cur, 2) +
+          " (" + fmtMoney(o.market_value, cur, 2) + "): " + signed(o.round_trip_net_pnl) +
+          (o.resized ? " for the open round trip, including proceeds of partial sells (already realized) and the " :
+            " unrealized, after the ") +
+          fmtMoney(o.fees_paid, cur, 2) + " fees already paid. No final sale was simulated; an exit could add selling costs under this cost model. " +
+          "Together: " + signed(a.total_net_pnl) + ". These are simulation totals, each rounded to the cent on its own.";
+        note = "The open position is shown as the first row, marked at the last close, not a completed trade. ";
+      } else {
+        plain = "Where the net result comes from: no position was open at the end; " + closed + " account for the full " +
+          signed(a.total_net_pnl) + ".";
+        note = "";
+      }
+      var rowSum = Math.round(trades.reduce(function (s, t) { return s + t.net_pnl; }, 0) * 100) / 100;
+      note += a.trades_listed < a.closed_trades ?
+        "Only the newest " + a.trades_listed + " of " + a.closed_trades + " closed trades are listed; the totals above cover all of them." :
+        "All " + a.closed_trades + " closed trades are listed. Their rounded Net P&L cells add up to " + signed(rowSum) +
+        "; the precise simulation total for closed trades is " + signed(a.closed_net_pnl) +
+        (rowSum === a.closed_net_pnl ? "." : ". The difference comes only from rounding each row to the cent.");
+    } else {
+      var e = data.entries, stillOpen = e && Number.isInteger(e.filled) && e.filled === count + 1;
+      plain = "The closed-trade / open-position split was not recorded with this " +
+        (data.pnl_attribution === undefined ? "result (saved with an earlier version)" : "result (recorded split is incomplete)") + ". " +
+        (stillOpen ? "Its buy count shows one position was still open at the end; its value is in ending equity but not in the trade log. " :
+          "Ending equity includes any position still held at the end, which the trade log does not list. ") +
+        "Recalculate to see the split.";
+      note = (trades.length < count ? "Only the newest " + trades.length + " of " + count + " closed trades are listed. " :
+        "") + "The rows may not add up to the net result: " + (stillOpen ? "the open position is not listed." : "an open position, if any, is not listed.");
+    }
+    byId("lab-plain-attribution").textContent = plain;
+    byId("lab-trades-note").textContent = note;
+    if (byId("lab-trades-meta")) {
+      byId("lab-trades-meta").textContent = (trades.length < count ? trades.length + " of " + count : count) + " closed trades" +
+        (a && a.open_position ? " + 1 open position" : "") + " · zero SQLite writes";
+    }
+    return a;
+  }
+
   function renderResult(data) {
     root.classList.add("has-result");
     if (currentResult !== data) {
@@ -406,12 +474,27 @@
     // Trade log
     var tbody = byId("lab-trades-body");
     var trades = data.trades || [];
-    if (byId("lab-trades-meta")) byId("lab-trades-meta").textContent = trades.length + " simulated trades · zero SQLite writes";
+    var attribution = renderAttribution(data), held = attribution && attribution.open_position;
     if (tbody) {
-      if (!trades.length) {
+      if (!trades.length && !held) {
         tbody.innerHTML = '<tr><td colspan="10" class="center muted">No completed trades in this window — adjust fast/slow windows or range.</td></tr>';
       } else {
-        tbody.innerHTML = trades.map(function (t) {
+        var openRow = !held ? "" : (function (o) {
+          var cls = o.round_trip_net_pnl > 0 ? "pos" : (o.round_trip_net_pnl < 0 ? "neg" : "");
+          return '<tr class="lab-open-row">' +
+            '<td class="num small">' + escapeHtml(o.entry_date) + "</td>" +
+            '<td class="num small">Open · marked ' + escapeHtml(o.mark_date) + "</td>" +
+            '<td class="r num">—</td>' +
+            '<td class="r num">' + fmtNum(o.qty, cur === "INR" ? 0 : 4, cur === "INR") + "</td>" +
+            '<td class="r num">' + fmtMoney(o.avg_entry_price, cur, 2) + "</td>" +
+            '<td class="r num">' + fmtMoney(o.mark_price, cur, 2) + " (close)</td>" +
+            '<td class="r num muted">' + fmtMoney(o.fees_paid, cur, 2) + "</td>" +
+            '<td class="r num ' + cls + '">' + (o.round_trip_net_pnl > 0 ? "+" : "") + fmtMoney(o.round_trip_net_pnl, cur, 2) + "</td>" +
+            '<td class="r num muted">—</td>' +
+            '<td><span class="chip chip-info">' + (o.resized ? "open · incl. partial sells" : "open · unrealized") + "</span></td>" +
+            "</tr>";
+        })(held);
+        tbody.innerHTML = openRow + trades.map(function (t) {
           var cls = t.net_pnl > 0 ? "pos" : (t.net_pnl < 0 ? "neg" : "");
           return "<tr>" +
             '<td class="num small">' + escapeHtml(t.entry_date) + "</td>" +

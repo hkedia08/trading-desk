@@ -615,6 +615,81 @@ def test_blank_or_invalid_basis_never_claims_a_match(page: Any, field: str, valu
     assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
 
 
+def _pinned_saved_run(run_id: str, query: dict[str, str]) -> dict[str, Any]:
+    result = lab.run_backtest(lab.parse_lab_params(query), counters=None, end_day=date(2026, 12, 25))
+    return {"id": run_id, "saved_at": "2026-12-27T00:00:00Z", "result": json.loads(json.dumps(result))}
+
+
+@pytest.mark.parametrize("width", [390, 1366])
+def test_result_and_trade_log_separate_open_position_from_closed_trades(page: Any, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 844 if width < 600 else 900})
+    aapl = {"symbol": "AAPL", "offline": "1", "strategy": "dual_ema", "cost_mode": "us_zero", "benchmark": "NONE"}
+    held = _pinned_saved_run("aapl-open", aapl)
+    flat = _pinned_saved_run("reliance-flat", {"symbol": "RELIANCE.NS", "offline": "1", "strategy": "rsi_reversion",
+                                                "benchmark": "NONE"})
+    missing = json.loads(json.dumps(held)) | {"id": "aapl-no-split"}
+    del missing["result"]["pnl_attribution"]
+    truncated = json.loads(json.dumps(held)) | {"id": "aapl-truncated"}
+    truncated["result"]["trades"] = truncated["result"]["trades"][:5]
+    truncated["result"]["pnl_attribution"]["trades_listed"] = 5
+    broken = json.loads(json.dumps(held)) | {"id": "aapl-inconsistent"}
+    broken["result"]["pnl_attribution"]["closed_net_pnl"] += 100
+    runs = [held, flat, missing, truncated, broken, LEGACY_RUN]
+    stored = json.dumps({"version": 1, "runs": runs})
+    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, stored])
+    page.reload()
+    opens = page.locator("#lab-saved-list button", has_text="Open")
+    playwright.expect(opens).to_have_count(len(runs))
+    plain, note = page.locator("#lab-plain-attribution"), page.locator("#lab-trades-note")
+    rows, meta = page.locator("#lab-trades-body tr"), page.locator("#lab-trades-meta")
+
+    opens.nth(0).click()
+    for text in ("13 closed round trips made -$3,518.45", "Bought from 2026-12-23 at an average $224.22",
+                 "marked at the 2026-12-25 close of $239.59 ($97,400.58): +$6,247.52 unrealized",
+                 "No final sale was simulated", "Together: +$2,729.07"):
+        playwright.expect(plain).to_contain_text(text)
+    playwright.expect(rows).to_have_count(14)
+    playwright.expect(rows.first).to_contain_text("Open · marked 2026-12-25")
+    playwright.expect(rows.first).to_contain_text("406.5345")
+    playwright.expect(rows.first).to_contain_text("+$6,247.52")
+    playwright.expect(meta).to_contain_text("13 closed trades + 1 open position")
+    playwright.expect(note).to_contain_text("rounded Net P&L cells add up to -$3,518.43")
+    playwright.expect(note).to_contain_text("precise simulation total for closed trades is -$3,518.45")
+    assert_no_page_overflow(page)
+    if width == 390:
+        page.locator("#lab-trades-body").scroll_into_view_if_needed()
+
+    opens.nth(1).click()
+    playwright.expect(plain).to_contain_text(
+        "no position was open at the end; 10 closed round trips account for the full -₹2,92,391.90")
+    playwright.expect(rows).to_have_count(10)
+    assert "Open · marked" not in page.locator("#lab-trades-body").inner_text()
+    playwright.expect(note).to_contain_text("add up to -₹2,92,391.88")
+
+    opens.nth(2).click()
+    playwright.expect(plain).to_contain_text("not recorded with this result (saved with an earlier version)")
+    playwright.expect(plain).to_contain_text("Its buy count shows one position was still open at the end")
+    playwright.expect(rows).to_have_count(13)
+    playwright.expect(meta).to_have_text("13 closed trades · zero SQLite writes")
+
+    opens.nth(3).click()
+    playwright.expect(note).to_contain_text(
+        "Only the newest 5 of 13 closed trades are listed; the totals above cover all of them.")
+    playwright.expect(meta).to_contain_text("5 of 13 closed trades + 1 open position")
+    playwright.expect(rows).to_have_count(6)
+
+    opens.nth(4).click()
+    playwright.expect(plain).to_contain_text("(recorded split is incomplete)")
+    assert "Open · marked" not in page.locator("#lab-trades-body").inner_text()
+
+    opens.nth(5).click()
+    playwright.expect(page.locator("#m-net-ret")).to_have_text("-8.81%")
+    playwright.expect(plain).to_contain_text("saved with an earlier version")
+    playwright.expect(plain).to_contain_text("Ending equity includes any position still held at the end")
+    assert_no_page_overflow(page)
+    assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
+
+
 def test_unsupported_saved_item_is_kept_without_hiding_readable_runs(page: Any) -> None:
     current = run_and_save(page, "dual_ema")
     broken = {"id": "pre-release", "saved_at": "2026-01-01T00:00:00Z", "result": {"ok": True, "symbol": "TCS.NS"}}

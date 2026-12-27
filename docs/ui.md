@@ -374,6 +374,15 @@ Snapshots contain aggregate metrics over the full period; the displayed simulate
 retains the engine's existing last-100-completed-trades limit. They are result archives, not raw
 market-data archives or a guarantee of reproducing a later market-data fetch.
 
+The result and trade log split the net result into closed round trips and any position still held
+after the last session, using the engine's `pnl_attribution` (simulation cash flows, each total
+rounded to the cent). An open position appears as the first trade-log row, marked at the last
+close; no final sale is simulated, so an exit could add selling costs. Its figure is unrealized only
+if it was never resized; otherwise it includes already-realized partial-sale proceeds. When every
+closed trade is listed, the note shows both the sum of the rounded rows and the precise closed
+total. Results saved before this field existed say the split was not recorded; when their buy
+count shows a position was still open they say so, without estimating its value.
+
 Policy clipboard and download failures are visible errors; the policy text remains available for
 manual selection or an alternative export method. A downloaded policy uses the displayed result,
 not unsaved composer edits.

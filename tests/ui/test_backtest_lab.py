@@ -500,6 +500,59 @@ def test_india_dp_charged_once_per_sell_day() -> None:
     assert fees["dp_charge"] == pytest.approx(26.0)
 
 
+def test_pnl_attribution_separates_open_position_from_closed_trades() -> None:
+    """Open vs flat at the end of the pinned synthetic runs; totals come from cash flows, not rounded rows."""
+    aapl = run_backtest(lab.parse_lab_params({"symbol": "AAPL", "offline": "1", "strategy": "dual_ema",
+                                              "cost_mode": "us_zero", "benchmark": "NONE"}),
+                        counters=None, end_day=date(2026, 12, 25))
+    assert (aapl["sessions"], aapl["data_fingerprint"][:16]) == (504, "a0e5b434ba7c9a89")
+    assert aapl["entries"]["filled"] == aapl["metrics"]["trade_count"] + 1 == 14
+    a = aapl["pnl_attribution"]
+    assert a["open_position"] == {
+        "entry_date": "2026-12-23", "qty": 406.5345, "avg_entry_price": 224.22, "resized": False,
+        "fees_paid": 0.0, "mark_date": "2026-12-25", "mark_price": 239.59, "market_value": 97400.58,
+        "round_trip_net_pnl": 6247.52,
+    }
+    assert (a["closed_trades"], a["trades_listed"]) == (13, 13)
+    assert (a["closed_net_pnl"], a["total_net_pnl"]) == (-3518.45, 2729.07)
+    assert a["total_net_pnl"] == round(aapl["metrics"]["final_equity_net"] - aapl["metrics"]["initial_capital"], 2)
+    # The rounded rows differ from the precise closed total, so subtraction would misstate the open position.
+    assert round(sum(t["net_pnl"] for t in aapl["trades"]), 2) == -3518.43
+
+    reliance = run_backtest(lab.parse_lab_params({"symbol": "RELIANCE.NS", "offline": "1", "strategy": "rsi_reversion",
+                                                  "benchmark": "NONE"}), counters=None, end_day=date(2026, 12, 25))
+    r = reliance["pnl_attribution"]
+    assert r["open_position"] is None and reliance["entries"]["filled"] == reliance["metrics"]["trade_count"] == 10
+    assert r["closed_net_pnl"] == r["total_net_pnl"] == -292391.9
+    assert round(sum(t["net_pnl"] for t in reliance["trades"]), 2) == -292391.88
+
+
+def test_open_round_trip_with_partial_sell_reconciles_with_ending_equity() -> None:
+    import numpy as np
+
+    calc = LabCostCalculator("us_zero", "AAPL", "US", slippage_bps=5)
+    params = LabParams(symbol="AAPL", market="US", cost_mode="us_zero", capital=100_000.0,
+                       position_size_pct=100, stop_loss_pct=0, take_profit_pct=0)
+    frame = _bars([100.0, 100.0, 110.0, 105.0], [100.0, 108.0, 104.0, 107.0])
+    attribution: dict[str, Any] = {}
+    equity, trades, _, _, _ = lab._simulate_single(
+        frame, np.array([1.0, 0.5, 0.5, 0.5]), params, calc, apply_costs=True, attribution=attribution,
+    )
+    assert trades == [] and attribution["closed_net"] == 0.0
+    held = attribution["open"]
+    assert held["sold_value"] > 0 and held["qty"] < held["bought_qty"]
+    assert held["net"] == pytest.approx(float(equity[-1]) - 100_000.0, abs=1e-6)
+    summary = lab._pnl_attribution(attribution, trades, float(equity[-1]) - 100_000.0, "USD")
+    assert summary["open_position"]["resized"] is True and "unrealized_net_pnl" not in summary["open_position"]
+    assert summary["open_position"]["round_trip_net_pnl"] == summary["total_net_pnl"]
+
+
+def test_pnl_attribution_counts_trades_beyond_the_listed_log() -> None:
+    trades = [{"net_pnl": 1.0}] * (lab.TRADE_LOG_LIMIT + 50)
+    summary = lab._pnl_attribution({"closed_net": 150.0, "open": None}, trades, 150.0, "USD")
+    assert (summary["closed_trades"], summary["trades_listed"]) == (150, lab.TRADE_LOG_LIMIT)
+
+
 @pytest.mark.parametrize("ticker", ["\u017fPY", "\u00df", "\u0131BM"])
 def test_benchmark_symbols_are_validated_before_uppercasing(ticker: str) -> None:
     with pytest.raises(LabValidationError, match="Invalid ticker"):
