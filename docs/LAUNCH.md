@@ -6,7 +6,7 @@ Deployment notes and reusable launch copy for GitHub, Product Hunt, Show HN and 
 
 ## Demo deployment
 
-The [public Azure Container Apps demo](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) opens the guest holdings analyzer at `/`, Backtest Lab at `/lab` and a synthetic paper ledger at `/paper`. The hosted build can lag `main`; check the [README version note](../README.md) before describing what is deployed.
+The [public read-only guest demo](https://paper-trading-demo-pink.vercel.app/) opens the guest holdings analyzer at `/`, Backtest Lab at `/lab` and a synthetic paper ledger at `/paper`; its `/healthz` and page footer show the deployed commit and Lab engine. A separate, older [Azure deployment](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) runs an earlier Lab engine. Check the [README version note](../README.md) before describing what is deployed.
 
 For a separate mirror, these entry points seed synthetic state, never `var/paper`. Check each provider's current plan terms, build requirements and cold-start limits before publishing.
 
@@ -91,12 +91,12 @@ CI builds the demo image this way and checks that `/healthz` reports the built c
 
 * **Title** *(82 chars)*:
   > Show HN: Trading Desk – Paper-first, fail-closed trading & risk workbench (Python)
-* **URL:** [GitHub repository](https://github.com/hkedia08/trading-desk) or [hosted demo](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/)
+* **URL:** [GitHub repository](https://github.com/hkedia08/trading-desk) or [hosted demo](https://paper-trading-demo-pink.vercel.app/)
 * **Maker Comment:**
 
 > Hi HN — I built Trading Desk, an open-source (MIT), strictly paper-only end-of-day systematic trading and risk workbench in Python 3.12 + SQLite + FastAPI for Indian (NSE) and U.S. (NYSE/Nasdaq) equities.
 >
-> [GitHub repository](https://github.com/hkedia08/trading-desk) · [Hosted demo](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) · [Design doc](DESIGN.md)
+> [GitHub repository](https://github.com/hkedia08/trading-desk) · [Hosted demo](https://paper-trading-demo-pink.vercel.app/) · [Design doc](DESIGN.md)
 >
 > **Why I built it:**
 > Most open-source trading repos focus on strategy code and skip the operational failure modes that actually break real pipelines: DST switches between `Asia/Kolkata` and `America/New_York`, special weekend NSE sessions (Budget/Muhurat), free data providers silently returning `close=None` on today's bar, unconfirmed splits, crash recovery between risk approval and broker submit, and survivorship bias.

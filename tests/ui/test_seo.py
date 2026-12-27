@@ -114,6 +114,25 @@ def test_page_head_and_json_ld(client: Any, path: str, title: str) -> None:
     }
 
 
+def test_unconfigured_deployment_canonicalizes_to_current_guest_demo_not_request_host(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    demo = "https://paper-trading-demo-pink.vercel.app"
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_URL", "preview-abc.vercel.app")
+    app = create_app(env["cfg"], allowed_hosts=["*"])
+    with TestClient(app, base_url="https://preview-abc.vercel.app") as client:
+        response = client.get("/lab", headers={"host": "spoofed.example", "x-forwarded-host": "spoofed.example"})
+        head = Head(response.text)
+        assert head.canonicals == [demo + "/lab"]
+        assert head.meta["og:url"] == demo + "/lab"
+        assert head.meta["og:image"] == demo + "/og-image.svg"
+        assert json.loads(head.schemas[0])["url"] == demo + "/"
+        assert f"Sitemap: {demo}/sitemap.xml\n" in client.get("/robots.txt").text
+        assert f"<loc>{demo}/lab</loc>" in client.get("/sitemap.xml").text
+        assert "azurecontainerapps.io" not in response.text.split("</head>")[0]
+
+
 @pytest.mark.parametrize("origin", ["https://canonical.example", "http://localhost:8787"])
 def test_env_override_consolidates_mirrors_and_escapes_verification(
     env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, origin: str,

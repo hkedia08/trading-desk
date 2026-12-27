@@ -47,7 +47,8 @@ HERE = Path(__file__).parent
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 AI_DRAFT_PATH = "/api/lab/ai/draft"
-PUBLIC_DEMO_ORIGIN = "https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io"
+# Default canonical origin for unconfigured deployments: the current read-only guest demo. PUBLIC_BASE_URL overrides.
+PUBLIC_DEMO_ORIGIN = "https://paper-trading-demo-pink.vercel.app"
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
        "form-action 'self'")

@@ -46,7 +46,7 @@ from trading_system.ui.release import ENGINE_VERSION, KNOWN_ENGINE_VERSIONS, rel
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9^.\-]{1,20}$")
 YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-TRADEGATE_URL = "https://tradegate.whitebeach-f6053e4d.centralindia.azurecontainerapps.io"
+TRADEGATE_URL = "https://hkedia08-tradegate.hf.space"
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 VALID_RANGES: tuple[str, ...] = ("1y", "2y", "5y")

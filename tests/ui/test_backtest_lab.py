@@ -820,7 +820,11 @@ def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[
     assert 'allowed: ["IN:INFY.NS"]' in yaml_resp.text
     assert "allowed_modes: [BACKTEST, PAPER, SANDBOX]" in yaml_resp.text
     assert "kill_switch: true" in yaml_resp.text
-    assert "https://tradegate.whitebeach-f6053e4d.centralindia.azurecontainerapps.io" in yaml_resp.text
+    assert "# Review in TradeGate: https://hkedia08-tradegate.hf.space\n" in yaml_resp.text
+    assert "whitebeach" not in yaml_resp.text
+    for path in ("/lab", "/paper"):
+        page = client.get(path).text
+        assert "https://hkedia08-tradegate.hf.space" in page and "tradegate.whitebeach" not in page
 
     us_pol = client.get("/api/lab/tradegate-policy", params={"symbol": "NVDA", "offline": "1", "format": "json"})
     assert us_pol.status_code == 200
