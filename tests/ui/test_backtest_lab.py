@@ -333,7 +333,9 @@ def test_reliance_offline_504_session_scenario_is_reproducible() -> None:
 
     policy = result["tradegate_policy"]
     assert ("# Basis: engine lab-v3.5; offline_fallback prices 2025-01-21..2026-12-25 (504 sessions), "
-            "sha256 97c10c860d8eb4e4; cost rates as of 2026-11-07; release ") in policy["yaml"]
+            "sha256 97c10c860d8eb4e4; costs india_delivery (India NSE Delivery (CNC · 2026 SEBI)), "
+            "15.0 bps slippage, cost rates as of 2026-11-07; starting capital 1000000.00 INR; "
+            "release ") in policy["yaml"]
     assert policy["basis"] in policy["yaml"] and "Basis" not in str(yaml.safe_load(policy["yaml"]))
 
 

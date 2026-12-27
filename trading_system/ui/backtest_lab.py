@@ -1469,9 +1469,12 @@ def run_backtest(
     release = release_info()
     data_fingerprint = hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest()
     rates_as_of = str(IndiaRates().as_of if calc.currency == "INR" else USRates().as_of)
+    basis_cost = next((c for c in COST_MODES if c["id"] == resolved.cost_mode), COST_MODES[0])
     basis = (
         f"engine {ENGINE_VERSION}; {series.source} prices {dates[0]}..{dates[-1]} ({len(dates)} sessions), "
-        f"sha256 {data_fingerprint[:16]}; cost rates as of {rates_as_of}; "
+        f"sha256 {data_fingerprint[:16]}; costs {resolved.cost_mode} ({basis_cost['label']}), "
+        f"{float(slippage_bps):.1f} bps slippage, cost rates as of {rates_as_of}; "
+        f"starting capital {float(capital):.2f} {calc.currency}; "
         f"release {release['short'] or 'unidentified'}"
     )
     policy = build_tradegate_policy(
