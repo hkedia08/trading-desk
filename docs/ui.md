@@ -307,8 +307,12 @@ Static HTML exports still show an explicitly labeled synthetic example and canno
 
 Malformed market bars (non-finite or inconsistent OHLC prices, negative volume or invalid dates)
 also return the actionable data-unavailable response, not a completed simulation. Integer settings
-reject fractions and non-finite values rather than truncating them. Saved older results are
-preserved and their engine-version difference is flagged in comparisons.
+reject fractions and non-finite values rather than truncating them. Every result shows its basis next to
+the figures: tested period and sessions, price source with SHA-256 fingerprint, engine version, cost
+model with slippage and fee-rate date, starting capital and, when known, the release commit. The same
+basis appears in comparison tables, the PNG summary and as one `# Basis:` comment line in the exported
+policy (a comment, so the YAML TradeGate reads is unchanged). Saved results from older engines stay
+readable and are labeled as older; they are never ranked against current results (see below).
 
 Engine `lab-v3.5` simulation rules on `main` (results from earlier engines differ; see the
 [README version note](../README.md) before comparing with the hosted demo):
@@ -348,13 +352,18 @@ them; the strategy selector likewise has a short option and a wrapping full name
 Two saved runs are preselected when available; either selection can be changed. Different currencies, periods,
 market versus synthetic sources, data fingerprints, engine versions, rate dates or strategy
 parameters are flagged as **not like-for-like**; no winner or cross-currency delta is computed.
+Runs from different engine versions are **not comparable**: only their basis is shown, with
+**Load Run A/B settings to recalculate** to rerun either one on the current engine. The saved
+snapshot is not changed.
 
 Storage is browser/profile/site-origin specific, not an account or cloud backup. Reloading
 preserves snapshots; clearing site data or ending a private-browsing session may remove them.
 The limit is 20 snapshots with no automatic eviction; actual capacity depends on browser quota.
-Quota/permission errors are shown without claiming success. Corrupt or unsupported saved data
-is left untouched and reported, not silently reset. Remove deletes only the selected browser
-snapshot after confirmation. The paper ledger stays read-only. The optional stateless
+Quota/permission errors are shown without claiming success. Corrupt saved data is left untouched
+and reported, not silently reset. An individual saved item this Lab can no longer read is listed
+as unsupported and kept unchanged through later saves; readable runs stay usable. Remove deletes
+only the reviewed item after confirmation; if another tab changed the list first, nothing is
+removed and the list refreshes. The paper ledger stays read-only. The optional stateless
 planner does not receive holdings. Saving to a configured [Research Workspace](accounts.md)
 is a separate action that sends plan inputs for a server rerun, not this snapshot.
 Snapshots contain aggregate metrics over the full period; the displayed simulated trade log

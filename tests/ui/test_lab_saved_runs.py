@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -485,6 +486,130 @@ def test_storage_failures_capacity_and_provenance_warnings(page: Any) -> None:
     })""", KEY)
     page.evaluate("window.dispatchEvent(new Event('storage'))")
     playwright.expect(page.locator("#lab-storage-status")).to_contain_text("Browser storage is disabled")
+
+
+# Real output of the hosted lab-v3.2 engine (RELIANCE.NS, offline RSI, 2y, no benchmark) saved in the Lab's format.
+LEGACY_RUN = json.loads((Path(__file__).parent / "fixtures" / "lab_v3_2_reliance_offline_saved_run.json")
+                        .read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("width", [390, 1366])
+def test_older_engine_snapshot_stays_readable_but_is_never_compared(page: Any, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 844 if width < 600 else 900})
+    current = run_and_save(page, "rsi_reversion")
+    assert current["result"]["engine_version"] == lab.ENGINE_VERSION != LEGACY_RUN["result"]["engine_version"]
+    stored = json.dumps({"version": 1, "runs": [current, LEGACY_RUN]})
+    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, stored])
+    page.reload()
+    playwright.expect(page.locator("#lab-saved-list")).to_contain_text("lab-v3.2")
+    playwright.expect(page.locator("#lab-saved-list button")).to_have_count(4)
+
+    # The old snapshot opens with its own figures, period, data, engine and costs visible next to the result.
+    page.get_by_role("button", name=re.compile(r"^Open .*lab-v3\.2")).click()
+    playwright.expect(page.locator("#m-net-ret")).to_have_text("-8.81%")
+    basis = page.locator("#lab-basis")
+    for text in ("2025-01-21 to 2026-12-25 (504 daily sessions)", "SHA-256 97c10c860d8e",
+                 "lab-v3.2 · older than this site's " + lab.ENGINE_VERSION, "fee rates as of 2026-11-07",
+                 "15.0 bps slippage", "₹10,00,000.00"):
+        playwright.expect(basis).to_contain_text(text)
+    playwright.expect(page.locator("#lab-result-context")).to_contain_text("Calculated by lab-v3.2")
+    playwright.expect(page.locator("#lab-meta-strip")).to_contain_text("lab-v3.2")
+    assert_no_page_overflow(page)
+
+    # Cross-engine comparison shows only the basis, never performance figures or a ranking.
+    page.locator("#lab-compare-a").select_option(current["id"])
+    page.locator("#lab-compare-b").select_option(LEGACY_RUN["id"])
+    comparison = page.locator("#lab-comparison")
+    playwright.expect(comparison).to_contain_text("Not comparable: Run A was calculated by " + lab.ENGINE_VERSION)
+    assert "Net return" not in comparison.inner_text() and "-8.81" not in comparison.inner_text()
+    playwright.expect(comparison.get_by_role("rowheader", name="Engine")).to_be_visible()
+    assert_no_page_overflow(page)
+    comparison.get_by_role("button", name="Load Run B settings to recalculate").click()
+    assert page.locator("#lab-symbol").input_value() == "RELIANCE.NS"
+    assert page.locator("#lab-strategy").input_value() == "rsi_reversion" and page.locator("#lab-offline").is_checked()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("snapshot is unchanged")
+    assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
+
+    # Recalculating with the current engine produces a comparable snapshot; the old one is still kept.
+    page.locator("#lab-submit-btn").click()
+    playwright.expect(page.locator("#lab-headline")).to_contain_text("RELIANCE.NS")
+    playwright.expect(page.locator("#lab-basis")).not_to_contain_text("older than")
+    page.locator("#lab-save-btn").click()
+    runs = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs")
+    assert len(runs) == 3 and runs[2] == LEGACY_RUN
+    page.locator("#lab-compare-a").select_option(runs[0]["id"])
+    page.locator("#lab-compare-b").select_option(current["id"])
+    playwright.expect(comparison).to_contain_text("Net return")
+    for row in ("Engine", "Price data", "Costs"):
+        playwright.expect(comparison.get_by_role("rowheader", name=row, exact=True)).to_be_visible()
+    assert_no_page_overflow(page)
+
+
+def test_unsupported_saved_item_is_kept_without_hiding_readable_runs(page: Any) -> None:
+    current = run_and_save(page, "dual_ema")
+    broken = {"id": "pre-release", "saved_at": "2026-01-01T00:00:00Z", "result": {"ok": True, "symbol": "TCS.NS"}}
+    stored = json.dumps({"version": 1, "runs": [current, broken]})
+    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, stored])
+    page.reload()
+    saved = page.locator("#lab-saved-list")
+    playwright.expect(saved).to_contain_text("1 saved item from an older or incompatible Lab version cannot be opened")
+    playwright.expect(saved).to_contain_text("Unsupported saved item 1: TCS.NS / engine not recorded")
+    assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
+    page.get_by_role("button", name="Open RELIANCE.NS").click()
+    playwright.expect(page.locator("#lab-basis")).to_contain_text(lab.ENGINE_VERSION)
+    page.locator("#lab-save-btn").click()
+    runs = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs")
+    assert len(runs) == 3 and runs[2] == broken
+    page.once("dialog", lambda dialog: dialog.accept())
+    saved.get_by_role("button", name="Remove unsupported saved item 1").click()
+    playwright.expect(saved).not_to_contain_text("Unsupported saved item")
+    runs = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs")
+    assert [run["id"] for run in runs] == [runs[0]["id"], current["id"]]
+
+
+def test_removals_target_exactly_the_reviewed_item_across_tabs(page: Any) -> None:
+    current = run_and_save(page, "dual_ema")
+
+    def broken(symbol: str, run_id: str = "pre-release") -> dict[str, Any]:
+        return {"id": run_id, "saved_at": "2026-01-01T00:00:00Z", "result": {"ok": True, "symbol": symbol}}
+
+    def put(runs: list[dict[str, Any]], reload: bool = True) -> None:
+        page.evaluate("([key, value]) => localStorage.setItem(key, value)",
+                      [KEY, json.dumps({"version": 1, "runs": runs})])
+        if reload:
+            page.reload()
+
+    def stored() -> list[dict[str, Any]]:
+        return page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs")
+
+    page.on("dialog", lambda dialog: dialog.accept())
+    saved = page.locator("#lab-saved-list")
+    tcs, infy = broken("TCS.NS"), broken("INFY.NS")
+    put([current, tcs, infy])
+    playwright.expect(saved).to_contain_text("Unsupported saved item 1: TCS.NS")
+
+    # Another tab deletes TCS, shifting INFY into the reviewed slot: nothing is removed and the list refreshes.
+    put([current, infy], reload=False)
+    saved.get_by_role("button", name="Remove unsupported saved item 1").click()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("Nothing was removed")
+    assert stored() == [current, infy]
+    playwright.expect(saved).to_contain_text("Unsupported saved item 1: INFY.NS")
+    playwright.expect(saved).not_to_contain_text("TCS.NS")
+
+    # Another tab prepends an unrelated legacy entry: the reviewed INFY entry is found and only it is removed.
+    put([tcs, current, infy], reload=False)
+    saved.get_by_role("button", name="Remove unsupported saved item 1").click()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("Unsupported saved item removed")
+    assert stored() == [tcs, current]
+
+    # A readable run removal never drops an unsupported entry that happens to share its ID.
+    twin = broken("WIPRO.NS", current["id"])
+    put([current, twin])
+    playwright.expect(saved).to_contain_text("Unsupported saved item 1: WIPRO.NS")
+    saved.get_by_role("button", name="Remove RELIANCE.NS").click()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("Saved run removed")
+    assert stored() == [twin]
+    playwright.expect(saved).to_contain_text("Unsupported saved item 1: WIPRO.NS")
 
 
 def test_policy_download_and_visible_copy_download_failures(page: Any) -> None:

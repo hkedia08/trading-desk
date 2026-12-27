@@ -102,6 +102,7 @@
   <span>READ-ONLY · no order, kill-switch or config controls</span><span>times IST · INR lakh/crore</span>
   <span>refresh {{ chrome.refresh_seconds or 60 }} s</span><span>state {{ chrome.state_dir }}</span><span>research {{ chrome.research_dir }}</span>
   {% endif %}
+  <span class="release-id" id="release-id">Release {% if RELEASE.commit %}<a href="{{ RELEASE.url }}" rel="noopener" class="mono">{{ RELEASE.short }}</a>{% else %}<span class="mono">unidentified build</span>{% endif %} · Lab engine <span class="mono">{{ RELEASE.engine_version }}</span></span>
   <nav class="foot-links" aria-label="Pricing and legal">
     <a href="/pricing">Pricing</a>
     <a href="/privacy">Privacy</a>

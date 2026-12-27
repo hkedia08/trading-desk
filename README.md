@@ -9,7 +9,7 @@
 
 [Review holdings](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/) · [Try Backtest Lab](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/lab) · [View the simulated paper desk](https://trading-desk.whitebeach-f6053e4d.centralindia.azurecontainerapps.io/paper) · [Watch the walkthrough](https://youtu.be/iwLtKjIcMr8)
 
-**Version note:** The latest published [GitHub release is `v3.2.0`](https://github.com/hkedia08/trading-desk/releases/latest); the hosted demo currently reports Lab engine `lab-v3.2`. These docs follow `main`, which uses `lab-v3.5`. The Python distribution has separate metadata (`trading-system`, version `0.1.0`).
+**Version note:** The latest published [GitHub release is `v3.2.0`](https://github.com/hkedia08/trading-desk/releases/latest); the hosted demo currently reports Lab engine `lab-v3.2`. These docs follow `main`, which uses `lab-v3.5`; check a host's `/healthz` `release` field or page footer for its engine and commit ([details](docs/LAUNCH.md#identify-the-deployed-release)). The Python distribution has separate metadata (`trading-system`, version `0.1.0`).
 
 ## Run the demo locally
 

@@ -37,6 +37,16 @@ Upload `dist/demo` to Cloudflare Pages or publish it with a GitHub Pages workflo
 
 Create a Render Blueprint from [`render.yaml`](../render.yaml), or build [`deploy/demo/Dockerfile`](../deploy/demo/Dockerfile) with the repository root as build context. The image seeds `/demo`, runs as non-root, honors `PORT`, and checks `/healthz` over loopback. Set `TS_ALLOWED_HOSTS` to the hostname visitors use.
 
+### Identify the deployed release
+
+`/healthz` returns `release` (`engine_version`, `commit`, `source`) and every page footer shows the same release and Lab engine. The commit comes from `TS_RELEASE_SHA`, then `VERCEL_GIT_COMMIT_SHA` or `RENDER_GIT_COMMIT` when the platform exposes them; otherwise it reads "unidentified build". For container images pass it at build time:
+
+```bash
+docker build -f deploy/demo/Dockerfile --build-arg TS_RELEASE_SHA=$(git rev-parse HEAD) .
+```
+
+CI builds the demo image this way and checks that `/healthz` reports the built commit.
+
 ### Before publishing an ASGI mirror
 
 - Set `PUBLIC_BASE_URL` to the canonical public HTTP(S) origin (no path, query or fragment) so canonical links, Open Graph and `/sitemap.xml` use the right host. `GOOGLE_SITE_VERIFICATION` is optional. `/robots.txt` advertises the sitemap; `/paper` is `noindex` but not access-controlled by that directive.

@@ -127,7 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -f deploy/demo/Dockerfile -t trading-desk-demo:ci .
+        run: docker build -f deploy/demo/Dockerfile --build-arg TS_RELEASE_SHA=${{ github.sha }} -t trading-desk-demo:ci .
       - name: Smoke test
         run: docker run --rm trading-desk-demo:ci python -c "import psycopg, authlib, sqlalchemy, trading_system.saas.routes"
       - name: Accounts stay off without configuration
@@ -135,6 +135,9 @@ jobs:
           docker run -d --name demo -p 127.0.0.1:8787:8787 trading-desk-demo:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/healthz && break; sleep 1; done
           test "$(curl -fsS http://127.0.0.1:8787/api/account)" = '{"enabled":false,"authenticated":false}'
+      - name: Release identity matches the built commit
+        run: |
+          curl -fsS http://127.0.0.1:8787/healthz | python3 -c "import json, sys; r = json.load(sys.stdin)['release']; assert r['commit'] == '${{ github.sha }}' and r['source'] == 'build', r; print(r)"
       - name: Guest demo smoke (every page, chart data, assets, read-only) in the running container
         run: docker exec -i demo python - < scripts/demo_smoke.py
       - name: Container health check passes

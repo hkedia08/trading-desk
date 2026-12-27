@@ -54,9 +54,12 @@ RUN groupadd --system --gid "${GID}" trading \
 COPY --from=builder /opt/venv /opt/venv
 COPY deploy/docker/dashboard_refresh.py /opt/trading-deploy/dashboard_refresh.py
 
+# Source commit shown in /healthz and the page footer: --build-arg TS_RELEASE_SHA=$(git rev-parse HEAD)
+ARG TS_RELEASE_SHA=""
 # TZ only affects container-local log timestamps; market schedules use their own
 # exchange time zones (Asia/Kolkata, America/New_York) via the tz database.
 ENV PATH=/opt/venv/bin:$PATH \
+    TS_RELEASE_SHA=${TS_RELEASE_SHA} \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TZ=UTC \

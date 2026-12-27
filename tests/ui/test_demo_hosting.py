@@ -21,6 +21,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 from trading_system.ui.app import NAV
+from trading_system.ui.release import release_info
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXED_NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
@@ -69,6 +70,7 @@ def test_vercel_api_index_serves_all_routes_read_only_without_touching_var_paper
             "app": "trading-system-dashboard",
             "read_only": True,
             "environment": "demo",
+            "release": release_info(),
         }
 
         css = client.get("/static/app.css")

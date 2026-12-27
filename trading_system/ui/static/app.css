@@ -710,6 +710,14 @@ body[data-page="lab"] .tbl td, body[data-page="lab"] .tbl th { padding: 12px 16p
 #research-output meter { display: block; width: 100%; height: 18px; }
 #research-output .research-returns { padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
 .lab-selection { display: block; margin: 8px 0 0; color: var(--text-2); font: 13px/1.6 var(--sans); overflow-wrap: anywhere; }
+.lab-basis { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 10px 0 12px; padding: 10px 12px;
+  border: 1px solid var(--border-soft); border-radius: 8px; font: 13px/1.5 var(--sans); }
+.lab-basis dt { color: var(--muted); }
+.lab-basis dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; }
+.lab-basis .lab-basis-warn, .lab-comparison-blocked { color: var(--accent); font-weight: 600; }
+@media (max-width: 420px) { .lab-basis { grid-template-columns: minmax(0, 1fr); } .lab-basis dd + dt { margin-top: 6px; } }
+.lab-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.lab-recovery-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 :is(#lab-comparison, #research-output) .lab-comparison-wrap { max-height: none; overflow: visible; margin-top: 20px; }
 .lab-comparison-wrap table { width: 100%; min-width: 0; table-layout: fixed; }
 .lab-comparison-wrap th, .lab-comparison-wrap td { overflow-wrap: anywhere; white-space: normal; }

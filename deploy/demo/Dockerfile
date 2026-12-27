@@ -58,7 +58,10 @@ RUN groupadd --system --gid "${GID}" trading \
 
 COPY --from=builder /opt/venv /opt/venv
 
+# Source commit shown in /healthz and the page footer: --build-arg TS_RELEASE_SHA=$(git rev-parse HEAD)
+ARG TS_RELEASE_SHA=""
 ENV PATH=/opt/venv/bin:$PATH \
+    TS_RELEASE_SHA=${TS_RELEASE_SHA} \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TZ=UTC \

@@ -42,6 +42,7 @@ from trading_system.broker.costs import (
     USRates,
 )
 from trading_system.core.models import Instrument, Market, Side
+from trading_system.ui.release import ENGINE_VERSION, release_info
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9^.\-]{1,20}$")
 YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
@@ -1241,8 +1242,13 @@ def build_tradegate_policy(
     max_drawdown_pct: float,
     mc_p95_drawdown_pct: float,
     cost_mode: str = "AUTO",
+    basis: str | None = None,
 ) -> dict[str, Any]:
-    """Derive a paper-only TradeGate v1 policy calibrated from backtest risk."""
+    """Derive a paper-only TradeGate v1 policy calibrated from backtest risk.
+
+    ``basis`` records the engine, price data and cost rates of the run as a YAML comment, so a policy file stays
+    traceable to its simulation without changing what TradeGate parses.
+    """
     sym = validate_symbol(symbol)
     mkt = infer_market(sym, market)
     is_in = mkt == "IN"
@@ -1267,11 +1273,12 @@ def build_tradegate_policy(
     exposure = max(0.0001, math.floor(exposure * 10_000) / 10_000)
     order_cap = exposure / 2
     cash_buffer = daily_loss * 2
+    basis_line = " ".join((basis or "supplied risk metrics only; not tied to a verified Lab run").split())
     yaml_text = (
-        "# TradeGate v1 research policy (no live mode)\n"
         f"# {sym} / {json.dumps(strategy)} / {json.dumps(cost_mode)}; reference capital {capital:.2f} {currency}\n"
         f"# Run sizing {position_size_pct:.2f}%; stop {stop_loss_pct:.2f}%; annual volatility {annual_vol_pct:.2f}%\n"
         f"# Historical drawdown {max_drawdown_pct:.2f}%; bootstrap P95 drawdown {mc_p95_drawdown_pct:.2f}%\n"
+        f"# Basis: {basis_line}\n"
         f"# Review in TradeGate: {TRADEGATE_URL}\n"
         "version: 1\n"
         "allowed_modes: [BACKTEST, PAPER, SANDBOX]\n"
@@ -1308,6 +1315,7 @@ def build_tradegate_policy(
         "currency": currency,
         "filename": f"tradegate-{clean_sym.lower()}-{profile}.yaml",
         "tradegate_url": TRADEGATE_URL,
+        "basis": basis,
         "calibration": {
             "max_position_weight": exposure,
             "max_order_pct_equity": order_cap,
@@ -1458,6 +1466,14 @@ def run_backtest(
     metrics = _compute_metrics(net_eq, gross_eq, bench_aligned, trades, fee_totals, exposed_days, capital, mc)
     heatmap = _monthly_heatmap(dates, net_eq)
 
+    release = release_info()
+    data_fingerprint = hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest()
+    rates_as_of = str(IndiaRates().as_of if calc.currency == "INR" else USRates().as_of)
+    basis = (
+        f"engine {ENGINE_VERSION}; {series.source} prices {dates[0]}..{dates[-1]} ({len(dates)} sessions), "
+        f"sha256 {data_fingerprint[:16]}; cost rates as of {rates_as_of}; "
+        f"release {release['short'] or 'unidentified'}"
+    )
     policy = build_tradegate_policy(
         symbol=resolved.symbol,
         market=resolved.market,
@@ -1469,6 +1485,7 @@ def run_backtest(
         max_drawdown_pct=metrics["max_drawdown_pct"],
         mc_p95_drawdown_pct=metrics["mc_p95_drawdown_pct"],
         cost_mode=resolved.cost_mode,
+        basis=basis,
     )
 
     if counters is not None:
@@ -1528,8 +1545,9 @@ def run_backtest(
         "benchmark_instrument": benchmark_instrument,
         "data_badge": series.badge,
         "data_note": series.note,
-        "engine_version": "lab-v3.5",
-        "data_fingerprint": hashlib.sha256(frame.to_json(date_format="iso").encode()).hexdigest(),
+        "engine_version": ENGINE_VERSION,
+        "release_commit": release["commit"],
+        "data_fingerprint": data_fingerprint,
         "benchmark_fingerprint": (
             hashlib.sha256(bench_series.frame.to_json(date_format="iso").encode()).hexdigest()
             if bench_series else None
@@ -1554,7 +1572,7 @@ def run_backtest(
             "label": cost_info["label"],
             "summary": cost_info["summary"],
             "slippage_bps": slippage_bps,
-            "rates_as_of": str(IndiaRates().as_of if calc.currency == "INR" else USRates().as_of),
+            "rates_as_of": rates_as_of,
             "breakdown": cost_breakdown,
         },
         "params": {
@@ -1600,5 +1618,6 @@ def lab_catalog() -> dict[str, Any]:
         "yahoo_exchanges": YAHOO_EXCHANGES,
         "ranges": list(VALID_RANGES),
         "tradegate_url": TRADEGATE_URL,
+        "engine_version": ENGINE_VERSION,
         "stats": LAB_COUNTERS.snapshot(),
     }

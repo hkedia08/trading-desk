@@ -39,6 +39,7 @@ from .cache import SnapshotCache
 from .pages import Pages
 from .production import Production, UiConfig
 from .readonly import Issues
+from .release import release_info
 from .research import Research
 
 log = logging.getLogger("trading_system.ui")
@@ -146,6 +147,7 @@ def build_templates() -> Jinja2Templates:
     env.filters["pretty"] = _pretty
     env.filters["dayiso"] = fmt.fmt_day_iso
     env.globals["NAV"] = NAV
+    env.globals["RELEASE"] = release_info()
     return Jinja2Templates(env=env)
 
 
@@ -576,7 +578,8 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
         stats = LAB_COUNTERS.snapshot()
         response.headers["X-Lab-Backtests-Run"] = str(stats["lab_backtests_run"])
         response.headers["X-Policy-Exports"] = str(stats["policy_exports"])
-        return {"ok": True, "app": "trading-system-dashboard", "read_only": True, "environment": cfg.environment}
+        return {"ok": True, "app": "trading-system-dashboard", "read_only": True, "environment": cfg.environment,
+                "release": release_info()}
 
     if warm:
         def _warm() -> None:

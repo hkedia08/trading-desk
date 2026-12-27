@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -298,6 +299,56 @@ def test_wilder_rsi_seeds_with_simple_average() -> None:
                        rsi_oversold=32, position_size_pct=100)
     weights, _ = lab.compute_target_weights(_bars(list(close), list(close)), params)
     assert weights[5] == 1.0
+
+
+def test_reliance_offline_504_session_scenario_is_reproducible() -> None:
+    """Pins the public 2y RELIANCE.NS synthetic run that diverged between lab-v3.2 (Azure) and lab-v3.5."""
+    yaml = pytest.importorskip("yaml")
+
+    params = lab.parse_lab_params({"symbol": "RELIANCE.NS", "offline": "1", "strategy": "rsi_reversion",
+                                   "benchmark": "NONE"})
+    result = run_backtest(params, counters=None, end_day=date(2026, 12, 25))
+    assert (result["sessions"], result["start_date"], result["end_date"]) == (504, "2025-01-21", "2026-12-25")
+    assert result["data_fingerprint"].startswith("97c10c860d8eb4e4")
+    assert result["data_source"] == "offline_fallback" and result["engine_version"] == lab.ENGINE_VERSION == "lab-v3.5"
+
+    # Warm-up edge: the first RSI(14) value uses the simple-average Wilder seed (34.07 on 2025-02-10), which is
+    # above the 32 oversold threshold, so there is no 2025-02-11 entry (the legacy seed gave 25.48 and bought).
+    frame = lab.generate_offline_series("RELIANCE.NS", "2y", end_day=date(2026, 12, 25))
+    rsi = lab._wilder_rsi(frame["close"], 14)
+    assert (rsi.iloc[:14] == 50.0).all() and str(frame.index[14].date()) == "2025-02-10"  # neutral until seeded
+    assert rsi.iloc[14] == pytest.approx(34.07, abs=0.005) and rsi.iloc[14] > params.rsi_oversold
+    first = result["trades"][-1]
+    assert (first["entry_date"], first["qty"], first["entry_price"]) == ("2025-05-29", 834, 1132.8)
+    assert result["entries"] == {"attempted": 10, "filled": 10, "unaffordable": 0, "rounded_to_zero": 0}
+
+    m, costs = result["metrics"], result["cost_model"]
+    assert (m["trade_count"], m["net_return_pct"], m["gross_return_pct"]) == (10, -29.24, -26.68)
+    assert costs["id"] == "india_delivery" and costs["rates_as_of"] == "2026-11-07"
+    amounts = {row["key"]: row["amount"] for row in costs["breakdown"]}
+    assert amounts["dp_charge"] == 130.0  # ₹13 DP charge per completed sell, 10 sells
+    assert sum(amounts.values()) == pytest.approx(m["direct_costs_total"], abs=0.011) == 37808.39
+    assert m["direct_costs_total"] == pytest.approx(m["statutory_fees_total"] + m["slippage_total"], abs=0.011)
+    assert m["cost_drag_amount"] == pytest.approx(m["direct_costs_total"] + m["path_effect_amount"], abs=0.011)
+
+    policy = result["tradegate_policy"]
+    assert ("# Basis: engine lab-v3.5; offline_fallback prices 2025-01-21..2026-12-25 (504 sessions), "
+            "sha256 97c10c860d8eb4e4; cost rates as of 2026-11-07; release ") in policy["yaml"]
+    assert policy["basis"] in policy["yaml"] and "Basis" not in str(yaml.safe_load(policy["yaml"]))
+
+
+def test_release_identity_prefers_build_sha_and_ignores_malformed_values() -> None:
+    from trading_system.ui.release import release_info
+
+    sha = "b44513b542fb507df59936cdd791f7013ce651e3"
+    assert release_info({})["commit"] is None and release_info({})["source"] == "unknown"
+    assert release_info({"VERCEL_GIT_COMMIT_SHA": sha.upper()}) == {
+        "engine_version": lab.ENGINE_VERSION, "commit": sha, "short": sha[:12], "source": "vercel",
+        "url": f"https://github.com/hkedia08/trading-desk/commit/{sha}",
+    }
+    assert release_info({"TS_RELEASE_SHA": "a" * 40, "VERCEL_GIT_COMMIT_SHA": sha})["source"] == "build"
+    assert release_info({"TS_RELEASE_SHA": "main; rm -rf", "RENDER_GIT_COMMIT": sha})["source"] == "render"
+    assert release_info({"TS_RELEASE_SHA": "<script>"})["commit"] is None
 
 
 def test_too_short_single_run_is_rejected(client: Any) -> None:
@@ -730,6 +781,9 @@ def test_lab_endpoints_og_tags_tradegate_yaml_and_stateless_guarantee(env: dict[
     hz = client.get("/healthz")
     assert hz.status_code == 200
     assert hz.json()["ok"] is True and hz.json()["read_only"] is True
+    assert hz.json()["release"]["engine_version"] == lab.ENGINE_VERSION == body["engine_version"]
+    assert "# Basis: engine " + lab.ENGINE_VERSION in body["tradegate_policy"]["yaml"]
+    assert 'class="release-id"' in lab_html.text and lab.ENGINE_VERSION in lab_html.text
     assert int(hz.headers["x-lab-backtests-run"]) == stats_after["lab_backtests_run"]
     assert int(hz.headers["x-policy-exports"]) == stats_after["policy_exports"]
 

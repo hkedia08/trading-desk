@@ -308,6 +308,7 @@
     byId("lab-plain-source").textContent = "Data: " + sourceDescription(data.data_source) + ". Period: " +
       data.start_date + " to " + data.end_date + " (" + data.sessions + " sessions)." +
       (data.benchmark ? " Benchmark: " + sourceDescription(data.benchmark_source) + "." : "");
+    renderBasis(byId("lab-basis"), data);
 
     var badge = byId("lab-data-badge");
     if (badge) {
@@ -324,7 +325,8 @@
     if (byId("lab-meta-strip")) {
       byId("lab-meta-strip").innerHTML =
         '<span class="mono">' + escapeHtml(data.start_date) + " → " + escapeHtml(data.end_date) + " (" + escapeHtml(data.sessions) + ' sessions)</span>' +
-        '<span class="badge">' + escapeHtml(cur) + "</span>";
+        '<span class="badge">' + escapeHtml(cur) + "</span>" +
+        '<span class="badge' + (engineIsCurrent(data) ? "" : " badge-bad") + '">' + escapeHtml(data.engine_version || "engine unknown") + "</span>";
     }
 
     var netRet = byId("m-net-ret");
@@ -479,8 +481,40 @@
   }
   function runLabel(run) {
     var r = run.result;
-    return r.symbol + " / " + (r.strategy.name || r.strategy.short) + " / " + r.data_badge + " / saved " +
-      new Date(run.saved_at).toLocaleString();
+    return r.symbol + " / " + (r.strategy.name || r.strategy.short) + " / " + r.data_badge + " / " + r.engine_version +
+      " / saved " + new Date(run.saved_at).toLocaleString();
+  }
+  // ------------------------------------------------------------------ Result basis (period, data, engine, costs)
+  function engineIsCurrent(r) { return !catalog.engine_version || r.engine_version === catalog.engine_version; }
+  function shortHash(value) { return typeof value === "string" && value ? value.slice(0, 12) : "not recorded"; }
+  function costBasis(r) {
+    var c = r.cost_model || {}, slip = r.params && Number.isFinite(r.params.slippage_bps) ? r.params.slippage_bps : c.slippage_bps;
+    return (c.label || "Cost model not recorded") + " · " + (Number.isFinite(slip) ? fmtNum(slip, 1) + " bps slippage" : "slippage not recorded") +
+      " · fee rates as of " + (c.rates_as_of || "not recorded");
+  }
+  function basisRows(r) {
+    var rows = [
+      ["Tested period", r.start_date + " to " + r.end_date + " (" + r.sessions + " daily sessions)"],
+      ["Price data", (r.data_badge || r.data_source) + " · SHA-256 " + shortHash(r.data_fingerprint) +
+        (r.benchmark ? " · benchmark " + r.benchmark + " SHA-256 " + shortHash(r.benchmark_fingerprint) : "")],
+      ["Engine", (r.engine_version || "not recorded") + (engineIsCurrent(r) ? "" :
+        " · older than this site's " + catalog.engine_version + "; rules differ, so recalculate before comparing")],
+      ["Costs", costBasis(r)],
+      ["Starting capital", fmtMoney(r.metrics.initial_capital, r.currency, 2)]
+    ];
+    if (r.release_commit) rows.push(["Release", shortHash(r.release_commit)]);
+    return rows;
+  }
+  function renderBasis(list, r) {
+    if (!list) return;
+    list.replaceChildren();
+    basisRows(r).forEach(function (row) {
+      var dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = row[0];
+      dd.textContent = row[1];
+      if (row[0] === "Engine" && !engineIsCurrent(r)) dd.className = "lab-basis-warn";
+      list.append(dt, dd);
+    });
   }
   function makeTable(headers, rows) {
     var table = document.createElement("table");
@@ -538,6 +572,43 @@
     }
     var x = a.result, y = b.result, differences = window.LabStorage.differences(x, y);
     var note = document.createElement("p");
+    if (x.engine_version !== y.engine_version) {
+      // Different engine rules (warm-up, sizing, fees) change results for identical inputs: never show them side by side.
+      note.className = "lab-comparison-blocked";
+      note.textContent = "Not comparable: Run A was calculated by " + x.engine_version + " and Run B by " + y.engine_version +
+        ". Engine rules changed, so identical settings can produce different trades, costs and returns. No performance " +
+        "figures or ranking are shown. Both saved snapshots are kept unchanged.";
+      box.appendChild(note);
+      box.appendChild(makeTable(["Basis", "Run A", "Run B"], basisRows(x).map(function (row, i) {
+        return [row[0], row[1], (basisRows(y)[i] || [row[0], ""])[1]];
+      })));
+      var stale = [[a, "A"], [b, "B"]].filter(function (pair) { return !engineIsCurrent(pair[0].result); });
+      var help = document.createElement("p");
+      help.className = "small";
+      help.textContent = stale.length ?
+        "To compare, load the older run's settings, choose Run Simulation to recalculate with " + catalog.engine_version +
+          ", save it, then compare the two current-engine snapshots." :
+        "Recalculate both runs with the same engine before comparing.";
+      box.appendChild(help);
+      var actions = document.createElement("div");
+      actions.className = "lab-recovery-actions";
+      stale.forEach(function (pair) {
+        var load = document.createElement("button");
+        load.type = "button"; load.className = "btn btn-ghost";
+        load.textContent = "Load Run " + pair[1] + " settings to recalculate";
+        load.addEventListener("click", function () {
+          if (busy) { storageStatus("Wait for the running simulation before loading saved settings."); return; }
+          syncForm(pair[0].result.params, pair[0].result.data_source === "offline_fallback");
+          previewPlan();
+          storageStatus("Run " + pair[1] + " settings loaded. Choose Run Simulation to recalculate with " + catalog.engine_version +
+            "; the saved " + pair[0].result.engine_version + " snapshot is unchanged.");
+          byId("lab-submit-btn").focus();
+        });
+        actions.appendChild(load);
+      });
+      if (stale.length) box.appendChild(actions);
+      return;
+    }
     note.textContent = differences.length ?
       "Not like-for-like: data or settings differ below. These are descriptive results, not a ranking. Currency amounts must not be subtracted across currencies." :
       "Matching inputs and data snapshots. Historical simulations are not predictions.";
@@ -546,9 +617,13 @@
     if (differences.length) box.appendChild(makeTable(["Different input / data", "Run A", "Run B"], differences));
   }
   function metricTable(x, y, first, second, includeBenchmark = true) {
+    var bx = basisRows(x), by = basisRows(y);
     return makeTable(["Metric", first + " (" + x.currency + ")", second + " (" + y.currency + ")"],
       [["Source", x.data_badge, y.data_badge],
         ["Period", x.start_date + " to " + x.end_date, y.start_date + " to " + y.end_date],
+        ...bx.filter(function (row) { return ["Price data", "Engine", "Costs"].indexOf(row[0]) >= 0; }).map(function (row) {
+          return [row[0], row[1], by.find(function (other) { return other[0] === row[0]; })[1]];
+        }),
         ["Net return", fmtPct(x.metrics.net_return_pct, true), fmtPct(y.metrics.net_return_pct, true)],
         ...(includeBenchmark ? [
           ["Benchmark (before costs)", fmtPct(x.metrics.benchmark_return_pct, true), fmtPct(y.metrics.benchmark_return_pct, true)],
@@ -566,10 +641,10 @@
   }
   function renderSaved() {
     try {
-      var runs = window.LabStorage.load(window.localStorage);
+      var state = window.LabStorage.inspect(window.localStorage), runs = state.runs;
       var list = byId("lab-saved-list");
       list.replaceChildren();
-      if (!runs.length) list.textContent = "No saved runs yet.";
+      if (!runs.length && !state.unsupported.length) list.textContent = "No saved runs yet.";
       runs.forEach(function (run, index) {
         var row = document.createElement("p"), label = document.createElement("span");
         label.textContent = "Saved run " + (index + 1) + ": " + runLabel(run);
@@ -583,7 +658,10 @@
           renderResult(run.result);
           saveable = true;
           announceResult(run.result);
-          resultContext("Viewing saved snapshot: " + runLabel(run) + ". No market data was fetched.");
+          resultContext("Viewing saved snapshot: " + runLabel(run) + ". No market data was fetched." +
+            (engineIsCurrent(run.result) ? "" : " Calculated by " + run.result.engine_version + "; this site now uses " +
+              catalog.engine_version + ", whose rules can give different results. Choose Run Simulation to recalculate " +
+              "these settings; the saved snapshot stays unchanged."));
           byId("lab-save-next").textContent = "Saved snapshot opened. Compare saved runs, or change settings to run another simulation.";
           showError("");
           focusResult();
@@ -598,9 +676,38 @@
             window.LabStorage.remove(window.localStorage, run.id);
             renderSaved();
             storageStatus("Saved run removed from this browser.");
-          } catch (e) { storageStatus(e.message); }
+          } catch (e) { renderSaved(); storageStatus(e.message); }
         });
         row.appendChild(remove);
+        list.appendChild(row);
+      });
+      if (state.unsupported.length) {
+        var kept = document.createElement("p");
+        kept.className = "small lab-basis-warn";
+        kept.textContent = state.unsupported.length + (state.unsupported.length === 1 ? " saved item" : " saved items") +
+          " from an older or incompatible Lab version cannot be opened or compared. " +
+          (state.unsupported.length === 1 ? "It is" : "They are") + " kept unchanged in this browser until you remove " +
+          (state.unsupported.length === 1 ? "it." : "them.");
+        list.appendChild(kept);
+      }
+      state.unsupported.forEach(function (item, n) {
+        var raw = item.run && item.run.result, row = document.createElement("p"), label = document.createElement("span");
+        var described = raw && typeof raw.symbol === "string" ? raw.symbol.slice(0, 20) +
+          (typeof raw.engine_version === "string" ? " / " + raw.engine_version.slice(0, 20) : " / engine not recorded") : "unlabelled item";
+        label.textContent = "Unsupported saved item " + (n + 1) + ": " + described;
+        row.appendChild(label);
+        var drop = document.createElement("button");
+        drop.type = "button"; drop.className = "btn btn-ghost"; drop.textContent = "Remove";
+        drop.setAttribute("aria-label", "Remove unsupported saved item " + (n + 1));
+        drop.addEventListener("click", function () {
+          if (!window.confirm("Remove this unsupported saved item from this browser? It cannot be recovered.")) return;
+          try {
+            window.LabStorage.removeUnsupported(window.localStorage, item.index, item.snapshot);
+            renderSaved();
+            storageStatus("Unsupported saved item removed from this browser.");
+          } catch (e) { renderSaved(); storageStatus(e.message); }
+        });
+        row.appendChild(drop);
         list.appendChild(row);
       });
       ["lab-compare-a", "lab-compare-b"].forEach(function (id, index) {
@@ -1186,6 +1293,7 @@
           flat_zero_volume_dates: r.flat_zero_volume_dates, provisional_date: r.provisional_date,
           benchmark_provisional_date: r.benchmark_provisional_date,
           start_date: r.start_date, end_date: r.end_date, sessions: r.sessions, engine_version: r.engine_version,
+          release_commit: r.release_commit || null,
           rates_as_of: r.cost_model.rates_as_of, data_source: r.data_source, data_fingerprint: r.data_fingerprint,
           benchmark_source: r.benchmark_source, benchmark_fingerprint: r.benchmark_fingerprint };
       }) };
@@ -1305,7 +1413,7 @@
     // Header
     ctx.fillStyle = "#ffab1a";
     ctx.font = "800 18px monospace";
-    ctx.fillText("◆ TRADING DESK · BACKTEST LAB v3", 48, 62);
+    ctx.fillText("◆ TRADING DESK · BACKTEST LAB · " + (data.engine_version || "engine not recorded"), 48, 62);
     ctx.fillStyle = dark ? "#9fb0c7" : "#475569";
     ctx.font = "600 13px monospace";
     ctx.textAlign = "right";
@@ -1362,6 +1470,10 @@
 
     var loaded = 0;
     function finish() {
+      ctx.fillStyle = dark ? "#9fb0c7" : "#475569";
+      ctx.font = "500 12px monospace";
+      ctx.fillText("Price SHA-256 " + shortHash(data.data_fingerprint) + " · " + data.sessions + " sessions · " + costBasis(data) +
+        (data.release_commit ? " · release " + shortHash(data.release_commit) : ""), 48, H - 58, W - 96);
       ctx.fillStyle = dark ? "#6c7a90" : "#64748b";
       ctx.font = "600 12px monospace";
       ctx.fillText("github.com/hkedia08/trading-desk · Paper-Only Simulation · Not Investment Advice", 48, H - 38);

@@ -59,22 +59,34 @@
     });
     return run;
   }
-  function load(storage) {
+  // Container-level damage blocks all access (nothing is safe to rewrite). Individual runs that no longer validate,
+  // e.g. saved by an older Lab with a different shape, are reported and preserved verbatim through later writes.
+  function read(storage) {
     var text = storage.getItem(KEY);
-    if (text === null) return [];
+    if (text === null) return { all: [], runs: [], unsupported: [] };
     var data;
     try { data = JSON.parse(text); }
     catch (e) { throw new Error("Saved backtests cannot be read. Existing browser data was not changed."); }
     if (!data || data.version !== 1 || !Array.isArray(data.runs) || data.runs.length > LIMIT) {
       throw new Error("Unsupported saved-backtest format. Existing browser data was not changed.");
     }
-    var ids = new Set();
-    return data.runs.map(function (run) {
-      validate(run);
+    var ids = new Set(), runs = [], unsupported = [];
+    data.runs.forEach(function (run, index) {
+      try { validate(run); }
+      catch (e) {
+        unsupported.push({ index: index, run: run, reason: e.message, snapshot: JSON.stringify(run) });
+        return;
+      }
       if (ids.has(run.id)) throw new Error("Duplicate saved-backtest IDs. Existing browser data was not changed.");
       ids.add(run.id);
-      return run;
+      runs.push(run);
     });
+    return { all: data.runs, runs: runs, unsupported: unsupported };
+  }
+  function load(storage) { return read(storage).runs; }
+  function inspect(storage) {
+    var state = read(storage);
+    return { runs: state.runs, unsupported: state.unsupported };
   }
   function write(storage, runs) {
     try { storage.setItem(KEY, JSON.stringify({ version: 1, runs: runs })); }
@@ -82,16 +94,36 @@
     return runs;
   }
   function save(storage, result) {
-    var runs = load(storage);
-    if (runs.length >= LIMIT) throw new Error("20 runs saved. Remove a saved run before saving another.");
+    var state = read(storage);
+    if (state.all.length >= LIMIT) throw new Error("20 runs saved. Remove a saved run before saving another.");
     var run = validate({
       id: crypto.randomUUID(), saved_at: new Date().toISOString(),
       result: JSON.parse(JSON.stringify(result))
     });
-    return write(storage, [run].concat(runs));
+    write(storage, [run].concat(state.all));
+    return [run].concat(state.runs);
   }
+  var CHANGED = "Saved data changed in another tab. Nothing was removed; review the list again.";
+  // Removes only the readable run with this ID; unsupported entries are never matched by ID.
   function remove(storage, id) {
-    return write(storage, load(storage).filter(function (run) { return run.id !== id; }));
+    var state = read(storage);
+    var target = state.runs.find(function (run) { return run.id === id; });
+    if (!target) throw new Error(CHANGED);
+    write(storage, state.all.filter(function (run) { return run !== target; }));
+    return state.runs.filter(function (run) { return run !== target; });
+  }
+  // Removes exactly the unsupported entry the user reviewed, identified by its serialized snapshot. The reviewed
+  // position is preferred; if other tabs shifted entries, a single identical unsupported entry elsewhere is used.
+  // Anything else (edited, removed, or ambiguous) aborts without writing.
+  function removeUnsupported(storage, index, snapshot) {
+    if (typeof snapshot !== "string") throw new Error(CHANGED);
+    var state = read(storage);
+    var matches = state.unsupported.filter(function (item) { return item.snapshot === snapshot; });
+    var target = matches.find(function (item) { return item.index === index; }) ||
+      (matches.length === 1 ? matches[0] : null);
+    if (!target) throw new Error(CHANGED);
+    write(storage, state.all.filter(function (_, i) { return i !== target.index; }));
+    return { runs: state.runs, unsupported: state.unsupported.filter(function (item) { return item !== target; }) };
   }
   function differences(a, b) {
     var rows = [];
@@ -110,7 +142,8 @@
     });
     return rows;
   }
-  var api = { load: load, save: save, remove: remove, differences: differences };
+  var api = { load: load, inspect: inspect, save: save, remove: remove, removeUnsupported: removeUnsupported,
+    differences: differences };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.LabStorage = api;
 })();
