@@ -353,7 +353,7 @@ def test_populated_comparisons_and_selected_names_fit_without_sideways_scroll(pa
     for run in (first, second):
         run["result"]["strategy"]["name"] += " / extended generated label for multi-timeframe strategy comparison"
         run["result"]["metrics"]["final_equity_net"] = 123456789012345.67
-    second["result"]["data_fingerprint"] = "x" * 64
+    second["result"]["data_fingerprint"] = "f" * 64  # a different but valid price snapshot
     second["result"]["currency"] = "USD"
     page.evaluate(
         "([key, runs]) => localStorage.setItem(key, JSON.stringify({version: 1, runs}))",
@@ -457,7 +457,7 @@ def test_storage_failures_capacity_and_provenance_warnings(page: Any) -> None:
     differences = page.evaluate("([a, b]) => LabStorage.differences(a.result, b.result)", [saved, other])
     assert not differences
     other["result"].update(currency="USD", data_source="live_yahoo", data_badge="Live Market Data",
-                           data_fingerprint="different", start_date="2025-01-01")
+                           data_fingerprint="e" * 64, start_date="2025-01-01")
     page.evaluate(
         "([key, runs]) => localStorage.setItem(key, JSON.stringify({version: 1, runs}))", [KEY, [saved, other]],
     )
@@ -543,6 +543,75 @@ def test_older_engine_snapshot_stays_readable_but_is_never_compared(page: Any, w
     for row in ("Engine", "Price data", "Costs"):
         playwright.expect(comparison.get_by_role("rowheader", name=row, exact=True)).to_be_visible()
     assert_no_page_overflow(page)
+
+
+RELEASE = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.mark.parametrize("legacy_first", [True, False], ids=["legacy-as-A", "legacy-as-B"])
+def test_mixed_engine_basis_rows_are_symmetric(page: Any, legacy_first: bool) -> None:
+    current = run_and_save(page, "rsi_reversion")
+    current["result"]["release_commit"] = RELEASE
+    assert "release_commit" not in LEGACY_RUN["result"] or not LEGACY_RUN["result"]["release_commit"]
+    stored = json.dumps({"version": 1, "runs": [current, LEGACY_RUN]})
+    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, stored])
+    page.reload()
+    a, b = (LEGACY_RUN, current) if legacy_first else (current, LEGACY_RUN)
+    page.locator("#lab-compare-a").select_option(a["id"])
+    page.locator("#lab-compare-b").select_option(b["id"])
+    comparison = page.locator("#lab-comparison")
+    blocked = "Not comparable: Run A was calculated by " + a["result"]["engine_version"]
+    playwright.expect(comparison).to_contain_text(blocked)
+    rows = comparison.locator("tbody tr").evaluate_all(
+        "rs => rs.map(r => Array.from(r.children).map(c => (c.querySelector('.comparison-value') || c).textContent))")
+    labels = [r[0] for r in rows]
+    assert labels == ["Tested period", "Price data", "Engine", "Costs", "Starting capital", "Release"]
+    release = {r[0]: r[1:] for r in rows}["Release"]
+    assert release == (["not recorded", RELEASE[:12]] if legacy_first else [RELEASE[:12], "not recorded"])
+    assert "Net return" not in comparison.inner_text()
+    stale = "B" if not legacy_first else "A"
+    recalc = comparison.get_by_role("button", name=f"Load Run {stale} settings to recalculate")
+    playwright.expect(recalc).to_be_visible()
+    assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
+
+
+@pytest.mark.parametrize("field,value,reason", [
+    ("engine_version", "", "engine version not recorded"),
+    ("engine_version", "   ", "engine version not recorded"),
+    ("data_fingerprint", "", "price data SHA-256 not recorded or invalid"),
+    ("data_fingerprint", "abc123", "price data SHA-256 not recorded or invalid"),
+    ("benchmark_fingerprint", "", "benchmark SPY SHA-256 not recorded or invalid"),
+])
+def test_blank_or_invalid_basis_never_claims_a_match(page: Any, field: str, value: str, reason: str) -> None:
+    first = run_and_save(page, "rsi_reversion")
+    page.locator("#lab-strategy").select_option("dual_ema")
+    second = run_and_save(page, "rsi_reversion")
+    # Control: two complete current snapshots with identical inputs and data are a valid match.
+    page.locator("#lab-compare-a").select_option(first["id"])
+    page.locator("#lab-compare-b").select_option(second["id"])
+    comparison = page.locator("#lab-comparison")
+    playwright.expect(comparison).to_contain_text("Matching inputs and data snapshots")
+    playwright.expect(comparison).to_contain_text("Net return")
+
+    for run in (first, second):
+        if field == "benchmark_fingerprint":
+            run["result"]["benchmark"] = "SPY"
+            run["result"]["params"]["benchmark"] = "SPY"
+        run["result"][field] = value
+    stored = json.dumps({"version": 1, "runs": [second, first]})
+    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [KEY, stored])
+    page.reload()
+    playwright.expect(page.locator("#lab-saved-list button", has_text="Open")).to_have_count(2)
+    page.locator("#lab-compare-a").select_option(first["id"])
+    page.locator("#lab-compare-b").select_option(second["id"])
+    text = comparison.inner_text()
+    assert "Matching inputs" not in text and "Net return" not in text and "Not like-for-like" not in text
+    playwright.expect(comparison).to_contain_text("Run A has an incomplete basis (" + reason)
+    playwright.expect(comparison).to_contain_text("Run B has an incomplete basis (" + reason)
+    playwright.expect(comparison.get_by_role("button", name="Load Run A settings to recalculate")).to_be_visible()
+    comparison.get_by_role("button", name="Load Run B settings to recalculate").click()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("snapshot is unchanged")
+    assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
 
 
 def test_unsupported_saved_item_is_kept_without_hiding_readable_runs(page: Any) -> None:

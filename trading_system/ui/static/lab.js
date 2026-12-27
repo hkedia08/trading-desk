@@ -486,6 +486,20 @@
   }
   // ------------------------------------------------------------------ Result basis (period, data, engine, costs)
   function engineIsCurrent(r) { return !catalog.engine_version || r.engine_version === catalog.engine_version; }
+  // Same identity rules a live run must pass; a blank or malformed basis can never prove two snapshots match.
+  function basisProblems(r) {
+    var hash = /^[0-9a-f]{64}$/, day = /^\d{4}-\d{2}-\d{2}$/, problems = [];
+    if (typeof r.engine_version !== "string" || !r.engine_version.trim()) problems.push("engine version not recorded");
+    if (typeof r.data_fingerprint !== "string" || !hash.test(r.data_fingerprint)) {
+      problems.push("price data SHA-256 not recorded or invalid");
+    }
+    if (r.benchmark && (typeof r.benchmark_fingerprint !== "string" || !hash.test(r.benchmark_fingerprint))) {
+      problems.push("benchmark " + r.benchmark + " SHA-256 not recorded or invalid");
+    }
+    if (!day.test(r.start_date || "") || !day.test(r.end_date || "") || r.start_date >= r.end_date ||
+        !Number.isInteger(r.sessions) || r.sessions < 2) problems.push("tested period not recorded or invalid");
+    return problems;
+  }
   function shortHash(value) { return typeof value === "string" && value ? value.slice(0, 12) : "not recorded"; }
   function costBasis(r) {
     var c = r.cost_model || {}, slip = r.params && Number.isFinite(r.params.slippage_bps) ? r.params.slippage_bps : c.slippage_bps;
@@ -497,13 +511,23 @@
       ["Tested period", r.start_date + " to " + r.end_date + " (" + r.sessions + " daily sessions)"],
       ["Price data", (r.data_badge || r.data_source) + " · SHA-256 " + shortHash(r.data_fingerprint) +
         (r.benchmark ? " · benchmark " + r.benchmark + " SHA-256 " + shortHash(r.benchmark_fingerprint) : "")],
-      ["Engine", (r.engine_version || "not recorded") + (engineIsCurrent(r) ? "" :
+      ["Engine", ((typeof r.engine_version === "string" && r.engine_version.trim()) || "not recorded") + (engineIsCurrent(r) ? "" :
         " · older than this site's " + catalog.engine_version + "; rules differ, so recalculate before comparing")],
       ["Costs", costBasis(r)],
       ["Starting capital", fmtMoney(r.metrics.initial_capital, r.currency, 2)]
     ];
     if (r.release_commit) rows.push(["Release", shortHash(r.release_commit)]);
     return rows;
+  }
+  // Same rows in the same order whichever run is A; a basis item only one run recorded reads "not recorded" for the other.
+  function pairedBasisRows(x, y) {
+    var rx = basisRows(x), ry = basisRows(y), labels = [];
+    rx.concat(ry).forEach(function (row) { if (labels.indexOf(row[0]) < 0) labels.push(row[0]); });
+    function value(rows, label) {
+      var row = rows.find(function (r) { return r[0] === label; });
+      return row ? row[1] : "not recorded";
+    }
+    return labels.map(function (label) { return [label, value(rx, label), value(ry, label)]; });
   }
   function renderBasis(list, r) {
     if (!list) return;
@@ -572,22 +596,29 @@
     }
     var x = a.result, y = b.result, differences = window.LabStorage.differences(x, y);
     var note = document.createElement("p");
-    if (x.engine_version !== y.engine_version) {
-      // Different engine rules (warm-up, sizing, fees) change results for identical inputs: never show them side by side.
+    var invalid = [[a, "A"], [b, "B"]].map(function (pair) { return [pair, basisProblems(pair[0].result)]; })
+      .filter(function (entry) { return entry[1].length; });
+    if (invalid.length || x.engine_version !== y.engine_version) {
+      // Different engine rules (warm-up, sizing, fees) or an unknown basis: never show results side by side or ranked.
       note.className = "lab-comparison-blocked";
-      note.textContent = "Not comparable: Run A was calculated by " + x.engine_version + " and Run B by " + y.engine_version +
+      note.textContent = invalid.length ?
+        "Not comparable: " + invalid.map(function (entry) {
+          return "Run " + entry[0][1] + " has an incomplete basis (" + entry[1].join("; ") + ")";
+        }).join(". ") + ". Without a recorded engine and valid price data snapshot, matching inputs and data cannot be " +
+          "verified. No performance figures or ranking are shown. Both saved snapshots are kept unchanged." :
+        "Not comparable: Run A was calculated by " + x.engine_version + " and Run B by " + y.engine_version +
         ". Engine rules changed, so identical settings can produce different trades, costs and returns. No performance " +
         "figures or ranking are shown. Both saved snapshots are kept unchanged.";
       box.appendChild(note);
-      box.appendChild(makeTable(["Basis", "Run A", "Run B"], basisRows(x).map(function (row, i) {
-        return [row[0], row[1], (basisRows(y)[i] || [row[0], ""])[1]];
-      })));
-      var stale = [[a, "A"], [b, "B"]].filter(function (pair) { return !engineIsCurrent(pair[0].result); });
+      box.appendChild(makeTable(["Basis", "Run A", "Run B"], pairedBasisRows(x, y)));
+      var stale = [[a, "A"], [b, "B"]].filter(function (pair) {
+        return !engineIsCurrent(pair[0].result) || basisProblems(pair[0].result).length;
+      });
       var help = document.createElement("p");
       help.className = "small";
       help.textContent = stale.length ?
-        "To compare, load the older run's settings, choose Run Simulation to recalculate with " + catalog.engine_version +
-          ", save it, then compare the two current-engine snapshots." :
+        "To compare, load the run's settings, choose Run Simulation to recalculate with " + catalog.engine_version +
+          ", save it, then compare two complete current-engine snapshots." :
         "Recalculate both runs with the same engine before comparing.";
       box.appendChild(help);
       var actions = document.createElement("div");
@@ -601,7 +632,7 @@
           syncForm(pair[0].result.params, pair[0].result.data_source === "offline_fallback");
           previewPlan();
           storageStatus("Run " + pair[1] + " settings loaded. Choose Run Simulation to recalculate with " + catalog.engine_version +
-            "; the saved " + pair[0].result.engine_version + " snapshot is unchanged.");
+            "; the saved " + ((pair[0].result.engine_version || "").trim() || "unrecorded-engine") + " snapshot is unchanged.");
           byId("lab-submit-btn").focus();
         });
         actions.appendChild(load);
