@@ -280,13 +280,19 @@ def validate_symbol(raw: str, *, allow_none: bool = False) -> str:
 
 
 def infer_market(symbol: str, requested: str = "AUTO") -> str:
-    req = (requested or "AUTO").strip().upper()
-    if req in ("IN", "US"):
-        return req
+    """The ticker's market; an explicit IN/US request must agree with it (fees, currency and policy follow it)."""
     sym = symbol.upper()
     if sym.endswith((".NS", ".BO")) or sym in ("^NSEI", "^BSESN", "^NSEBANK", "^CNXIT") or sym.startswith("NIFTY"):
-        return "IN"
-    return "US"
+        market = "IN"
+    else:
+        market = "US"
+    req = (requested or "AUTO").strip().upper()
+    if req in ("IN", "US") and req != market:
+        raise LabValidationError(
+            f"Market {req} does not match ticker {sym} ({market} listing). Use .NS or .BO for Indian listings, "
+            "or leave the market on Auto."
+        )
+    return market
 
 
 def _strip_exchange_suffix(symbol: str) -> str:
@@ -1331,6 +1337,7 @@ def build_tradegate_policy(
     cash_buffer = daily_loss * 2
     basis_line = " ".join((basis or "supplied risk metrics only; not tied to a verified Lab run").split())
     yaml_text = (
+        "# TradeGate v1 research policy (no live mode)\n"
         f"# {sym} / {json.dumps(strategy)} / {json.dumps(cost_mode)}; reference capital {capital:.2f} {currency}\n"
         f"# Run sizing {position_size_pct:.2f}%; stop {stop_loss_pct:.2f}%; annual volatility {annual_vol_pct:.2f}%\n"
         f"# Historical drawdown {max_drawdown_pct:.2f}%; bootstrap P95 drawdown {mc_p95_drawdown_pct:.2f}%\n"

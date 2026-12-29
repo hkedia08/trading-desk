@@ -11,7 +11,7 @@ import threading
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -252,19 +252,18 @@ def create_app(cfg: UiConfig, *, clock: Callable[[], datetime] | None = None,
 
     @app.get("/sitemap.xml")
     def sitemap() -> Response:
+        # No <lastmod>: deployed template mtimes are normalized by the build, not real edit dates.
         root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
         entries = (
-            ("/", ("holdings.html", "base.html"), "1.0"),
-            ("/lab", ("lab.html", "base.html"), "0.9"),
-            ("/pricing", ("pricing.html", "_public.html"), "0.7"),
-            ("/privacy", ("privacy.html", "_public.html"), "0.5"),
-            ("/terms", ("terms.html", "_public.html"), "0.5"),
+            ("/", "1.0"),
+            ("/lab", "0.9"),
+            ("/pricing", "0.7"),
+            ("/privacy", "0.5"),
+            ("/terms", "0.5"),
         )
-        for path, files, priority in entries:
+        for path, priority in entries:
             url = ET.SubElement(root, "url")
             ET.SubElement(url, "loc").text = public_base_url + path
-            modified = max((HERE / "templates" / name).stat().st_mtime for name in files)
-            ET.SubElement(url, "lastmod").text = datetime.fromtimestamp(modified, UTC).date().isoformat()
             ET.SubElement(url, "changefreq").text = "weekly"
             ET.SubElement(url, "priority").text = priority
         return Response(

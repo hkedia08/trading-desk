@@ -101,6 +101,18 @@ test("asset, exchange, product and currency metadata cannot be silently ignored"
   assert.equal(review(HEADER + ",Asset type,Exchange,Currency\nSPY,1,10,11,ETF,NYSE ARCA,USD", MAPPING, "USD").holdings.length, 1);
 });
 
+test("Kite-style imports reject conflicting venues before the four-column export loses exchange information", () => {
+  const kite = "Instrument,Qty.,Avg. cost,LTP,Exchange\r\nSAMPLE,10,100,110,NSE";
+  const table = csv.parse(kite);
+  const mapping = csv.suggest(table.headers).mapping;
+  assert.equal(csv.canonical(review(kite, mapping)), HEADER + "\r\nSAMPLE,10,100,110\r\n");
+  assert.throws(() => review(kite, mapping, "USD"), /Row 2: .*INR/);
+  assert.throws(() => review(kite + "\r\nPAPER,2,50,40,NASDAQ", mapping),
+    /No totals or export produced.*\nRow 3: .*USD.*separate/i);
+  assert.throws(() => review(HEADER + ",Segment,Currency\nSAMPLE,1,10,11,BSE-EQ,USD", MAPPING, "USD"),
+    /Row 2: .*INR/);
+});
+
 test("explicit currency, confirmation and valid past date are mandatory", () => {
   const text = HEADER + "\nA,1,10,11";
   for (const currency of ["", "AUTO", "EUR", "inr"]) assert.throws(() => review(text, MAPPING, currency), /Choose one currency/);

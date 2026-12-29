@@ -38,7 +38,7 @@ Alternatively, run `docker compose -f docker-compose.demo.yml up --build` from t
 
 Home (`/`) starts empty. Choose a UTF-8 CSV, select **INR or USD** and the broker snapshot date, review the four mappings and confirm it contains settled, long-only cash equities. Zerodha Kite-style `Instrument,Qty.,Avg. cost,LTP` headers can be suggested; ambiguous columns must be mapped explicitly. The summary uses file prices only and shows invested cost, snapshot value, unrealized P&L and concentration. Invalid or duplicate rows block all totals and export.
 
-**The CSV and results stay in tab memory:** no upload, account linkage, browser storage or live quotes. Clearing, reloading or leaving discards them. The optional [TradeGate](https://github.com/hkedia08/tradegate) CSV download is local and contains exactly `symbol,quantity,average_price,last_price`; use the same currency in TradeGate and carry the snapshot date separately. See the [supported CSV format and privacy limits](docs/ui.md#your-actual-holdings-private-csv-workflow).
+**The CSV and results stay in tab memory:** no upload, account linkage, browser storage or live quotes. Clearing, reloading or leaving discards them. The optional [TradeGate](https://github.com/hkedia08/tradegate) CSV download is local and contains exactly `symbol,quantity,average_price,last_price`; use the same currency in TradeGate and carry the snapshot date separately. See the [supported CSV format and privacy limits](docs/ui.md#your-actual-holdings-private-csv-workflow). Zerodha users can instead run the opt-in local [read-only Kite holdings sync](docs/holdings-sync.md) to write the same CSV; its access token is not itself read-only.
 
 ![Trading Desk holdings CSV review](docs/assets/holdings-overview.png)
 

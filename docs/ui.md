@@ -341,7 +341,9 @@ Engine `lab-v3.5` simulation rules on `main` (results from earlier engines diffe
   only for `.NS`/`.BO` tickers and US models only for US tickers, online and offline, in runs
   and in TradeGate policy exports (whose default cost mode is resolved per market). A mismatch
   is rejected with HTTP 400 before any data is fetched; when the ticker changes market the Lab
-  switches a mismatched cost model to that market's default. India delivery charges the DP fee
+  switches a mismatched cost model to that market's default. An explicit `market` (IN or US) in
+  a run or policy request must agree with the ticker; a contradicting one is rejected with HTTP 400
+  instead of re-pricing the ticker in the other market's currency and fees. India delivery charges the DP fee
   once per ticker per day, however many sells occur that day.
 
 After a successful run, **Save this result** (or **Save completed run**) stores the displayed snapshot in

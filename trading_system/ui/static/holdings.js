@@ -34,6 +34,8 @@
   async function readFile(file) {
     var ticket = ++generation;
     table = null; discardResult(); el("confirm").checked = false;
+    // A replacement file must never inherit the previous file's currency or broker date.
+    el("currency").value = ""; el("asof").value = "";
     fields.forEach(function (field) { el(field).replaceChildren(); });
     el("mapping").hidden = true; el("review").disabled = true;
     el("file-status").textContent = "Reading file locally...";

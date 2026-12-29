@@ -211,6 +211,14 @@ def build_parser() -> argparse.ArgumentParser:
     rv.add_argument("--symbol", help="resolve: the held symbol whose pending items are resolved")
     rv.add_argument("--reason", default="", help="resolve: what you checked/did (required)")
     rv.set_defaults(handler=_handle_review_actions)
+
+    from trading_system.holdings import cli as holdings_cli
+
+    hs = sub.add_parser("holdings-sync",
+                        help="opt-in local read-only broker holdings -> canonical CSV (Kite; never orders)",
+                        description=holdings_cli.DISCLOSURE)
+    holdings_cli.add_arguments(hs)
+    hs.set_defaults(handler=_handle_holdings_sync)
     return p
 
 
@@ -677,6 +685,12 @@ def _handle_scheduler(ctx: _CliContext) -> int:
         return max([o.exit_code for o in outcomes] + [1 if sched.tick_errors else 0])
     sched.run_forever()
     return 0
+
+
+def _handle_holdings_sync(ctx: _CliContext) -> int:
+    from trading_system.holdings import cli as holdings_cli
+
+    return holdings_cli.run(ctx.args, ctx.out, environ=ctx.environ, now=ctx.clock)
 
 
 def main(argv: Sequence[str] | None = None, *, stdout: TextIO | None = None,

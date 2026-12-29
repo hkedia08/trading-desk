@@ -477,6 +477,52 @@ def test_cost_mode_must_match_ticker_market(client: Any, monkeypatch: pytest.Mon
     assert res["currency"] == "USD" and res["cost_model"]["id"] == "us_zero"
 
 
+@pytest.mark.parametrize(("symbol", "market"), [
+    ("AAPL", "IN"), ("RELIANCE", "IN"), ("^GSPC", "IN"), ("RELIANCE.NS", "US"), ("TCS.BO", "US"), ("^NSEI", "US"),
+    ("NIFTY50", "us"),
+])
+def test_explicit_market_must_match_ticker(client: Any, monkeypatch: pytest.MonkeyPatch, symbol: str,
+                                           market: str) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("A contradicting market must be rejected before data or simulation")
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", forbidden)
+    with pytest.raises(LabValidationError, match="does not match ticker"):
+        lab.parse_lab_params({"symbol": symbol, "market": market, "offline": "1"})
+    with pytest.raises(LabValidationError, match="does not match ticker"):
+        run_backtest(LabParams(symbol=symbol, market=market, offline=True), counters=None)
+    with pytest.raises(LabValidationError, match="does not match ticker"):
+        lab.build_tradegate_policy(symbol=symbol, market=market, strategy="dual_ema", capital=100_000.0,
+                                   position_size_pct=50, stop_loss_pct=8, annual_vol_pct=20, max_drawdown_pct=-10,
+                                   mc_p95_drawdown_pct=-12)
+    risk = {"mc_p95_drawdown_pct": "-12", "annual_vol_pct": "20", "position_size_pct": "50"}
+    for endpoint, extra in (("/api/lab/run", {"offline": "1"}), ("/api/lab/tradegate-policy", risk)):
+        response = client.get(endpoint, params={"symbol": symbol, "market": market, **extra})
+        assert response.status_code == 400 and "does not match ticker" in response.json()["error"]
+
+
+def test_matching_explicit_market_is_accepted() -> None:
+    for symbol, market, currency in (("AAPL", "US", "USD"), ("RELIANCE.NS", "in", "INR"), ("^NSEI", "IN", "INR"),
+                                     ("SPY", "AUTO", "USD"), ("TCS.BO", "", "INR")):
+        params = lab.parse_lab_params({"symbol": symbol, "market": market, "offline": "1"})
+        policy = lab.build_tradegate_policy(symbol=symbol, market=market, strategy="dual_ema", capital=100_000.0,
+                                            position_size_pct=50, stop_loss_pct=8, annual_vol_pct=20,
+                                            max_drawdown_pct=-10, mc_p95_drawdown_pct=-12)
+        assert params.market == policy["market"] and policy["currency"] == currency
+        assert f'allowed: ["{policy["market"]}:{symbol}"]' in policy["yaml"]
+
+
+@pytest.mark.parametrize("basis", [None, "lab-v3.5; offline synthetic prices; rates 2026-04-04"])
+def test_policy_export_keeps_paper_only_header_and_basis(basis: str | None) -> None:
+    policy = lab.build_tradegate_policy(symbol="AAPL", market="AUTO", strategy="dual_ema", capital=100_000.0,
+                                        position_size_pct=50, stop_loss_pct=8, annual_vol_pct=20,
+                                        max_drawdown_pct=-10, mc_p95_drawdown_pct=-12, basis=basis)
+    lines = policy["yaml"].splitlines()
+    assert lines[0] == "# TradeGate v1 research policy (no live mode)"
+    expected = basis or "supplied risk metrics only; not tied to a verified Lab run"
+    assert f"# Basis: {expected}" in lines
+    assert "allowed_modes: [BACKTEST, PAPER, SANDBOX]" in lines and "LIVE" not in policy["yaml"].split("\n", 1)[1]
+
 def test_india_dp_charged_once_per_sell_day() -> None:
     import numpy as np
 

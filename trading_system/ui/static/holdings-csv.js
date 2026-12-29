@@ -14,6 +14,11 @@
     exchange: ["exchange"],
     product: ["product", "producttype"]
   };
+  var EXCHANGE_CURRENCY = new Map([
+    ["nse", "INR"], ["bse", "INR"],
+    ["nyse", "USD"], ["nasdaq", "USD"], ["amex", "USD"], ["arca", "USD"],
+    ["nysearca", "USD"], ["bats", "USD"], ["iex", "USD"]
+  ]);
   var SCALE = 100000000n, VALUE_SCALE = SCALE * SCALE;
   var MAX_VALUE = 1000000000000n * VALUE_SCALE;
 
@@ -136,8 +141,16 @@
           if (meta.kind === "asset" && ["eq", "equity", "equities", "stock", "stocks", "share", "shares", "etf", "equityetf", "cash", "nseeq", "bseeq"].indexOf(v) < 0) {
             fail("unsupported or missing asset type/segment; cash equities only");
           }
-          if (meta.kind === "exchange" && ["nse", "bse", "nyse", "nasdaq", "amex", "arca", "nysearca", "bats", "iex"].indexOf(v) < 0) {
-            fail("unsupported or missing exchange; derivatives and currency exchanges are not supported");
+          // Check explicit venues before the canonical export drops these columns. Never guess from the ticker.
+          var expectedCurrency;
+          if (meta.kind === "exchange") {
+            expectedCurrency = EXCHANGE_CURRENCY.get(v);
+            if (!expectedCurrency) fail("unsupported or missing exchange; derivatives and currency exchanges are not supported");
+          } else if (meta.kind === "asset" && (v === "nseeq" || v === "bseeq")) {
+            expectedCurrency = "INR";
+          }
+          if (expectedCurrency && expectedCurrency !== currency) {
+            fail("exchange or segment requires " + expectedCurrency + " prices. Check the broker prices and selected currency; use separate CSVs for different currencies");
           }
           if (meta.kind === "product" && ["cnc", "delivery", "cash", "equity"].indexOf(v) < 0) {
             fail("unsupported or missing product; no intraday, margin or derivative positions");

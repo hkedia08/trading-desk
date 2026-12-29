@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -11,7 +10,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from fastapi.testclient import TestClient
 
-from trading_system.ui.app import CSP, HERE, PUBLIC_DEMO_ORIGIN, create_app
+from trading_system.ui.app import CSP, PUBLIC_DEMO_ORIGIN, create_app
 
 
 class Head(HTMLParser):
@@ -65,20 +64,13 @@ def test_robots_and_sitemap_are_canonical_utf8_and_indexable_only(client: Any) -
     root = ET.fromstring(sitemap.content)  # noqa: S314 - trusted in-process app output
     ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
     assert root.tag == f"{ns}urlset"
-    expected_entries = (
-        ("/", ("holdings.html", "base.html"), "1.0"),
-        ("/lab", ("lab.html", "base.html"), "0.9"),
-        ("/pricing", ("pricing.html", "_public.html"), "0.7"),
-        ("/privacy", ("privacy.html", "_public.html"), "0.5"),
-        ("/terms", ("terms.html", "_public.html"), "0.5"),
-    )
+    expected_entries = (("/", "1.0"), ("/lab", "0.9"), ("/pricing", "0.7"), ("/privacy", "0.5"), ("/terms", "0.5"))
     assert len(root) == len(expected_entries)
-    for node, (path, files, priority) in zip(root, expected_entries, strict=True):
+    for node, (path, priority) in zip(root, expected_entries, strict=True):
         assert node.findtext(f"{ns}loc") == PUBLIC_DEMO_ORIGIN + path
         assert node.findtext(f"{ns}changefreq") == "weekly"
         assert node.findtext(f"{ns}priority") == priority
-        modified = max((HERE / "templates" / name).stat().st_mtime for name in files)
-        assert node.findtext(f"{ns}lastmod") == datetime.fromtimestamp(modified, UTC).strftime("%Y-%m-%d")
+        assert node.find(f"{ns}lastmod") is None
         assert "noindex" not in Head(client.get(path).text).meta.get("robots", "")
     assert Head(client.get("/paper").text).meta["robots"] == "noindex, follow"
 

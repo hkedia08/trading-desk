@@ -381,6 +381,70 @@ def test_invalid_encoding_file_limits_download_failure_and_leaving_resets(holdin
     playwright.expect(page.locator("#holdings-rows tr")).to_have_count(0)
 
 
+@pytest.mark.parametrize("width", [320, 1366])
+def test_replacement_file_never_reuses_previous_currency_or_date(holdings_page: Any, width: int) -> None:
+    page, _ = holdings_page
+    page.set_viewport_size({"width": width, "height": 900})
+    unrelated = b"symbol,quantity,average_price,last_price\nINFY,2,1500,1600\n"
+
+    def assert_metadata_cleared() -> None:
+        playwright.expect(page.locator("#holdings-currency")).to_have_value("")
+        playwright.expect(page.locator("#holdings-asof")).to_have_value("")
+        playwright.expect(page.locator("#holdings-confirm")).not_to_be_checked()
+        playwright.expect(page.locator("#holdings-results")).to_be_hidden()
+
+    def review_usd_dec29() -> None:
+        page.locator("#holdings-currency").select_option("USD")
+        page.locator("#holdings-asof").fill("2026-12-29")
+        page.locator("#holdings-confirm").check()
+        page.locator("#holdings-review").click()
+        playwright.expect(page.locator("#holdings-provenance")).to_contain_text(
+            "USD \u00b7 broker snapshot date 2026-12-29")
+
+    load_file(page, CANONICAL, currency="USD")
+    page.locator("#holdings-asof").fill("2026-12-29")
+    page.locator("#holdings-review").click()
+    playwright.expect(page.locator("#holdings-results")).to_be_visible()
+    page.locator("#holdings-file").set_input_files({"name": "unrelated-inr.csv", "mimeType": "text/csv",
+                                                     "buffer": unrelated})
+    playwright.expect(page.locator("#holdings-mapping")).to_be_visible()
+    assert_metadata_cleared()
+    page.locator("#holdings-confirm").check()
+    page.locator("#holdings-review").click()
+    assert page.evaluate("document.querySelector('#holdings-currency').validity.valueMissing"
+                         " && document.querySelector('#holdings-asof').validity.valueMissing")
+    playwright.expect(page.locator("#holdings-results")).to_be_hidden()
+    playwright.expect(page.locator("#holdings-value")).to_have_text("")
+
+    review_usd_dec29()
+    page.evaluate("""(text) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], 'dropped-inr.csv', {type: 'text/csv'}));
+        document.querySelector('#holdings-drop').dispatchEvent(new DragEvent('drop', {
+            bubbles: true, cancelable: true, dataTransfer: dt
+        }));
+    }""", unrelated.decode())
+    playwright.expect(page.locator("#holdings-mapping")).to_be_visible()
+    assert_metadata_cleared()
+
+    review_usd_dec29()
+    page.locator("#holdings-file").set_input_files({"name": "bad.csv", "mimeType": "text/csv",
+                                                     "buffer": b"\xff\xfe\x00"})
+    playwright.expect(page.locator("#holdings-error")).to_contain_text("Export a UTF-8")
+    assert_metadata_cleared()
+
+    page.locator("#holdings-file").set_input_files({"name": "unrelated-inr.csv", "mimeType": "text/csv",
+                                                     "buffer": unrelated})
+    playwright.expect(page.locator("#holdings-mapping")).to_be_visible()
+    page.locator("#holdings-currency").select_option("INR")
+    page.locator("#holdings-asof").fill("2026-12-28")
+    page.locator("#holdings-confirm").check()
+    page.locator("#holdings-review").click()
+    playwright.expect(page.locator("#holdings-value")).to_have_text("\u20b93,200.00")
+    playwright.expect(page.locator("#holdings-provenance")).to_contain_text(
+        "INR \u00b7 broker snapshot date 2026-12-28")
+
+
 def test_stale_file_read_failure_cannot_discard_a_new_import(holdings_page: Any) -> None:
     page, _ = holdings_page
     page.evaluate("""() => {
