@@ -97,6 +97,11 @@
 
         <div class="lab-form-foot">
           <label><input type="checkbox" name="offline" value="1" id="lab-offline"> Offline synthetic preview (not market data)</label>
+          <div class="lab-field" id="lab-replay-field">
+            <label for="lab-end-date">Replay synthetic window ending (optional)</label>
+            <input type="date" id="lab-end-date" name="end_date" disabled aria-describedby="lab-end-date-help">
+            <p class="small" id="lab-end-date-help">Offline only. Empty uses the latest window. Loading a saved offline run fills its end date so the recalculation uses the same synthetic prices; market data always ends at the latest session.</p>
+          </div>
           <button type="submit" class="btn lab-submit-full" id="lab-submit-btn">▶ Run Simulation</button>
           <div class="lab-error" id="lab-error" role="alert" hidden></div>
           <div class="lab-recovery" id="lab-recovery" hidden>

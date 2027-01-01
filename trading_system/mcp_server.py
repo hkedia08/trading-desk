@@ -89,6 +89,7 @@ def _execute(name: str, arguments: dict[str, Any]) -> Any:
         defaults = asdict(lab.parse_lab_params({}))
         defaults["range"] = defaults.pop("range_key")
         defaults.pop("market")
+        defaults.pop("end_date")  # browser replay only, not a research tool argument
         return {key: catalog[key] for key in ("strategies", "cost_modes", "ranges")} | {
             "defaults": defaults,
         }

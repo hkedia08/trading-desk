@@ -12,6 +12,9 @@ log = logging.getLogger("trading_system.saas")
 
 REQUIRED = ("SAAS_OIDC_ISSUER", "SAAS_OIDC_CLIENT_ID", "SAAS_OIDC_CLIENT_SECRET", "SAAS_PUBLIC_ORIGIN",
             "SAAS_DATABASE_URL")
+# Opt-in deployment guard for moving an existing account deployment to a new host: accounts are keyed by the
+# verified issuer + subject, and providers such as Entra issue a different subject per app registration.
+EXPECTED = ("SAAS_EXPECTED_OIDC_ISSUER", "SAAS_EXPECTED_OIDC_CLIENT_ID")
 LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -73,6 +76,37 @@ def _database_url(value: str) -> str | None:
     return None  # no in-memory or unknown backends: data must persist across restarts
 
 
+class DeploymentGuardError(RuntimeError):
+    """The account deployment guard failed: start nothing (no migration, no sign-in, no guest fallback).
+
+    The message names settings only, never their values.
+    """
+
+
+def guard_requested(env: Mapping[str, str]) -> bool:
+    """Whether the deployment guard is on: either expected setting is present, even if blank."""
+    return any(name in env for name in EXPECTED)
+
+
+def check_deployment_guard(env: Mapping[str, str], cfg: SaasConfig | None) -> None:
+    """Raise unless the guard is off, or accounts are fully configured with exactly the expected identity."""
+    if not guard_requested(env):
+        return
+    problems = [f"{name} (blank or missing)" for name in EXPECTED if not env.get(name, "").strip()]
+    if env.get("SAAS_ENABLED", "").strip() != "1":
+        problems.append("SAAS_ENABLED (must be 1)")
+    if cfg is None:
+        problems.append("SAAS_* account settings (incomplete or invalid)")
+    else:
+        for actual, expected, value in (("SAAS_OIDC_ISSUER", "SAAS_EXPECTED_OIDC_ISSUER", cfg.issuer),
+                                        ("SAAS_OIDC_CLIENT_ID", "SAAS_EXPECTED_OIDC_CLIENT_ID", cfg.client_id)):
+            want = env.get(expected, "")
+            if want.strip() and (want != env.get(actual) or want != value):
+                problems.append(f"{actual} (does not exactly match {expected})")
+    if problems:
+        raise DeploymentGuardError("Account deployment guard failed; nothing started: " + ", ".join(problems))
+
+
 @dataclass(frozen=True)
 class SaasConfig:
     issuer: str
@@ -93,7 +127,16 @@ class SaasConfig:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> SaasConfig | None:
-        """``None`` unless explicitly enabled and completely, validly configured."""
+        """``None`` unless explicitly enabled and completely, validly configured.
+
+        Raises ``DeploymentGuardError`` instead when the opt-in ``SAAS_EXPECTED_OIDC_*`` guard is set and not met.
+        """
+        cfg = cls._parse(env)
+        check_deployment_guard(env, cfg)
+        return cfg
+
+    @classmethod
+    def _parse(cls, env: Mapping[str, str]) -> SaasConfig | None:
         if env.get("SAAS_ENABLED", "").strip() != "1":
             return None
         problems = [name for name in REQUIRED if not env.get(name, "").strip()]

@@ -339,6 +339,84 @@ def test_reliance_offline_504_session_scenario_is_reproducible() -> None:
     assert policy["basis"] in policy["yaml"] and "Basis" not in str(yaml.safe_load(policy["yaml"]))
 
 
+
+def test_saved_offline_run_replays_its_end_date_through_the_api(
+    client: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A saved lab-v3.2 synthetic run is recalculated on its own window, not rolled forward to today."""
+    import json
+
+    saved = json.loads((Path(__file__).parent / "fixtures" / "lab_v3_2_reliance_offline_saved_run.json")
+                       .read_text(encoding="utf-8"))["result"]
+    query = {key: str(value) for key, value in saved["params"].items()}
+    query |= {"offline": "1", "end_date": saved["end_date"]}
+    response = client.get("/api/lab/run", params=query)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    for key in ("sessions", "start_date", "end_date", "data_fingerprint", "data_source", "params"):
+        assert result[key] == saved[key], key
+    assert result["replay_end_date"] == "2026-12-25" and result["data_fingerprint"].startswith("97c10c860d8eb4e4")
+    assert (result["engine_version"], saved["engine_version"]) == (lab.ENGINE_VERSION, "lab-v3.2")
+    assert (result["metrics"]["net_return_pct"], saved["metrics"]["net_return_pct"]) == (-29.24, -8.81)
+
+    policy = client.get("/api/lab/tradegate-policy", params=query)
+    assert policy.status_code == 200 and "2025-01-21..2026-12-25 (504 sessions)" in policy.text
+
+    unpinned = client.get("/api/lab/run", params=query | {"end_date": ""}).json()
+    assert unpinned["replay_end_date"] is None
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("A rejected replay date must not fetch data")
+
+    monkeypatch.setattr(lab, "fetch_daily_bars", forbidden)
+    rejected = client.get("/api/lab/run", params=query | {"offline": ""})
+    assert rejected.status_code == 400 and "only for synthetic offline runs" in rejected.json()["error"]
+
+
+@pytest.mark.parametrize(("raw", "message"), [
+    ("2026/12/25", "YYYY-MM-DD"),
+    ("25-12-2026", "YYYY-MM-DD"),
+    ("2026-12-25T00:00", "YYYY-MM-DD"),
+    ("2026-02-30", "not a real calendar date"),
+    ("2026-13-01", "not a real calendar date"),
+    ("2026-12-26", "weekday"),
+    ("2026-12-29", "future"),
+    ("1999-12-31", "on or after 2000-01-03"),
+])
+def test_replay_end_date_rejects_malformed_impossible_and_future_dates(raw: str, message: str) -> None:
+    with pytest.raises(LabValidationError, match=message):
+        lab.parse_replay_end_date(raw, offline=True, today=date(2026, 12, 28))
+
+
+def test_replay_end_date_is_offline_only_and_optional() -> None:
+    assert lab.parse_replay_end_date(None, offline=False) is None
+    assert lab.parse_replay_end_date("  ", offline=True) is None
+    assert lab.parse_replay_end_date(" 2026-12-28 ", offline=True, today=date(2026, 12, 28)) == "2026-12-28"
+    with pytest.raises(LabValidationError, match="only for synthetic offline runs"):
+        lab.parse_replay_end_date("2026-12-25", offline=False)
+    params = lab.parse_lab_params({"symbol": "AAPL", "offline": "1", "end_date": "2026-12-25"})
+    assert params.end_date == "2026-12-25"
+    with pytest.raises(LabValidationError, match="only for synthetic offline runs"):
+        run_backtest(LabParams(symbol="AAPL", end_date="2026-12-25"), counters=None)
+    assert lab.parse_lab_params({"symbol": "AAPL"}).end_date is None
+
+
+def test_replay_end_date_never_relabels_a_different_pinned_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    params = LabParams(symbol="RELIANCE.NS", offline=True, end_date="2026-12-25")
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("A conflicting replay window must not fetch data")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(lab, "fetch_daily_bars", forbidden)
+        with pytest.raises(LabValidationError, match="conflicts with the pinned window ending 2026-12-24"):
+            run_backtest(params, counters=None, end_day=date(2026, 12, 24))
+    same = run_backtest(params, counters=None, end_day=date(2026, 12, 25))
+    assert (same["replay_end_date"], same["end_date"]) == ("2026-12-25", "2026-12-25")
+    plain = run_backtest(LabParams(symbol="RELIANCE.NS", offline=True), counters=None, end_day=date(2026, 12, 25))
+    assert plain["replay_end_date"] is None and plain["end_date"] == "2026-12-25"
+
+
 def test_release_identity_prefers_build_sha_and_ignores_malformed_values() -> None:
     from trading_system.ui.release import release_info
 

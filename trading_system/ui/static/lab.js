@@ -267,7 +267,8 @@
   // ------------------------------------------------------------------ Render entire tearsheet
   // Public plan settings only (ticker + Lab settings) for the optional account workspace; never holdings.
   function announceResult(data) {
-    document.dispatchEvent(new CustomEvent("lab:result", { detail: data ? {
+    // A pinned replay is not a workspace plan (plans always run to the latest window), so it is never offered for saving.
+    document.dispatchEvent(new CustomEvent("lab:result", { detail: data && !data.replay_end_date ? {
       params: Object.assign({}, data.params), offline: data.data_source === "offline_fallback",
       symbol: data.symbol, strategy: (data.strategy || {}).short || data.params.strategy
     } : null }));
@@ -543,8 +544,15 @@
     title.focus({ preventScroll: true });
     title.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
-  function syncForm(params, offline) {
+  // Replay end date: only a saved offline run (or an explicit offline URL) sets it; every other form load clears it.
+  function syncReplay() {
+    var input = byId("lab-end-date");
+    if (!byId("lab-offline").checked) input.value = "";
+    input.disabled = !byId("lab-offline").checked;
+  }
+  function syncForm(params, offline, endDate) {
     Object.keys(params).forEach(function (key) {
+      if (key === "end_date") return;
       var field = byId("lab-form").elements.namedItem(key);
       if (field) {
         if (field.tagName === "SELECT" && !Array.from(field.options).some(function (o) { return o.value === String(params[key]); })) {
@@ -554,8 +562,11 @@
       }
     });
     byId("lab-offline").checked = offline;
+    byId("lab-end-date").value = offline && typeof endDate === "string" ? endDate : "";
+    syncReplay();
     updateStrategyDescription();
   }
+  function savedReplayDate(r) { return r.data_source === "offline_fallback" ? r.end_date : null; }
   function updateStrategyDescription() {
     var strategy = (catalog.strategies || []).find(function (s) { return s.id === byId("lab-strategy").value; });
     if (!strategy) return;
@@ -565,7 +576,7 @@
   function runLabel(run) {
     var r = run.result;
     return r.symbol + " / " + (r.strategy.name || r.strategy.short) + " / " + r.data_badge + " / " + r.engine_version +
-      " / saved " + new Date(run.saved_at).toLocaleString();
+      (r.replay_end_date ? " / replay to " + r.replay_end_date : "") + " / saved " + new Date(run.saved_at).toLocaleString();
   }
   // ------------------------------------------------------------------ Result basis (period, data, engine, costs)
   function engineIsCurrent(r) { return !catalog.engine_version || r.engine_version === catalog.engine_version; }
@@ -603,6 +614,10 @@
       ["Costs", costBasis(r)],
       ["Starting capital", fmtMoney(r.metrics.initial_capital, r.currency, 2)]
     ];
+    if (r.replay_end_date) {
+      rows.push(["Replay", "Synthetic window pinned to " + r.replay_end_date + " and recalculated by " + r.engine_version +
+        "; a new result, not the saved snapshot"]);
+    }
     if (r.release_commit) rows.push(["Release", shortHash(r.release_commit)]);
     return rows;
   }
@@ -716,9 +731,11 @@
         load.textContent = "Load Run " + pair[1] + " settings to recalculate";
         load.addEventListener("click", function () {
           if (busy) { storageStatus("Wait for the running simulation before loading saved settings."); return; }
-          syncForm(pair[0].result.params, pair[0].result.data_source === "offline_fallback");
+          var replay = savedReplayDate(pair[0].result);
+          syncForm(pair[0].result.params, pair[0].result.data_source === "offline_fallback", replay);
           previewPlan();
           storageStatus("Run " + pair[1] + " settings loaded. Choose Run Simulation to recalculate with " + catalog.engine_version +
+            (byId("lab-end-date").value ? " on the same synthetic window ending " + byId("lab-end-date").value : "") +
             "; the saved " + ((pair[0].result.engine_version || "").trim() || "unrecorded-engine") + " snapshot is unchanged.");
           byId("lab-submit-btn").focus();
         });
@@ -772,7 +789,7 @@
         open.setAttribute("aria-label", "Open " + runLabel(run));
         open.addEventListener("click", function () {
           if (busy) { storageStatus("Wait for the running simulation before opening a saved run."); return; }
-          syncForm(run.result.params, run.result.data_source === "offline_fallback");
+          syncForm(run.result.params, run.result.data_source === "offline_fallback", savedReplayDate(run.result));
           renderResult(run.result);
           saveable = true;
           announceResult(run.result);
@@ -854,12 +871,15 @@
   byId("lab-summary-save").addEventListener("click", saveCurrent);
   byId("lab-retry-btn").addEventListener("click", function () {
     byId("lab-offline").checked = false;
+    syncReplay();
     runBacktest();
   });
   byId("lab-sample-btn").addEventListener("click", function () {
     byId("lab-offline").checked = true;
+    syncReplay();
     runBacktest();
   });
+  byId("lab-offline").addEventListener("change", syncReplay);
   window.addEventListener("storage", function () { renderSaved(); });
 
   // ------------------------------------------------------------------ Query execution (GET only)
@@ -904,7 +924,11 @@
         renderResult(data);
         saveable = true;
         announceResult(data);
-        resultContext("Completed user run: " + data.symbol + " / " + data.data_badge +
+        resultContext(data.replay_end_date ?
+          "Completed replay: " + data.symbol + " synthetic window ending " + data.replay_end_date + " recalculated by " +
+            data.engine_version + ". This is a new result; saved snapshots are unchanged. Save it to compare with other " +
+            data.engine_version + " runs." :
+          "Completed user run: " + data.symbol + " / " + data.data_badge +
           " / " + new Date().toLocaleString() + ". Save to revisit after reload; form edits do not change this result.");
         focusResult();
       })
@@ -1177,7 +1201,8 @@
     if (cost) byId("lab-cost-summary").textContent = cost.summary;
     reviewedQuery = q.toString() + "&second=" + second.value;
     byId("research-preview").textContent = [
-      q.has("offline") ? "Synthetic prices (not market data)" : "Yahoo market data",
+      q.has("offline") ? "Synthetic prices (not market data)" + (q.has("end_date") ? " ending " + q.get("end_date") : "") :
+        "Yahoo market data",
       q.get("symbol") + " / " + q.get("range"),
       byId("lab-strategy").selectedOptions[0].text + " vs " + second.selectedOptions[0].text,
       q.get("benchmark") === "NONE" ? "No benchmark · all ticker rows retained" : "Benchmark: " + q.get("benchmark") + " before costs",
@@ -1303,6 +1328,10 @@
     }
     for (var [key, value] of q) {
       if (key === "offline") continue;
+      if (key === "end_date") {
+        if (data.replay_end_date !== value || data.end_date !== value) throw new Error("Run settings changed: end_date.");
+        continue;
+      }
       var actual = data.params[key];
       var textual = ["symbol", "strategy", "range", "benchmark", "cost_mode"].includes(key);
       if (actual !== (textual ? value : Number(value))) {
@@ -1454,7 +1483,9 @@
     if (!(catalog.cost_modes || []).some(function (mode) {
       return mode.id === q.get("cost_mode") && mode.market === (india ? "IN" : "US");
     })) { status.textContent = "Choose a non-zero-friction cost model for the ticker's market."; return; }
-    if (Array.from(form.elements).some(function (field) { return field.name && !q.has(field.name) && field.name !== "offline"; }) ||
+    if (Array.from(form.elements).some(function (field) {
+      return field.name && !q.has(field.name) && field.name !== "offline" && field.name !== "end_date";
+    }) ||
         !q.get("symbol") || Number(q.get("fast_window")) >= Number(q.get("slow_window"))) {
       status.textContent = "Fill all settings and keep the fast window below the slow window."; return;
     }
@@ -1773,7 +1804,7 @@
       var urlParams = new URLSearchParams(window.location.search);
       var queryParams = {};
       urlParams.forEach(function (value, key) { if (key !== "offline") queryParams[key] = value; });
-      syncForm(queryParams, ["1", "true", "yes"].indexOf(urlParams.get("offline")) >= 0);
+      syncForm(queryParams, ["1", "true", "yes"].indexOf(urlParams.get("offline")) >= 0, urlParams.get("end_date"));
       var reqSym = urlParams.get("symbol");
       if (reqSym && byId("lab-symbol")) {
         byId("lab-symbol").value = reqSym.toUpperCase();

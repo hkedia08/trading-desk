@@ -13,10 +13,10 @@ import os
 import sys
 from typing import TextIO
 
-from .config import SaasConfig
+from .config import DeploymentGuardError, SaasConfig
 
 
-def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
+def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m trading_system.saas")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("migrate", help="create or upgrade the account database schema")
@@ -25,8 +25,13 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     metrics = sub.add_parser("metrics", help="aggregate opt-in usage counts (no identities or research content)")
     metrics.add_argument("--days", type=int, default=28)
     args = parser.parse_args(argv)
+    out = out or sys.stdout
 
-    cfg = SaasConfig.from_env(os.environ)
+    try:
+        cfg = SaasConfig.from_env(os.environ)
+    except DeploymentGuardError as exc:
+        out.write(f"{exc}\n")
+        return 2
     if cfg is None:
         out.write("Accounts are disabled or incompletely configured (see SAAS_* settings in docs/accounts.md).\n")
         return 2

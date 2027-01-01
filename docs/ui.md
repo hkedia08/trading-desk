@@ -360,7 +360,12 @@ market versus synthetic sources, data fingerprints, engine versions, rate dates 
 parameters are flagged as **not like-for-like**; no winner or cross-currency delta is computed.
 Runs from different engine versions are **not comparable**: only their basis is shown, with
 **Load Run A/B settings to recalculate** to rerun either one on the current engine. The saved
-snapshot is not changed.
+snapshot is not changed. For a synthetic offline run, loading (or opening) it also fills
+**Replay synthetic window ending** with its saved end date, so the rerun uses the same sessions
+and price fingerprint (`end_date=YYYY-MM-DD` on `/api/lab/run`, offline only; malformed, impossible,
+weekend or future dates are rejected). The new result is labelled as a replay recalculated by the
+current engine, is not offered as a workspace plan, and stays not comparable with the older
+snapshot. Clearing the date or unchecking offline returns to the latest window.
 
 Storage is browser/profile/site-origin specific, not an account or cloud backup. Reloading
 preserves snapshots; clearing site data or ending a private-browsing session may remove them.

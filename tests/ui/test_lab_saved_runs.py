@@ -527,16 +527,38 @@ def test_older_engine_snapshot_stays_readable_but_is_never_compared(page: Any, w
     comparison.get_by_role("button", name="Load Run B settings to recalculate").click()
     assert page.locator("#lab-symbol").input_value() == "RELIANCE.NS"
     assert page.locator("#lab-strategy").input_value() == "rsi_reversion" and page.locator("#lab-offline").is_checked()
+    # The saved synthetic window is reused instead of silently rolling forward to today.
+    end_date = page.locator("#lab-end-date")
+    assert end_date.input_value() == "2026-12-25" and end_date.is_enabled()
+    playwright.expect(page.locator("#lab-storage-status")).to_contain_text("synthetic window ending 2026-12-25")
     playwright.expect(page.locator("#lab-storage-status")).to_contain_text("snapshot is unchanged")
     assert page.evaluate("key => localStorage.getItem(key)", KEY) == stored
 
-    # Recalculating with the current engine produces a comparable snapshot; the old one is still kept.
+    # Recalculating with the current engine produces a comparable, clearly labelled snapshot; the old one is kept.
     page.locator("#lab-submit-btn").click()
     playwright.expect(page.locator("#lab-headline")).to_contain_text("RELIANCE.NS")
     playwright.expect(page.locator("#lab-basis")).not_to_contain_text("older than")
+    for text in ("2025-01-21 to 2026-12-25 (504 daily sessions)", "SHA-256 97c10c860d8e",
+                 "pinned to 2026-12-25 and recalculated by " + lab.ENGINE_VERSION):
+        playwright.expect(page.locator("#lab-basis")).to_contain_text(text)
+    playwright.expect(page.locator("#m-net-ret")).to_have_text("-29.24%")
+    playwright.expect(page.locator("#lab-result-context")).to_contain_text("Completed replay")
+    assert "end_date=2026-12-25" in page.url
     page.locator("#lab-save-btn").click()
     runs = page.evaluate(f"JSON.parse(localStorage.getItem('{KEY}')).runs")
     assert len(runs) == 3 and runs[2] == LEGACY_RUN
+    replay = runs[0]["result"]
+    assert (replay["replay_end_date"], replay["end_date"], replay["sessions"]) == ("2026-12-25", "2026-12-25", 504)
+    assert replay["data_fingerprint"] == LEGACY_RUN["result"]["data_fingerprint"]
+    playwright.expect(page.locator("#lab-saved-list")).to_contain_text("replay to 2026-12-25")
+    # The replay never makes the different-engine snapshots comparable.
+    page.locator("#lab-compare-a").select_option(runs[0]["id"])
+    page.locator("#lab-compare-b").select_option(LEGACY_RUN["id"])
+    playwright.expect(comparison).to_contain_text("Not comparable: Run A was calculated by " + lab.ENGINE_VERSION)
+    assert "-29.24" not in comparison.inner_text() and "-8.81" not in comparison.inner_text()
+    # Leaving offline mode clears the pinned date; market data always ends at the latest session.
+    page.locator("#lab-offline").uncheck()
+    assert end_date.input_value() == "" and end_date.is_disabled()
     page.locator("#lab-compare-a").select_option(runs[0]["id"])
     page.locator("#lab-compare-b").select_option(current["id"])
     playwright.expect(comparison).to_contain_text("Net return")

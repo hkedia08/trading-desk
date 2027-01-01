@@ -91,6 +91,16 @@ Private data stays hidden meanwhile.
 | `SAAS_SESSION_HOURS` | no | Session lifetime, 1–168 (default 12). |
 | `SAAS_REFRESH_WORKER` | no | `0` disables the in-process refresh loop. Then run `refresh-due` from a scheduler instead. |
 | `SAAS_SUPPORT_EMAIL` | no | Support contact shown on `/pricing`, `/privacy` and `/terms` (default `harshkedia600@gmail.com`). |
+| `SAAS_EXPECTED_OIDC_ISSUER` / `SAAS_EXPECTED_OIDC_CLIENT_ID` | no | Deployment guard for moving an existing account deployment (see below). Unset by default. |
+
+**Moving accounts to a new host.** Accounts are keyed by the verified issuer + subject, and some providers (for
+example Microsoft Entra) issue a different subject for each app registration. A new host keeps existing customers'
+data only if it uses the same issuer, byte for byte, and the same client ID (add the new `<origin>/auth/callback` to
+the existing registration). To enforce this, set both `SAAS_EXPECTED_OIDC_ISSUER` and `SAAS_EXPECTED_OIDC_CLIENT_ID`
+to the values the existing deployment uses. When either is present (even blank), the app, `migrate`, `refresh-due`
+and `metrics` refuse to start unless both are non-blank, accounts are enabled and completely valid, and
+`SAAS_OIDC_ISSUER` and `SAAS_OIDC_CLIENT_ID` match them exactly. A failure names the settings only (never values), and
+nothing is migrated, signed in or served as a guest. Accounts are never linked by email.
 
 Install the optional extras, then create or upgrade the schema (versioned migrations; the app also migrates at
 startup):

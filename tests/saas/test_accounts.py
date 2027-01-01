@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -17,12 +18,14 @@ import pytest
 import sqlalchemy as sa
 from starlette.testclient import TestClient
 
-from trading_system.saas import research
+from trading_system.saas import billing, email, research
+from trading_system.saas.__main__ import main as saas_main
+from trading_system.saas.config import DeploymentGuardError, SaasConfig
 from trading_system.saas.store import SCHEMA_VERSION, Store
 from trading_system.ui import backtest_lab as lab
 from trading_system.ui.app import create_app
 
-from .conftest import OFFLINE_PLAN, ORIGIN, Desk, db_url, make_desk
+from .conftest import CLIENT_ID, ISSUER, OFFLINE_PLAN, ORIGIN, SECRET, Desk, db_url, make_desk
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -77,6 +80,67 @@ def test_default_hosts_admit_only_the_configured_public_origin(tmp_path: Path, m
     assert TestClient(app, base_url=ORIGIN).get("/api/account").json()["enabled"] is True
     assert TestClient(app, base_url="http://127.0.0.1").get("/api/account").status_code == 200
     assert TestClient(app, base_url="https://other.test").get("/api/account").status_code == 400
+
+
+# ---------------------------------------------------------------------- deployment guard (host migration)
+
+
+def test_matching_deployment_guard_keeps_the_same_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SAAS_EXPECTED_OIDC_ISSUER", ISSUER)
+    monkeypatch.setenv("SAAS_EXPECTED_OIDC_CLIENT_ID", CLIENT_ID)
+    desk = make_desk(tmp_path, monkeypatch)
+    client, headers = desk.signed_in("alice")
+    assert save(client, headers).status_code == 201
+    moved = make_desk(tmp_path, monkeypatch)  # same database, issuer and client: a "new host"
+    client, _ = moved.signed_in("alice")
+    assert len(client.get("/api/research").json()["records"]) == 1
+
+
+@pytest.mark.parametrize("overrides", [
+    {"SAAS_EXPECTED_OIDC_CLIENT_ID": None},                                    # only one expected setting
+    {"SAAS_EXPECTED_OIDC_ISSUER": ""},                                         # explicitly blank still arms it
+    {"SAAS_EXPECTED_OIDC_ISSUER": ISSUER + "/"},                               # byte-exact, trailing slash
+    {"SAAS_OIDC_ISSUER": " " + ISSUER},                                        # whitespace is not exact
+    {"SAAS_EXPECTED_OIDC_CLIENT_ID": "other-registration"},                    # different app registration
+    {"SAAS_ENABLED": "0"},                                                     # no silent guest fallback
+    {"SAAS_OIDC_CLIENT_SECRET": ""},                                           # incomplete account settings
+])
+def test_failed_deployment_guard_stops_before_migration_or_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str], overrides: dict[str, str | None],
+) -> None:
+    cfg = make_desk(tmp_path, monkeypatch).app.state.cfg
+    caplog.clear()
+    capsys.readouterr()
+    target = tmp_path / "guarded.sqlite"
+    env = {"SAAS_EXPECTED_OIDC_ISSUER": ISSUER, "SAAS_EXPECTED_OIDC_CLIENT_ID": CLIENT_ID,
+           "SAAS_DATABASE_URL": f"sqlite:///{target.as_posix()}", **overrides}
+    for key, value in env.items():
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    with pytest.raises(DeploymentGuardError) as info:
+        create_app(cfg, allowed_hosts=["desk.test"])
+    assert saas_main(["migrate"]) == 2
+    output = str(info.value) + capsys.readouterr().out + caplog.text
+    assert "guard failed" in output
+    assert not any(secret in output for secret in (SECRET, ISSUER, "other-registration"))
+    assert not target.exists()
+
+
+def test_guard_off_keeps_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("SAAS_EXPECTED_OIDC_ISSUER", "SAAS_EXPECTED_OIDC_CLIENT_ID", "BILLING_ENABLED", "EMAIL_PROVIDER"):
+        monkeypatch.delenv(key, raising=False)
+    desk = make_desk(tmp_path, monkeypatch)
+    monkeypatch.setenv("SAAS_ENABLED", "0")
+    client = TestClient(create_app(desk.app.state.cfg), base_url="http://127.0.0.1")
+    assert client.get("/api/account").json() == {"enabled": False, "authenticated": False}
+    monkeypatch.setenv("SAAS_ENABLED", "1")
+    monkeypatch.delenv("SAAS_REFRESH_WORKER")
+    cfg = SaasConfig.from_env(os.environ)
+    assert cfg is not None and cfg.refresh_worker is True
+    assert billing.BillingConfig.from_env(os.environ) is None and email.EmailConfig.from_env(os.environ) is None
 
 
 # ---------------------------------------------------------------------- sign-in

@@ -153,13 +153,21 @@ def build_templates() -> Jinja2Templates:
 
 
 def _saas_config(environ: Mapping[str, str]) -> Any:
-    """Account settings, or ``None`` (anonymous app) unless explicitly and completely configured."""
-    if environ.get("SAAS_ENABLED", "").strip() != "1":
+    """Account settings, or ``None`` (anonymous app) unless explicitly and completely configured.
+
+    With the opt-in ``SAAS_EXPECTED_OIDC_*`` deployment guard set, a failed check raises instead of serving guests.
+    """
+    from ..saas.config import DeploymentGuardError, SaasConfig, guard_requested
+
+    guarded = guard_requested(environ)
+    if environ.get("SAAS_ENABLED", "").strip() != "1" and not guarded:
         return None
     try:
-        from ..saas.config import SaasConfig
         from ..saas.routes import install  # noqa: F401 - verifies the optional [saas] extra is importable
     except ImportError:
+        if guarded:
+            raise DeploymentGuardError("Account deployment guard failed; nothing started: optional [saas] extra "
+                                       "is not installed") from None
         log.warning("Accounts stay disabled: install the optional extra with pip install -e \".[ui,saas]\"")
         return None
     return SaasConfig.from_env(environ)

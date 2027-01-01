@@ -184,6 +184,8 @@ class LabParams:
     mc_paths: int = 500
     seed: int = 42
     offline: bool = False
+    # Replays a saved synthetic window; never applies to market data.
+    end_date: str | None = None
 
 
 @dataclass(frozen=True)
@@ -393,6 +395,7 @@ def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
     seed = _parse_int(query.get("seed"), 42, 0, 2_147_483_647, "seed")
     offline_raw = str(query.get("offline") or "").strip().lower()
     offline = offline_raw in ("1", "true", "yes")
+    end_date = parse_replay_end_date(query.get("end_date"), offline=offline)
 
     return LabParams(
         symbol=symbol,
@@ -414,7 +417,35 @@ def parse_lab_params(query: Mapping[str, Any]) -> LabParams:
         mc_paths=mc_paths,
         seed=seed,
         offline=offline,
+        end_date=end_date,
     )
+
+
+REPLAY_MIN_END = date(2000, 1, 3)
+
+
+def parse_replay_end_date(raw: Any, *, offline: bool, today: date | None = None) -> str | None:
+    """Validate the optional saved end date used to replay a synthetic offline window."""
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return None
+    if not offline:
+        raise LabValidationError(
+            "end_date replay is only for synthetic offline runs; market data always ends at the latest session."
+        )
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        raise LabValidationError("end_date must be a calendar date in YYYY-MM-DD format.")
+    try:
+        day = date.fromisoformat(text)
+    except ValueError as exc:
+        raise LabValidationError(f"end_date {text!r} is not a real calendar date.") from exc
+    if day > (today or datetime.now(UTC).date()):
+        raise LabValidationError("end_date cannot be in the future.")
+    if day < REPLAY_MIN_END:
+        raise LabValidationError(f"end_date must be on or after {REPLAY_MIN_END.isoformat()}.")
+    if day.weekday() >= 5:
+        raise LabValidationError("end_date must be a weekday session; saved synthetic runs always end on a weekday.")
+    return text
 
 
 # --------------------------------------------------------------------------- Market data fetcher + explicit preview
@@ -1421,6 +1452,14 @@ def run_backtest(
     ``end_day`` pins the last bar of an offline synthetic series (e.g. a demo snapshot) instead of the wall clock.
     """
     t0 = time.perf_counter()
+    replay_end_date = parse_replay_end_date(params.end_date, offline=params.offline)
+    if replay_end_date:
+        replay_day = date.fromisoformat(replay_end_date)
+        if end_day is not None and end_day != replay_day:
+            raise LabValidationError(
+                f"end_date {replay_end_date} conflicts with the pinned window ending {end_day.isoformat()}."
+            )
+        end_day = replay_day
     sym = validate_symbol(params.symbol)
     market = infer_market(sym, params.market)
     cost_mode = (
@@ -1463,6 +1502,7 @@ def run_backtest(
         mc_paths=params.mc_paths,
         seed=params.seed,
         offline=params.offline,
+        end_date=replay_end_date,
     )
 
     bench_series: SeriesResult | None = None
@@ -1607,6 +1647,7 @@ def run_backtest(
         "sessions": len(dates),
         "start_date": dates[0],
         "end_date": dates[-1],
+        "replay_end_date": replay_end_date,
         "data_source": series.source,
         "instrument": instrument,
         "benchmark_instrument": benchmark_instrument,
